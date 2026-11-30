@@ -13,7 +13,11 @@ const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
 const routes: { src?: string; status?: number; headers?: Record<string, string>; handle?: string; has?: unknown[] }[] =
   JSON.parse(readFileSync(join(OUT, 'config.json'), 'utf8')).routes;
-const legacy: { source: string }[] = JSON.parse(readFileSync('raw/redirects.json', 'utf8'));
+// The Squarespace links, and the original Blogger blog's post and label addresses.
+const legacy: { source: string }[] = [
+  ...JSON.parse(readFileSync('raw/redirects.json', 'utf8')),
+  ...JSON.parse(readFileSync('assets/blogger/redirects.json', 'utf8')),
+];
 
 // Only the routes Vercel evaluates before the filesystem.
 const end = routes.findIndex((r) => r.handle === 'filesystem');

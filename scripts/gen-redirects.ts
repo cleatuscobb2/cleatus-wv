@@ -56,6 +56,16 @@ for (const r of raw) {
   }
 }
 
+/*
+ * The original Blogger blog's own addresses — /2014/12/post.html and the
+ * /search/label/ pages — which Squarespace never carried and so raw/ doesn't
+ * know. assets/blogger/redirects.json maps all 275 posts to their entries and
+ * each label to the trip most of its posts belong to (built 2026-11-29 from the
+ * public Blogger feed).
+ */
+const blogger: Redirect[] = JSON.parse(await readFile(join(ROOT, 'assets/blogger/redirects.json'), 'utf8'));
+for (const r of blogger) add(r.source, r.destination);
+
 // The Squarespace commerce routes the brief asks to remove.
 add('/cart', '/');
 add('/checkout', '/');
@@ -70,5 +80,6 @@ const rules = [...bySource].map(([source, destination]) => ({ source, destinatio
 await writeFile(join(ROOT, 'vercel.json'), `${JSON.stringify({ redirects: rules }, null, 2)}\n`, 'utf8');
 
 console.log(`legacy redirects in raw/redirects.json : ${raw.length}`);
+console.log(`old Blogger addresses                  : ${blogger.length}`);
 console.log(`collapsed-slash variants added         : ${collapsedAdded}`);
 console.log(`vercel.json rules written              : ${rules.length}`);

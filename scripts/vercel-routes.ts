@@ -16,7 +16,18 @@ const CONFIG = '.vercel/output/config.json';
 const vercelJson = JSON.parse(readFileSync('vercel.json', 'utf8'));
 const config = JSON.parse(readFileSync(CONFIG, 'utf8'));
 
-const { routes: redirects, error } = getTransformedRoutes({ redirects: vercelJson.redirects });
+/*
+ * The project's own Vercel address goes to the real domain, path and query
+ * kept. Old bookmarks still point there, and on that host the admin's sign-in
+ * form can't work at all: it only accepts posts from the real domain (see
+ * `security.allowedDomains`), so Beth got a bare "forbidden" (2026-11-29).
+ * Branch and deployment preview addresses are different hosts and unaffected.
+ */
+const OLD_HOST = 'cleatus-wv.vercel.app';
+const CANONICAL = 'https://cleatusandthewestvirginian.com';
+const hostMove = { source: '/:path*', has: [{ type: 'host', value: OLD_HOST }], destination: `${CANONICAL}/:path*`, permanent: true };
+
+const { routes: redirects, error } = getTransformedRoutes({ redirects: [hostMove, ...vercelJson.redirects] });
 if (error || !redirects) throw new Error(`vercel.json redirects: ${error?.message}`);
 
 // Idempotent: running twice must not add the rules twice.
@@ -28,4 +39,4 @@ routes.splice(at === -1 ? 0 : at, 0, ...redirects);
 config.routes = routes;
 
 writeFileSync(CONFIG, JSON.stringify(config, null, 2));
-console.log(`vercel-routes: ${redirects.length} legacy redirects added to ${CONFIG}`);
+console.log(`vercel-routes: ${redirects.length - 1} legacy redirects and the ${OLD_HOST} move added to ${CONFIG}`);

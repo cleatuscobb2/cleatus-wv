@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
-const routes: { src?: string; status?: number; headers?: Record<string, string>; handle?: string }[] =
+const routes: { src?: string; status?: number; headers?: Record<string, string>; handle?: string; has?: unknown[] }[] =
   JSON.parse(readFileSync(join(OUT, 'config.json'), 'utf8')).routes;
 const legacy: { source: string }[] = JSON.parse(readFileSync('raw/redirects.json', 'utf8'));
 
@@ -19,7 +19,9 @@ const legacy: { source: string }[] = JSON.parse(readFileSync('raw/redirects.json
 const end = routes.findIndex((r) => r.handle === 'filesystem');
 const redirects = routes
   .slice(0, end === -1 ? routes.length : end)
-  .filter((r) => r.src && r.status && r.headers?.Location)
+  // A rule that only applies on another host (the old vercel.app address) isn't
+  // one a reader on the real domain ever meets.
+  .filter((r) => r.src && r.status && r.headers?.Location && !r.has)
   .map((r) => ({ re: new RegExp(r.src!), to: r.headers!.Location }));
 
 const served = (path: string) => {

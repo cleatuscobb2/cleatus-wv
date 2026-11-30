@@ -25,7 +25,7 @@ const config = JSON.parse(readFileSync(CONFIG, 'utf8'));
  */
 const OLD_HOST = 'cleatus-wv.vercel.app';
 const CANONICAL = 'https://cleatusandthewestvirginian.com';
-const hostMove = { source: '/:path*', has: [{ type: 'host', value: OLD_HOST }], destination: `${CANONICAL}/:path*`, permanent: true };
+const hostMove = { source: '/(.*)', has: [{ type: 'host', value: OLD_HOST }], destination: `${CANONICAL}/$1`, permanent: true };
 
 const { routes: redirects, error } = getTransformedRoutes({ redirects: [hostMove, ...vercelJson.redirects] });
 if (error || !redirects) throw new Error(`vercel.json redirects: ${error?.message}`);

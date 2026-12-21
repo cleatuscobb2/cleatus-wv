@@ -10,7 +10,13 @@ import { getCollection } from 'astro:content';
 import { Picture, getImage } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import RouteLine from '../components/RouteLine.astro';
-import mosaic from '../assets/home-mosaic.png';
+/*
+ * The banner. Both are kept in src/assets/banners/; to swap, change this import:
+ *   spectrum.jpg    — 23 of their own photos set in black like a window, red round to
+ *                     magenta (built from the published Instagram posts, December 2026)
+ *   illustrated.png — the illustrated mosaic of the two of them, the banner until then
+ */
+import mosaic from '../assets/banners/spectrum.jpg';
 import mosaicOg from '../assets/home-og.png';
 import { fmtRange, chronological, tripIdOf, entrySlug, routeNodes } from '../lib/entries.ts';
 import { firstPhoto } from '../lib/journey.ts';
@@ -118,9 +124,9 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   {/*
     The mosaic opens the site. Deliberately not a full-viewport hero with the
     title floated over it (§6.4) — it sits in its own dark band, complete and
-    uncropped, with the words below it. It is a panelled illustration; cropping
-    it to fit a viewport would cut panels off, which is the one thing it cannot
-    survive.
+    uncropped, with the words below it. It is a window of panes (photographs or,
+    in the illustrated banner, painted panels); cropping it to fit a viewport
+    would cut panes off, which is the one thing it cannot survive.
   */}
   <div class="mosaic">
     <Picture
@@ -130,14 +136,14 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
       quality={72}
       widths={[640, 960, 1280, 1600, 2048, 2560]}
       sizes="(max-width: 78rem) 100vw, 78rem"
-      {/* AVIF is deliberately absent: measured on this image it runs ~15% larger
-          than WebP at every size (910 KB vs 779 KB at 2048w), and <picture>
-          serves the first supported source, so offering it would hand the
-          heavier file to the browsers best able to avoid it. */}
+      {/* AVIF is deliberately absent: measured on the illustrated banner it ran
+          ~15% larger than WebP at every size (910 KB vs 779 KB at 2048w), and
+          <picture> serves the first supported source, so offering it would hand
+          the heavier file to the browsers best able to avoid it. */}
       loading="eager"
       fetchpriority="high"
       decoding="sync"
-      alt="An illustrated mosaic of Andy and Beth across fifteen years of trips: hiking a forest trail with packs, scuba diving over a reef, snowboarding, ice climbing roped together, on safari beside a lion, driving a speedboat, dressed up over dinner and champagne, reading a map in front of a city skyline, and mountain biking past a sign reading Biking Death Road."
+      alt="A window of twenty-three of Andy and Beth's travel photographs set in black, running through the colours from red to magenta: the two of them in red jackets in Lofoten, chillies in Oaxaca, a scarlet bird, a caracal in golden grass, a camel at sunset, a yellow wall in Cartagena, a tree frog, a turquoise lake and a coral reef, a bald eagle, blue Chefchaouen, coloured lights in Mexico City, a sunbird on a pink hibiscus and a magenta thistle."
     />
   </div>
 

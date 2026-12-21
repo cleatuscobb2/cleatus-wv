@@ -12,8 +12,8 @@ import Base from '../layouts/Base.astro';
 import RouteLine from '../components/RouteLine.astro';
 /*
  * The banner. Both are kept in src/assets/banners/; to swap, change this import:
- *   spectrum.jpg    — 23 of their own photos set in black like a window, red round to
- *                     magenta (built from the published Instagram posts, December 2026)
+ *   spectrum.jpg    — 27 of their own photos set in black like a window, running round
+ *                     the colour wheel (built from the published Instagram posts, December 2026)
  *   illustrated.png — the illustrated mosaic of the two of them, the banner until then
  */
 import mosaic from '../assets/banners/spectrum.jpg';
@@ -134,8 +134,8 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
       formats={['webp']}
       fallbackFormat="jpeg"
       quality={72}
-      widths={[640, 960, 1280, 1600, 2048, 2560]}
-      sizes="(max-width: 78rem) 100vw, 78rem"
+      widths={[640, 960, 1280, 1600, 2048, 2560, 3200]}
+      sizes="(max-width: 125rem) 96vw, 120rem"
       {/* AVIF is deliberately absent: measured on the illustrated banner it ran
           ~15% larger than WebP at every size (910 KB vs 779 KB at 2048w), and
           <picture> serves the first supported source, so offering it would hand
@@ -143,7 +143,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
       loading="eager"
       fetchpriority="high"
       decoding="sync"
-      alt="A window of twenty-three of Andy and Beth's travel photographs set in black, running through the colours from red to magenta: the two of them in red jackets in Lofoten, chillies in Oaxaca, a scarlet bird, a caracal in golden grass, a camel at sunset, a yellow wall in Cartagena, a tree frog, a turquoise lake and a coral reef, a bald eagle, blue Chefchaouen, coloured lights in Mexico City, a sunbird on a pink hibiscus and a magenta thistle."
+      alt="A window of twenty-seven of Andy and Beth's travel photographs set in black, running round the colours from red to pink: red fish at a market, the striped roof of a Munich beer tent, the red houses of Stockholm, the two of them in red jackets in Lofoten, chillies in Oaxaca, a scarlet bird, a caracal in golden grass, a camel at sunset, a yellow wall in Cartagena, a tree frog, a turquoise lake and a coral reef, a bald eagle, blue Chefchaouen, coloured lights in Mexico City, a sunbird on a pink hibiscus, a magenta thistle, and Beth in front of a wall of flowers in Lisbon."
     />
   </div>
 
@@ -513,14 +513,19 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     /* A little room at the foot for the intro panel to sit into — kept smaller
        than the panel's negative margin, or the panel lands below the image
        instead of across it. */
-    padding: clamp(0.75rem, 2.5vw, 2rem) clamp(0.5rem, 2vw, 2rem) clamp(0.75rem, 2vw, 1.5rem);
+    /* Sides line up with the site header's gutter, so the window spans the
+       page under the nav; a phone keeps the thinnest edge it can. */
+    padding: clamp(0.75rem, 2.5vw, 2rem) clamp(1rem, 4vw, 3rem) clamp(0.75rem, 2vw, 1.5rem);
+  }
+  @media (max-width: 620px) {
+    .mosaic { padding-inline: 0.5rem; }
   }
   .mosaic :global(picture),
   .mosaic :global(img) {
     display: block;
     width: 100%;
     height: auto;
-    max-width: 78rem;
+    max-width: 120rem;
     margin-inline: auto;
   }
 

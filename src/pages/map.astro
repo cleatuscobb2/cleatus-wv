@@ -29,6 +29,7 @@ import { geoNaturalEarth1, geoPath, geoGraticule10 } from 'd3-geo';
 import world from 'world-atlas/countries-110m.json';
 import Base from '../layouts/Base.astro';
 import Timeline from '../components/Timeline.astro';
+import { DIVE_FLAG_SVG } from '../data/dive-flag.ts';
 import { COUNTRY_NAMES, COUNTRY_NUMERIC, POINT_MARKERS } from '../data/trip-meta.ts';
 import { beenTo, yearSpans } from '../data/been-to.ts';
 import { KIND_ORDER, KIND_ICONS, KIND_LABELS, kindsOf, type Kind } from '../lib/journey.ts';
@@ -342,7 +343,10 @@ const globeConfig = {
               <li>
                 <label class="chip" title={x.label}>
                   <input type="checkbox" value={x.k} data-kind-toggle checked={x.on} data-label={x.label} data-n={x.n} />
-                  <span class="chip__icon" aria-hidden="true">{x.icon}</span>
+                  {/* Diving shows the dive flag the map draws for it, not the emoji. */}
+                  {x.k === 'diving'
+                    ? <span class="chip__icon" aria-hidden="true" set:html={DIVE_FLAG_SVG} />
+                    : <span class="chip__icon" aria-hidden="true">{x.icon}</span>}
                   <span class="sr">{x.label}</span>
                   <span class="mono chip__n">{x.k === 'diving' && !x.n ? '' : x.n}</span>
                 </label>

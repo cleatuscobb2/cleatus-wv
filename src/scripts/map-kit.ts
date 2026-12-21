@@ -141,6 +141,68 @@ export function addEmojiIcons(map: MLMap, icons: Record<string, string>, ring = 
   }
 }
 
+/**
+ * The diver-down flag — red, with a white diagonal from the top of the hoist to
+ * the bottom of the fly — the flag a dive boat flies, drawn rather than taken
+ * from an emoji font so it looks the same everywhere.
+ */
+function drawDiveFlag(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  g.save();
+  // The pole, so it reads as a flag rather than a sign.
+  g.fillStyle = '#d9dee3';
+  g.fillRect(x - w * 0.09, y - h * 0.08, w * 0.07, h * 1.55);
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.fillStyle = '#d7262e';
+  g.fill();
+  g.clip();
+  g.beginPath();
+  g.moveTo(x, y);
+  g.lineTo(x + w, y + h);
+  g.lineWidth = h * 0.3;
+  g.strokeStyle = '#ffffff';
+  g.stroke();
+  g.restore();
+  g.lineWidth = Math.max(1, w * 0.04);
+  g.strokeStyle = 'rgba(10, 14, 19, 0.65)';
+  g.strokeRect(x, y, w, h);
+}
+
+/**
+ * Dive sites on a map: `name` becomes the dive flag in the same dark ring as the
+ * emoji markers, and `name + '-badge'` a small bare flag to pin to the corner of
+ * another marker (a dive day where Beth cried still shows it was a dive).
+ * Add it before addEmojiIcons, which leaves a name that already exists alone.
+ */
+export function addDiveFlag(map: MLMap, name: string, ring = '#7fd8e8') {
+  const S = 64;
+  if (!map.hasImage(name)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d')!;
+    g.beginPath();
+    g.arc(S / 2, S / 2, S / 2 - 3, 0, Math.PI * 2);
+    g.fillStyle = '#12161c';
+    g.fill();
+    g.lineWidth = 4;
+    g.strokeStyle = ring;
+    g.stroke();
+    drawDiveFlag(g, S * 0.3, S * 0.28, S * 0.46, S * 0.32);
+    const img = g.getImageData(0, 0, S, S);
+    map.addImage(name, { width: S, height: S, data: new Uint8Array(img.data.buffer) }, { pixelRatio: 2 });
+  }
+  const badge = `${name}-badge`;
+  if (!map.hasImage(badge)) {
+    const B = 40;
+    const c = document.createElement('canvas');
+    c.width = c.height = B;
+    const g = c.getContext('2d')!;
+    drawDiveFlag(g, B * 0.22, B * 0.18, B * 0.66, B * 0.46);
+    const img = g.getImageData(0, 0, B, B);
+    map.addImage(badge, { width: B, height: B, data: new Uint8Array(img.data.buffer) }, { pixelRatio: 2 });
+  }
+}
+
 /** Escape text for the few bits of HTML the popups build. */
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);

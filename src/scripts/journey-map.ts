@@ -5,7 +5,7 @@
  * the whole trip. Enhancement only — the entries read fine without it.
  */
 import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl';
-import { addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
 
 interface Pt {
   slug: string; href: string; title: string; when: string; day: number | null;
@@ -16,7 +16,7 @@ interface Pt {
 interface Cfg { points: Pt[]; icons: Record<string, string>; live: boolean; tripTitle: string }
 
 /** One place on the map: consecutive entries written from the same spot share it. */
-interface Stop { from: number; to: number; at: [number, number]; label: string; place: string; kind: string }
+interface Stop { from: number; to: number; at: [number, number]; label: string; place: string; kind: string; dive: boolean }
 
 /** "Day 6", "Days 6–7", "18 Aug", "25–28 Aug", "31 Aug – 3 Sep". */
 function spanLabel(a: Pt, b: Pt): string {
@@ -36,8 +36,9 @@ function stopsOf(pts: Pt[], coords: [number, number][]): { stops: Stop[]; stopOf
       last.to = i;
       if (last.kind === 'none' && p.kinds[0]) last.kind = p.kinds[0];
       if (p.kinds.includes('cried')) last.kind = 'cried';
+      if (p.kinds.includes('diving')) last.dive = true;
     } else {
-      stops.push({ from: i, to: i, at: coords[i], label: '', place: p.place, kind: p.kinds[0] ?? 'none' });
+      stops.push({ from: i, to: i, at: coords[i], label: '', place: p.place, kind: p.kinds[0] ?? 'none', dive: p.kinds.includes('diving') });
     }
     stopOf.push(stops.length - 1);
   });
@@ -95,6 +96,8 @@ async function start(root: HTMLElement, box: HTMLElement) {
   tintWater(map);
   addRelief(map);
 
+  // Dive days fly the dive flag, as on the globe.
+  addDiveFlag(map, 'k-diving');
   addEmojiIcons(map, Object.fromEntries(Object.entries(cfg.icons).map(([k, v]) => [`k-${k}`, v])));
   addEmojiIcons(map, { 'k-none': '•' });
 
@@ -118,7 +121,7 @@ async function start(root: HTMLElement, box: HTMLElement) {
     data: {
       type: 'FeatureCollection',
       features: stops.map((s, i) => ({
-        type: 'Feature', id: i, properties: { s: i, kind: s.kind, label: s.label, place: s.place },
+        type: 'Feature', id: i, properties: { s: i, kind: s.kind, label: s.label, place: s.place, dive: s.dive && s.kind !== 'diving' },
         geometry: { type: 'Point', coordinates: s.at },
       })),
     },
@@ -206,6 +209,11 @@ async function start(root: HTMLElement, box: HTMLElement) {
       'text-opacity': ['case', ['boolean', ['feature-state', 'active'], false], 0, 1] as never,
       ...halo,
     },
+  });
+  // A stop that was a dive but shows another icon (Beth cried, a near miss) still flies the flag.
+  map.addLayer({
+    id: 'stops-dive', type: 'symbol', source: 'stops', filter: ['==', ['get', 'dive'], true],
+    layout: { 'icon-image': 'k-diving-badge', 'icon-size': 0.85, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-offset': [13, -13] },
   });
   map.addLayer({
     id: 'current', type: 'symbol', source: 'current',

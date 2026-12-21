@@ -9,7 +9,7 @@ import type { Map as MLMap, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import { openLightbox, plainClick } from './lightbox.ts';
 import { startCameos } from './globe-cameos.ts';
 import { leanToward, spinLatitude, turnStep } from './globe-tilt.ts';
-import { addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
 
 interface Country {
   code: string; name: string; state: 'written' | 'been'; years: string;
@@ -340,16 +340,23 @@ async function start(stage: HTMLElement) {
   stage.querySelector('[data-ig-n]')!.textContent = String(data.photos.length);
 
   // --- events ----------------------------------------------------------------------------
+  // Every dive site flies the dive flag: as its marker, or pinned to the corner of one.
+  addDiveFlag(map, 'k-diving');
   addEmojiIcons(map, Object.fromEntries(Object.entries(cfg.icons).map(([k, v]) => [`k-${k}`, v])));
   const enabled = new Set(cfg.order.filter((k) => !cfg.defaultOff.includes(k)));
   const evFeatures = () => ({
     type: 'FeatureCollection' as const,
     features: data.events.flatMap((e, i) => {
       const k = cfg.order.find((x) => e.kinds.includes(x) && enabled.has(x));
-      return k ? [{ type: 'Feature' as const, id: i, properties: { i, kind: k }, geometry: { type: 'Point' as const, coordinates: [e.lng, e.lat] } }] : [];
+      const dive = e.kinds.includes('diving') && enabled.has('diving');
+      return k ? [{ type: 'Feature' as const, id: i, properties: { i, kind: k, dv: dive ? 1 : 0 }, geometry: { type: 'Point' as const, coordinates: [e.lng, e.lat] } }] : [];
     }),
   });
-  map.addSource('ev', { type: 'geojson', data: evFeatures(), cluster: true, clusterRadius: 38, clusterMaxZoom: 9 });
+  map.addSource('ev', {
+    type: 'geojson', data: evFeatures(), cluster: true, clusterRadius: 38, clusterMaxZoom: 9,
+    // How many dives a cluster holds, so a cluster with dives in it shows the flag too.
+    clusterProperties: { dv: ['+', ['get', 'dv']] },
+  });
   map.addLayer({
     id: 'ev-cluster', type: 'circle', source: 'ev', filter: ['has', 'point_count'],
     paint: {
@@ -365,6 +372,18 @@ async function start(stage: HTMLElement) {
   map.addLayer({
     id: 'ev-icon', type: 'symbol', source: 'ev', filter: ['!', ['has', 'point_count']],
     layout: { 'icon-image': ['concat', 'k-', ['get', 'kind']], 'icon-size': 1, 'icon-allow-overlap': true },
+  });
+  // The small flag on a dive site whose marker shows something else, and on clusters holding dives.
+  map.addLayer({
+    id: 'ev-dive', type: 'symbol', source: 'ev',
+    filter: ['any',
+      ['all', ['has', 'point_count'], ['>', ['get', 'dv'], 0]],
+      ['all', ['!', ['has', 'point_count']], ['==', ['get', 'dv'], 1], ['!=', ['get', 'kind'], 'diving']],
+    ] as never,
+    layout: {
+      'icon-image': 'k-diving-badge', 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'icon-offset': ['case', ['has', 'point_count'], ['literal', [16, -16]], ['literal', [13, -13]]] as never,
+    },
   });
   // Place names over the icons, so a badge never hides the name beside it.
   map.moveLayer('pl-label');

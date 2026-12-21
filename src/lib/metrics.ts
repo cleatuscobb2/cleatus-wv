@@ -2,6 +2,7 @@ import { getCollection } from 'astro:content';
 import { tripIdOf, entrySlug } from './entries.ts';
 import { beenTo } from '../data/been-to.ts';
 import { travelMetrics, type TravelMetrics } from './travel.ts';
+import { heritageMetrics, type HeritageMetrics } from './world-heritage.ts';
 
 /**
  * Everything on the overview page is computed here, from the content itself.
@@ -37,6 +38,8 @@ export interface Metrics {
   longestGap: { from: string; to: string; days: number } | null;
   bethCried: number;
   tagged: number;
+  /** UNESCO World Heritage sites they've been to (src/data/world-heritage.ts). */
+  heritage: HeritageMetrics;
   caveats: string[];
 }
 
@@ -189,6 +192,7 @@ export async function computeMetrics(): Promise<Metrics> {
     longestGap,
     bethCried: entries.filter((e) => e.data.bethCried).length,
     tagged: entries.filter((e) => e.data.tags.length > 0).length,
+    heritage: heritageMetrics(),
     caveats,
   };
 }

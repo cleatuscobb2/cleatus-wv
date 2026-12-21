@@ -14,7 +14,7 @@ export type Kind = Tag | 'cried';
 
 export const KIND_ORDER: Kind[] = [
   'cried', 'near-miss', 'diving', 'altitude', 'glacier', 'trekking', 'wildlife', 'illness',
-  'celebration', 'gear-failure', 'border-crossing', 'food', 'culture', 'history', 'water',
+  'celebration', 'gear-failure', 'border-crossing', 'unesco', 'food', 'culture', 'history', 'water',
   'weather', 'people', 'city', 'transport', 'logistics', 'rest-day',
 ];
 // Every tag must have a place in the order, or its entries would never show.

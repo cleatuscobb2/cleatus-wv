@@ -15,6 +15,7 @@ import { WORLD } from '../lib/travel.ts';
 
 const m = await computeMetrics();
 const t = m.travel;
+const h = m.heritage;
 
 const n = (x: number) => x.toLocaleString('en-US');
 /** "2007, 2009 & 2018" */
@@ -71,6 +72,7 @@ const short = (from: number, to: number) => (from === to ? String(from) : `${fro
       <li><span class="mono facts__v">{t.continents.length} / {CONTINENTS}</span><span class="facts__l">continents{!t.continents.some((c) => c.name === 'Antarctica') && ' — Antarctica is still waiting'}</span></li>
       <li><span class="mono facts__v">{t.visits}</span><span class="facts__l">country-visits, over {t.monthsAway} months away from home</span></li>
       <li><span class="mono facts__v">{t.returnedTo}</span><span class="facts__l">countries they've been back to at least once</span></li>
+      <li><span class="mono facts__v">{h.sites}</span><span class="facts__l">UNESCO World Heritage sites, in {h.countries} countries — {h.cultural} cultural, {h.natural} natural, {h.mixed} both; <a href="/tags/unesco/">the entries written at them</a></span></li>
       {t.first && (
         <li><span class="mono facts__v">{t.first.when.slice(-4)}</span><span class="facts__l">the first stamp — {t.first.place.name}, {t.first.when}</span></li>
       )}
@@ -130,6 +132,30 @@ const short = (from: number, to: number) => (from === to ? String(from) : `${fro
         </div>
       ))}
     </div>
+  </section>
+
+  <section class="band" aria-label="World Heritage sites">
+    <h2 class="ui band__head">World Heritage sites</h2>
+    <p class="band__lede">{h.sites} of the {n(h.listSize)} places on UNESCO's World Heritage List, about {h.share}% of it, by country.</p>
+    <div class="conts">
+      {h.byCountry.map((c) => (
+        <div class="cont">
+          <h3 class="ui cont__head">{c.name} <span class="mono cont__n">{c.sites.length}</span></h3>
+          <ul>
+            {c.sites.map((s) => (
+              <li class="whs">
+                {s.href ? <a href={s.href}>{s.name}</a> : s.name}
+                <span class="mono whs__yr">{s.year}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+    <p class="band__note">
+      Linked sites have an entry written there; {h.written} of {h.sites} do. The rest come from the travel log and the map's photos.
+      Matched against UNESCO's own list and the places in the archive, then checked by hand.
+    </p>
   </section>
 
   {topVisited.length > 0 && (
@@ -277,6 +303,7 @@ const short = (from: number, to: number) => (from === to ? String(from) : `${fro
   .band__head { color: var(--color-stone); font-size: var(--text-step-1); margin: 0 0 1rem; }
   .band__sub { color: var(--color-stone); margin: 2rem 0 0.75rem; font-weight: 400; }
   .band__note { color: var(--color-stone); font-size: var(--text-step--1); margin-top: 0.9rem; }
+  .band__lede { color: var(--color-stone); margin: -0.2rem 0 1.1rem; max-width: 60ch; }
 
   .facts { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-rule); }
   .facts li {
@@ -320,6 +347,8 @@ const short = (from: number, to: number) => (from === to ? String(from) : `${fro
   .cont li { color: var(--color-stone); padding: 0.15rem 0; font-size: 0.9375rem; }
 
   .cont li a { color: var(--color-ink); }
+  /* A long site name wraps; its year stays with the last line. */
+  .whs__yr { margin-left: 0.4em; font-size: var(--text-step--1); color: var(--color-stone); white-space: nowrap; }
 
   /* The running total: a pale bar for what came before, the dark end for what
      the year added, a 2px gap between so the step reads. The pale tone is

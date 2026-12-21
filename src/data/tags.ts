@@ -27,6 +27,7 @@ export const TAGS = [
   'diving',
   'celebration',
   'history',
+  'unesco',
 ] as const;
 
 export type Tag = (typeof TAGS)[number];
@@ -53,6 +54,7 @@ export const TAG_LABELS: Record<Tag, string> = {
   diving: 'Diving',
   celebration: 'Celebrations',
   history: 'History',
+  unesco: 'World Heritage sites',
 };
 
 /**
@@ -81,6 +83,8 @@ export const TAG_ICONS: Record<Tag, string> = {
   diving: '🤿',
   celebration: '🎉',
   history: '📜',
+  // UNESCO's own emblem is a square in a circle; the globe is the nearest emoji.
+  unesco: '🌐',
 };
 
 /** Not a tag, but it gets an icon everywhere a tag does. */

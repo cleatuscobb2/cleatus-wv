@@ -26,6 +26,8 @@ export const TAGS = [
   'culture',
   'diving',
   'celebration',
+  'christmas',
+  'new-year',
   'history',
   'unesco',
 ] as const;
@@ -53,6 +55,8 @@ export const TAG_LABELS: Record<Tag, string> = {
   culture: 'Culture',
   diving: 'Diving',
   celebration: 'Celebrations',
+  christmas: 'Christmas',
+  'new-year': "New Year's",
   history: 'History',
   unesco: 'World Heritage sites',
 };
@@ -82,6 +86,9 @@ export const TAG_ICONS: Record<Tag, string> = {
   culture: '🏛️',
   diving: '🤿',
   celebration: '🎉',
+  // The two holidays get gold-ringed markers on the maps (map-kit.ts HOLIDAYS).
+  christmas: '🎄',
+  'new-year': '🥂',
   history: '📜',
   // UNESCO's own emblem is a square in a circle; the globe is the nearest emoji.
   unesco: '🌐',

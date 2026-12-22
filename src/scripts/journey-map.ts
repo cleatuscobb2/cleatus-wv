@@ -5,7 +5,7 @@
  * the whole trip. Enhancement only — the entries read fine without it.
  */
 import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl';
-import { addDiveFlag, addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, holidayBadge, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
 
 interface Pt {
   slug: string; href: string; title: string; when: string; day: number | null;
@@ -16,7 +16,7 @@ interface Pt {
 interface Cfg { points: Pt[]; icons: Record<string, string>; live: boolean; tripTitle: string }
 
 /** One place on the map: consecutive entries written from the same spot share it. */
-interface Stop { from: number; to: number; at: [number, number]; label: string; place: string; kind: string; dive: boolean }
+interface Stop { from: number; to: number; at: [number, number]; label: string; place: string; kind: string; dive: boolean; xm: boolean; ny: boolean }
 
 /** "Day 6", "Days 6–7", "18 Aug", "25–28 Aug", "31 Aug – 3 Sep". */
 function spanLabel(a: Pt, b: Pt): string {
@@ -35,10 +35,17 @@ function stopsOf(pts: Pt[], coords: [number, number][]): { stops: Stop[]; stopOf
     if (last && km(last.at, coords[i]) < 0.5) {
       last.to = i;
       if (last.kind === 'none' && p.kinds[0]) last.kind = p.kinds[0];
+      // A holiday shows over whatever the stop opened with; only Beth crying outranks it.
+      for (const h of ['christmas', 'new-year']) if (p.kinds.includes(h) && last.kind !== 'cried') last.kind = h;
       if (p.kinds.includes('cried')) last.kind = 'cried';
       if (p.kinds.includes('diving')) last.dive = true;
+      if (p.kinds.includes('christmas')) last.xm = true;
+      if (p.kinds.includes('new-year')) last.ny = true;
     } else {
-      stops.push({ from: i, to: i, at: coords[i], label: '', place: p.place, kind: p.kinds[0] ?? 'none', dive: p.kinds.includes('diving') });
+      stops.push({
+        from: i, to: i, at: coords[i], label: '', place: p.place, kind: p.kinds[0] ?? 'none',
+        dive: p.kinds.includes('diving'), xm: p.kinds.includes('christmas'), ny: p.kinds.includes('new-year'),
+      });
     }
     stopOf.push(stops.length - 1);
   });
@@ -98,6 +105,8 @@ async function start(root: HTMLElement, box: HTMLElement) {
 
   // Dive days fly the dive flag, as on the globe.
   addDiveFlag(map, 'k-diving');
+  // Christmas and New Year's in gold, as on the globe.
+  addHolidayIcons(map, cfg.icons);
   addEmojiIcons(map, Object.fromEntries(Object.entries(cfg.icons).map(([k, v]) => [`k-${k}`, v])));
   addEmojiIcons(map, { 'k-none': '•' });
 
@@ -121,7 +130,12 @@ async function start(root: HTMLElement, box: HTMLElement) {
     data: {
       type: 'FeatureCollection',
       features: stops.map((s, i) => ({
-        type: 'Feature', id: i, properties: { s: i, kind: s.kind, label: s.label, place: s.place, dive: s.dive && s.kind !== 'diving' },
+        type: 'Feature', id: i,
+        properties: {
+          s: i, kind: s.kind, label: s.label, place: s.place, dive: s.dive && s.kind !== 'diving',
+          // Holiday badge counts, set only where the stop's own icon isn't already that holiday.
+          xm: s.xm && s.kind !== 'christmas' ? 1 : 0, ny: s.ny && s.kind !== 'new-year' ? 1 : 0,
+        },
         geometry: { type: 'Point', coordinates: s.at },
       })),
     },
@@ -214,6 +228,14 @@ async function start(root: HTMLElement, box: HTMLElement) {
   map.addLayer({
     id: 'stops-dive', type: 'symbol', source: 'stops', filter: ['==', ['get', 'dive'], true],
     layout: { 'icon-image': 'k-diving-badge', 'icon-size': 0.85, 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-offset': [13, -13] },
+  });
+  // And a holiday that shows another icon (Beth cried on Christmas) still wears the holiday, top left.
+  map.addLayer({
+    id: 'stops-holiday', type: 'symbol', source: 'stops', filter: ['>', ['+', ['get', 'xm'], ['get', 'ny']], 0],
+    layout: {
+      'icon-image': holidayBadge as never, 'icon-size': 0.85, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      'icon-anchor': 'right', 'icon-offset': [-4, -13],
+    },
   });
   map.addLayer({
     id: 'current', type: 'symbol', source: 'current',

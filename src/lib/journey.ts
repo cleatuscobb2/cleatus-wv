@@ -13,7 +13,8 @@ import { entrySlug, fmtDateShort, tripIdOf, type Entry } from './entries.ts';
 export type Kind = Tag | 'cried';
 
 export const KIND_ORDER: Kind[] = [
-  'cried', 'near-miss', 'diving', 'altitude', 'glacier', 'trekking', 'wildlife', 'illness',
+  // The holidays come straight after Beth crying, so a Christmas or New Year's stop always shows as one.
+  'cried', 'christmas', 'new-year', 'near-miss', 'diving', 'altitude', 'glacier', 'trekking', 'wildlife', 'illness',
   'celebration', 'gear-failure', 'border-crossing', 'unesco', 'food', 'culture', 'history', 'water',
   'weather', 'people', 'city', 'transport', 'logistics', 'rest-day',
 ];

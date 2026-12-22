@@ -9,7 +9,7 @@ import type { Map as MLMap, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import { openLightbox, plainClick } from './lightbox.ts';
 import { startCameos } from './globe-cameos.ts';
 import { leanToward, spinLatitude, turnStep } from './globe-tilt.ts';
-import { addDiveFlag, addEmojiIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
 
 interface Country {
   code: string; name: string; state: 'written' | 'been'; years: string;
@@ -342,6 +342,8 @@ async function start(stage: HTMLElement) {
   // --- events ----------------------------------------------------------------------------
   // Every dive site flies the dive flag: as its marker, or pinned to the corner of one.
   addDiveFlag(map, 'k-diving');
+  // Christmas and New Year's in gold, and a badge on any cluster that holds one.
+  addHolidayIcons(map, cfg.icons);
   addEmojiIcons(map, Object.fromEntries(Object.entries(cfg.icons).map(([k, v]) => [`k-${k}`, v])));
   const enabled = new Set(cfg.order.filter((k) => !cfg.defaultOff.includes(k)));
   const evFeatures = () => ({
@@ -349,13 +351,14 @@ async function start(stage: HTMLElement) {
     features: data.events.flatMap((e, i) => {
       const k = cfg.order.find((x) => e.kinds.includes(x) && enabled.has(x));
       const dive = e.kinds.includes('diving') && enabled.has('diving');
-      return k ? [{ type: 'Feature' as const, id: i, properties: { i, kind: k, dv: dive ? 1 : 0 }, geometry: { type: 'Point' as const, coordinates: [e.lng, e.lat] } }] : [];
+      const has = (h: string) => (e.kinds.includes(h) && enabled.has(h) ? 1 : 0);
+      return k ? [{ type: 'Feature' as const, id: i, properties: { i, kind: k, dv: dive ? 1 : 0, xm: has('christmas'), ny: has('new-year') }, geometry: { type: 'Point' as const, coordinates: [e.lng, e.lat] } }] : [];
     }),
   });
   map.addSource('ev', {
     type: 'geojson', data: evFeatures(), cluster: true, clusterRadius: 38, clusterMaxZoom: 9,
     // How many dives a cluster holds, so a cluster with dives in it shows the flag too.
-    clusterProperties: { dv: ['+', ['get', 'dv']] },
+    clusterProperties: { dv: ['+', ['get', 'dv']], xm: ['+', ['get', 'xm']], ny: ['+', ['get', 'ny']] },
   });
   map.addLayer({
     id: 'ev-cluster', type: 'circle', source: 'ev', filter: ['has', 'point_count'],
@@ -383,6 +386,22 @@ async function start(stage: HTMLElement) {
     layout: {
       'icon-image': 'k-diving-badge', 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
       'icon-offset': ['case', ['has', 'point_count'], ['literal', [16, -16]], ['literal', [13, -13]]] as never,
+    },
+  });
+  // The holiday badge, top left where the dive flag is top right: on a cluster holding a
+  // Christmas or New Year's, and on a holiday whose marker shows something else (Beth cried).
+  map.addLayer({
+    id: 'ev-holiday', type: 'symbol', source: 'ev',
+    filter: ['any',
+      ['all', ['has', 'point_count'], ['>', ['+', ['get', 'xm'], ['get', 'ny']], 0]],
+      ['all', ['!', ['has', 'point_count']], ['>', ['+', ['get', 'xm'], ['get', 'ny']], 0],
+        ['!', ['in', ['get', 'kind'], ['literal', HOLIDAYS]]]],
+    ] as never,
+    layout: {
+      'icon-image': holidayBadge as never, 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+      // Anchored by its right edge, so the wider two-holiday badge grows away from the marker.
+      'icon-anchor': 'right',
+      'icon-offset': ['case', ['has', 'point_count'], ['literal', [-6, -16]], ['literal', [-4, -13]]] as never,
     },
   });
   // Place names over the icons, so a badge never hides the name beside it.

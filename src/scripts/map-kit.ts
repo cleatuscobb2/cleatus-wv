@@ -203,6 +203,57 @@ export function addDiveFlag(map: MLMap, name: string, ring = '#7fd8e8') {
   }
 }
 
+/** The holidays, picked out in gold on every map: where Christmas and New Year's were spent. */
+export const HOLIDAYS = ['christmas', 'new-year'] as const;
+const GOLD = '#ffc24b';
+
+/**
+ * The holiday markers — k-christmas and k-new-year, gold-ringed where every
+ * other kind is teal — and the badges a marker or cluster holding one wears:
+ * k-christmas-badge, k-new-year-badge, and k-holidays-badge for both at once.
+ * Call before addEmojiIcons, which leaves an image it already finds alone.
+ */
+export function addHolidayIcons(map: MLMap, icons: Record<string, string>) {
+  addEmojiIcons(map, Object.fromEntries(HOLIDAYS.map((h) => [`k-${h}`, icons[h]])), GOLD);
+  const badge = (name: string, emojis: string[]) => {
+    if (map.hasImage(name)) return;
+    const H = 36;
+    const step = 24;
+    const W = H + (emojis.length - 1) * step;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d')!;
+    g.beginPath();
+    g.roundRect(2, 2, W - 4, H - 4, (H - 4) / 2);
+    g.fillStyle = '#12161c';
+    g.fill();
+    g.lineWidth = 3;
+    g.strokeStyle = GOLD;
+    g.stroke();
+    g.font = `${H * 0.5}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    emojis.forEach((e, i) => g.fillText(e, H / 2 + i * step, H / 2 + 2));
+    const img = g.getImageData(0, 0, W, H);
+    map.addImage(name, { width: W, height: H, data: new Uint8Array(img.data.buffer) }, { pixelRatio: 2 });
+  };
+  badge('k-christmas-badge', [icons.christmas]);
+  badge('k-new-year-badge', [icons['new-year']]);
+  badge('k-holidays-badge', [icons.christmas, icons['new-year']]);
+}
+
+/**
+ * Which holiday badge a feature wears, from its `xm` (Christmas) and `ny`
+ * (New Year's) counts — a cluster sums them, a single marker has 0 or 1.
+ */
+export const holidayBadge = [
+  'case',
+  ['all', ['>', ['get', 'xm'], 0], ['>', ['get', 'ny'], 0]], 'k-holidays-badge',
+  ['>', ['get', 'xm'], 0], 'k-christmas-badge',
+  'k-new-year-badge',
+] as const;
+
 /** Escape text for the few bits of HTML the popups build. */
 export const esc = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);

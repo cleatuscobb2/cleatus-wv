@@ -4,7 +4,8 @@
  * Read from travel.state.gov's own feed each time the site is built, so the map
  * is as current as the last deploy (and the legend says when the feed was
  * published). If the feed can't be reached, the last saved copy
- * (src/data/advisories-snapshot.json, refreshed with `npm run advisories`) is
+ * (src/data/advisories-snapshot.json, refreshed every morning by a GitHub Action,
+ * or by hand with `npm run advisories`) is
  * used instead, and the map says it's a saved copy.
  */
 import { ISO3_TO_ISO2 } from '../data/iso3.ts';

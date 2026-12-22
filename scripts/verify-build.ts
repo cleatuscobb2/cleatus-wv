@@ -12,11 +12,13 @@
  *   - a static HTML page carries the admin's request header (i.e. admin markup)
  *   - a public page loads React, inline or through any /_astro chunk it reaches
  *     (React belongs to /admin/analytics only), or the check can no longer see React
+ *   - the analytics dev fixture reaches /_astro
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { closureOf, hasReact, jsRefs, staticImports } from '../src/admin/public-bundle.ts';
+import { FIXTURE_MARKER } from '../src/admin/analytics/dev/fixture.ts';
 
 const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
@@ -71,6 +73,13 @@ const read = (name: string): string => {
   return t;
 };
 const reactFiles = new Set([...assets].filter((n) => hasReact(read(n))));
+// The dev fixture is for `astro dev ?fixture=1` only; pickSource's import.meta.env.DEV
+// branch must drop it from the build. Check every /_astro file, not just scripts.
+if (existsSync(ASTRO)) {
+  for (const name of readdirSync(ASTRO)) {
+    if (readFileSync(join(ASTRO, name)).includes(FIXTURE_MARKER)) problems.push(`/_astro/${name} contains the analytics dev fixture`);
+  }
+}
 if (!reactFiles.size) problems.push("no React found in /_astro: the public-bundle check can't see React (did its markers change?)");
 
 const closures = new Map<string, Set<string>>();

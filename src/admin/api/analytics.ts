@@ -2,13 +2,14 @@
  * GET /api/admin/analytics?days=30            the site-wide picture
  * GET /api/admin/analytics?days=30&path=/x/   one page, with its click map
  * GET /api/admin/analytics?days=30&vercel=1   Vercel's own numbers
+ * GET /api/admin/analytics?days=30&series=country&key=DE   daily views for one country, source or page
  *
  * Behind the sign-in: the numbers are about other people.
  */
 import type { APIRoute } from 'astro';
 import { getCollection } from 'astro:content';
 import { guard, json } from '../guard.ts';
-import { insightsFrom, readOverview, readPage } from '../pulse.ts';
+import { insightsFrom, readOverview, readPage, readSeries } from '../pulse.ts';
 import { readVercel } from '../vercel-analytics.ts';
 
 export const prerender = false;
@@ -24,6 +25,12 @@ export const GET: APIRoute = async ({ request, url }) => {
 
   try {
     if (url.searchParams.get('vercel') === '1') return json(await readVercel(days));
+
+    const seriesKind = url.searchParams.get('series');
+    if (seriesKind !== null) {
+      const series = await readSeries(seriesKind, url.searchParams.get('key') ?? '', days);
+      return series ? json(series) : json({ error: 'not a series' }, 400);
+    }
 
     const path = url.searchParams.get('path');
     if (path) {

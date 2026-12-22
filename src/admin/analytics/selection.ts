@@ -33,7 +33,8 @@ export function reduce(v: View, a: Action): View {
 
 export function validSelection(kind: string, key: string): Selection {
   if (kind === 'country') return /^[A-Z]{2}$/.test(key) ? { kind, key } : null;
-  if (kind === 'source') return /^\S{1,80}$/.test(key) ? { kind, key } : null;
+  // The server's seriesField accepts exactly these: (direct), or a lowercase host up to 80 characters.
+  if (kind === 'source') return key === '(direct)' || /^[a-z0-9._-]{1,80}$/.test(key) ? { kind, key } : null;
   if (kind === 'page') {
     // The server's seriesField (Lane E) follows the same rules.
     if (!/^\/[a-z0-9\-/]{0,160}$/.test(key) || !key.endsWith('/')) return null;

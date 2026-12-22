@@ -3,14 +3,16 @@
  * It picks the data source once, then lays out the filter row and every panel.
  * Each panel lives in its lane's folder and only ever replaces its own file.
  */
-import { Suspense, lazy, useEffect, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useState } from 'react';
+import type { ComponentType, CSSProperties, ErrorInfo, ReactNode } from 'react';
 import { pickSource } from './data.ts';
 import type { Source } from './data.ts';
 import { vizVars } from './palette.ts';
 import { AnalyticsProvider, useAnalytics } from './store.tsx';
 import { TooltipProvider } from './ui/Tooltip.tsx';
-import { Guarded } from './ui/Panel.tsx';
+import { Guarded, ScopeBadge } from './ui/Panel.tsx';
+import type { PanelId } from './scope.ts';
+import { lazyNote } from './frame/lazy-note.ts';
 import { FilterRow } from './frame/FilterRow.tsx';
 import Kpis from './kpis/Kpis.tsx';
 import TrendPanel from './trend/TrendPanel.tsx';
@@ -26,22 +28,85 @@ import Speed from './speed/Speed.tsx';
 // Kept out of the first download (the island's 100 KB budget): the page detail and its click map,
 // needed only after a pick, and the compact panels at the foot of the page. The filter row,
 // headline numbers, trend and insights stay in the first chunk.
-const PageDetail = lazy(() => import('./pages/PageDetail.tsx'));
-const People = lazy(() => import('./more/People.tsx'));
-const Search = lazy(() => import('./more/Search.tsx'));
-const Vercel = lazy(() => import('./more/Vercel.tsx'));
+// Importers, not lazy components: a retry builds a fresh React.lazy (React keeps a failed one's
+// rejection), so "Try again" really fetches again.
+type Importer = () => Promise<{ default: ComponentType }>;
+const PageDetail: Importer = () => import('./pages/PageDetail.tsx');
+const People: Importer = () => import('./more/People.tsx');
+const Search: Importer = () => import('./more/Search.tsx');
+const Vercel: Importer = () => import('./more/Vercel.tsx');
 
-/** While a lazy panel's code loads: its own empty frame, under its own title, so nothing jumps. */
-function Frame({ id, title }: { id: string; title: string }) {
+/**
+ * A lazy panel's own frame, under its own title and badge (and the loaded panel's class), so
+ * nothing jumps: while its code loads, and with a note and a button if it couldn't.
+ */
+function Frame({ id, title, className, busy, children }: {
+  id: PanelId; title: string; className?: string; busy?: boolean; children: ReactNode;
+}) {
   return (
-    <section className="an-panel an-panel--waiting" data-panel={id} aria-busy="true">
-      <header className="an-panel__head"><h2 className="an-panel__title ui">{title}</h2></header>
-      <p className="an-empty">Reading the numbers…</p>
+    <section className={className ? `an-panel ${className}` : 'an-panel'} data-panel={id} aria-busy={busy || undefined}>
+      <header className="an-panel__head">
+        <h2 className="an-panel__title ui">{title}</h2>
+        <ScopeBadge id={id} />
+      </header>
+      {children}
     </section>
   );
 }
-function Lazy({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <Suspense fallback={<Frame id={id} title={title} />}>{children}</Suspense>;
+
+// One lazy component per importer and attempt, kept outside render: a component that suspends
+// before it first commits loses its hooks' state, so a lazy made in useMemo would be made anew
+// (and import again) on every try, never settling.
+const lazies = new Map<Importer, { attempt: number; Panel: ComponentType }>();
+function lazyFor(load: Importer, attempt: number): ComponentType {
+  const had = lazies.get(load);
+  if (had && had.attempt === attempt) return had.Panel;
+  const Panel = lazy(load);
+  lazies.set(load, { attempt, Panel });
+  return Panel;
+}
+
+function LazyPanel({ load, attempt }: { load: Importer; attempt: number }) {
+  const Panel = lazyFor(load, attempt);
+  return <Panel />;
+}
+
+type FrameProps = { id: PanelId; title: string; className?: string };
+/** Keeps a panel whose code didn't load inside its own frame, instead of unmounting the page. */
+class LazyBoundary extends Component<FrameProps & { load: Importer }, { failures: number; error: unknown; attempt: number }> {
+  state = { failures: 0, error: null as unknown, attempt: 0 };
+  static getDerivedStateFromError(error: unknown) { return { error }; }
+  componentDidCatch(error: unknown, info: ErrorInfo) {
+    this.setState((s) => ({ failures: s.failures + 1 }));
+    console.error(`analytics: the ${this.props.id} panel's code couldn't load`, error, info.componentStack);
+  }
+  render() {
+    const { id, title, className, load } = this.props;
+    const { error, failures, attempt } = this.state;
+    if (error) {
+      const note = lazyNote(Math.max(1, failures), error);
+      return (
+        <Frame id={id} title={title} className={className}>
+          <div role="alert" className="an-lazy-failed">
+            <p className="an-empty">{note.text}</p>
+            {note.action === 'reload' ? (
+              <button type="button" className="an-btn ui" onClick={() => location.reload()}>Reload</button>
+            ) : (
+              <button type="button" className="an-btn ui" onClick={() => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }))}>Try again</button>
+            )}
+          </div>
+        </Frame>
+      );
+    }
+    return (
+      <Suspense fallback={<Frame id={id} title={title} className={className} busy><p className="an-empty">Reading the numbers…</p></Frame>}>
+        <LazyPanel load={load} attempt={attempt} />
+      </Suspense>
+    );
+  }
+}
+function Lazy(props: FrameProps & { load: Importer }) {
+  return <LazyBoundary {...props} />;
 }
 
 function Layout() {
@@ -91,7 +156,7 @@ function Layout() {
           <NarrowedPages />
           <div className="an-pages-grid">
             <Pages />
-            {pagePicked && view.sel ? <Lazy id="detail" title={label(view.sel)}><PageDetail /></Lazy> : null}
+            {pagePicked && view.sel ? <Lazy id="detail" title={label(view.sel)} className="an-detail" load={PageDetail} /> : null}
           </div>
           <div className="an-two">
             <Paths />
@@ -99,10 +164,10 @@ function Layout() {
           </div>
           <div className="an-compact">
             <Sources />
-            <Lazy id="people" title="Readers and their devices"><People /></Lazy>
-            <Lazy id="search" title="What they search for"><Search /></Lazy>
+            <Lazy id="people" title="Readers and their devices" load={People} />
+            <Lazy id="search" title="What they search for" load={Search} />
             <Speed />
-            <Lazy id="vercel" title="Vercel's numbers"><Vercel /></Lazy>
+            <Lazy id="vercel" title="Vercel's numbers" load={Vercel} />
           </div>
         </>
       ) : null}

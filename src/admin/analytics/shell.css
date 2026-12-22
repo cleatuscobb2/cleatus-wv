@@ -176,3 +176,4 @@ button.an-bars__row:hover { background: color-mix(in srgb, var(--an-text) 5%, tr
 @media (prefers-reduced-motion: reduce) {
   .an *, .an *::before, .an *::after { transition: none !important; animation: none !important; }
 }
+.an-lazy-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }

@@ -8,12 +8,11 @@ import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
 import { sourceName } from '../format.ts';
 import { cameFromRows } from './panel-data.ts';
+import { validSelection } from '../selection.ts';
 import type { BarRow, Row } from '../types.ts';
 
 const LIMIT = 10;
 const LANDINGS = 8;
-// The keys the store and the server accept as a source; anything else is shown, not offered as a pick.
-const SELECTABLE = /^(\(direct\)|[a-z0-9._-]{1,80})$/;
 
 export default function Sources() {
   const { data, view, dispatch, sel, titleOf } = useAnalytics();
@@ -22,7 +21,8 @@ export default function Sources() {
 
   if (s?.kind === 'page') {
     // sel.page can still be an earlier page's while the new one loads: never draw it as this one's.
-    const mine = sel.page && sel.page.path === s.key && !sel.loading && !sel.error ? sel.page : null;
+    const forThis = sel.for?.kind === 'page' && sel.for.key === s.key;
+    const mine = forThis && sel.page && sel.page.path === s.key && !sel.loading && !sel.error ? sel.page : null;
     return (
       <Panel id="sources" title="Where readers come from" note="The site or page each view of this page came from.">
         <h3 className="an-more__h ui">Came from</h3>
@@ -38,6 +38,7 @@ export default function Sources() {
   }
 
   const picked = s?.kind === 'source' ? s.key : null;
+  // Only keys the store and the server accept are offered as a pick; Bars can't make single rows unpickable.
   const pickSource = (key: string) => dispatch({ type: 'select', sel: { kind: 'source', key } });
   const pickPage = (key: string) => dispatch({ type: 'select', sel: { kind: 'page', key } });
   const pageRows = (rows: Row[]): BarRow[] => rows.slice(0, LANDINGS).map((r) => ({ ...r, label: titleOf(r.key) }));
@@ -50,9 +51,16 @@ export default function Sources() {
     return { key: u.key, value: u.value, label: source || 'No source', sub: campaign || undefined };
   });
 
+  if (!refs.length && !landings.length && !utm.length) {
+    return (
+      <Panel id="sources" title="Where readers come from">
+        <p className="an-empty">No visits counted yet.</p>
+      </Panel>
+    );
+  }
   return (
     <Panel id="sources" title="Where readers come from" note="The site each view arrived from. Pick one to see where it lands.">
-      <Bars rows={refs} onPick={refs.every((r) => SELECTABLE.test(r.key)) ? pickSource : undefined} picked={picked}
+      <Bars rows={refs} onPick={refs.every((r) => validSelection('source', r.key)) ? pickSource : undefined} picked={picked}
         empty="No visits counted yet." />
       <h3 className="an-more__h ui">
         {picked !== null ? `Where visits from ${sourceName(picked)} start` : 'Where visits start'}

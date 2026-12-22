@@ -31,6 +31,14 @@ export default function People() {
   const counts = inOrder(d.visitCounts, VISIT_ORDER).map((g) => ({ ...g, label: `${g.key} ${g.key === '1' ? 'visit' : 'visits'}` }));
   const anyGap = gaps.some((g) => g.value > 0);
   const anyCount = counts.some((g) => g.value > 0);
+  const lists = [d.devices, d.browsers, d.systems, d.widths, d.screens, d.languages, d.colorScheme];
+  if (!(visits > 0) && !(d.pagesPerVisit > 0) && !anyGap && !anyCount && lists.every((l) => !l.length)) {
+    return (
+      <Panel id="people" title="Readers and their devices">
+        <p className="an-empty">No readers counted yet.</p>
+      </Panel>
+    );
+  }
 
   return (
     <Panel id="people" title="Readers and their devices">

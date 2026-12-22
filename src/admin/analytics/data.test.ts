@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiSource, makeGate, NO_SERIES } from './data.ts';
+import { apiSource, loadMessage, makeGate, NO_SERIES } from './data.ts';
 
 const g = globalThis as unknown as { __anFirst?: { days: number; res: Promise<Response> } };
 afterEach(() => { delete g.__anFirst; });
@@ -71,4 +71,10 @@ test('apiSource keeps the asked key when the server answers with its cleaned for
   assert.equal(s.key, '/k2/day-9/');
   const { fetcher: other } = recorder(() => Response.json({ kind: 'country', key: 'FR', days: [], views: 0, prevViews: 0 }));
   await assert.rejects(apiSource(other).series({ kind: 'page', key: '/k2/day-9/' }, 30), { message: NO_SERIES });
+});
+
+test('loadMessage says a network failure plainly and passes other errors on', () => {
+  assert.equal(loadMessage(new TypeError('Load failed')), "The numbers didn't load. Check the connection and try again.");
+  assert.equal(loadMessage(new Error('Upstash 500: down')), 'Upstash 500: down');
+  assert.equal(loadMessage('x'), "Couldn't read the numbers.");
 });

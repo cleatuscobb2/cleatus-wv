@@ -17,6 +17,9 @@ export function reduce(v: View, a: Action): View {
     case 'days':
       return { days: a.days, sel: v.sel, zoom: null };
     case 'select':
+      // One gate for every pick: a key the store and the server wouldn't accept (a path like
+      // //host/, which a browser reads as another site) changes nothing.
+      if (!validSelection(a.sel.kind, a.sel.key)) return v;
       if (v.sel && v.sel.kind === a.sel.kind && v.sel.key === a.sel.key) return { ...v, sel: null };
       return { ...v, sel: a.sel };
     case 'clear':

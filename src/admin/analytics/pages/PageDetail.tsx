@@ -6,10 +6,14 @@ import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
 import { useReducedMotion } from '../ui/hooks.ts';
 import { dur, fmt } from '../format.ts';
+import { validSelection } from '../selection.ts';
 import { KIND_LABEL, defaultDevice } from './clickmap.ts';
+import { COLUMNS } from './pages-table.ts';
 import type { Device } from './clickmap.ts';
 import { ClickMap, DEVICE_LABEL, deviceNoun } from './ClickMap.tsx';
 
+// The table columns not already a fact here (or the depth section): Total time, Left site, Landed, Clicks.
+const MORE = COLUMNS.filter((c) => c.key === 'total' || c.key === 'left' || c.key === 'landed' || c.key === 'clicks');
 const STAY: [number, string][] = [[10, '10 seconds'], [30, '30 seconds'], [60, '1 minute'], [180, '3 minutes'], [600, '10 minutes']];
 
 export default function PageDetail() {
@@ -33,16 +37,24 @@ export default function PageDetail() {
   // It looks once on the pick and once more when the detail arrives, because the panel
   // grows then and a smooth scroll already under way can stop short.
   const arrived = !!page;
-  // The panels above change height when the pick's numbers arrive too, so a scroll this pick
-  // started is aimed again on arrival, wherever the first one has got to.
+  // The panels above change height when the pick's numbers arrive too (the globe's lists, the
+  // trend), so a scroll this pick started is aimed again once things settle, if it ended off target.
   const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
     const panel = mark.current?.closest('section');
     if (!path || !panel) return;
+    const go = (smooth: boolean) => panel.scrollIntoView({ block: 'start', behavior: smooth && !reduced ? 'smooth' : 'auto' });
     const top = panel.getBoundingClientRect().top;
-    const go = () => panel.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
-    if (top < 0 || top > innerHeight) { go(); scrolledFor.current = arrived ? null : path; }
-    else if (arrived && scrolledFor.current === path) { go(); scrolledFor.current = null; }
+    if (top < 0 || top > innerHeight) { go(true); scrolledFor.current = path; }
+    if (!arrived || scrolledFor.current !== path) return;
+    const check = setTimeout(() => {
+      const t = panel.getBoundingClientRect().top;
+      const margin = parseFloat(getComputedStyle(panel).scrollMarginTop) || 0;
+      // Only a near miss is corrected: a reader who has scrolled on is left where they are.
+      if (Math.abs(t - margin) > 8 && Math.abs(t - margin) < 240) go(false);
+      scrolledFor.current = null;
+    }, 900);
+    return () => clearTimeout(check);
     // Only a change of page (or its arrival) scrolls, not a change of motion setting.
   }, [path, arrived]);
 
@@ -72,6 +84,10 @@ export default function PageDetail() {
           <div><dt className="ui">Clicks on {deviceNoun(device)}</dt><dd className="mono">{fmt(clicksOn)}</dd></div>
           <div><dt className="ui">Dead clicks</dt><dd className="mono">{fmt(row?.dead ?? 0)}</dd></div>
           <div><dt className="ui">Rapid repeat clicks</dt><dd className="mono">{fmt(row?.rage ?? 0)}</dd></div>
+          {/* The table's other columns, so a phone (which shows three of them) reaches every figure here. */}
+          {row ? MORE.map((c) => (
+            <div key={c.key}><dt className="ui" title={c.title}>{c.label}</dt><dd className="mono">{c.show(row)}</dd></div>
+          )) : null}
         </dl>
         <ClickMap path={path} title={title} heat={page.heat} depth={measured && row ? row.depth : null}
           device={device} onDevice={setDevice} />
@@ -104,7 +120,8 @@ export default function PageDetail() {
 
   return (
     <Panel id="detail" title={title} className="an-detail"
-      actions={path ? <a className="an-btn an-detail__open ui" href={path} target="_blank" rel="noopener">Open the page</a> : undefined}>
+      // Only a path the store accepts becomes a link: a "//host/" path would open another site.
+      actions={path && validSelection('page', path) ? <a className="an-btn an-detail__open ui" href={path} target="_blank" rel="noopener">Open the page</a> : undefined}>
       <span ref={mark} hidden />
       {body}
     </Panel>

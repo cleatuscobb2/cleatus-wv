@@ -94,17 +94,20 @@ export function seriesFor<S extends { kind: string; key: string; days: unknown[]
 export const MISMATCH = "These numbers didn't line up. Try again.";
 
 /**
- * What to show for a selection's series: draw it, wait for it, or say why not. A series that
- * arrived for this selection but doesn't cover the period's days is an error, never a wait.
+ * What to show for a selection's series: draw it, wait for it, or say why not. The series and
+ * the overview load separately, and either can land first: while either is still loading, a
+ * series that doesn't fit the overview's days is a wait. Only when both have settled and the
+ * days still differ is it an error.
  */
 export function seriesState<S extends { kind: string; key: string; days: unknown[] }>(
   sel: { kind: string; key: string } | null,
   store: { series: S | null; loading: boolean; error: string | null; for: { kind: string; key: string } | null },
   periodDays: number,
+  overviewLoading = false,
 ): { series: S } | { wait: true } | { error: string } {
   const series = seriesFor(sel, store.series, periodDays);
   if (series) return { series };
-  if (store.loading) return { wait: true };
+  if (store.loading || overviewLoading) return { wait: true };
   if (store.error) return { error: store.error };
   const settled = sel && store.for && store.for.kind === sel.kind && store.for.key === sel.key;
   return settled ? { error: MISMATCH } : { wait: true };

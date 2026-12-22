@@ -10,14 +10,16 @@ import { decodeHash, encodeHash, reduce } from './selection.ts';
 import type { Action, Sel, View } from './selection.ts';
 import { selectionLabel } from './scope.ts';
 import { countryName } from './format.ts';
-import { makeGate } from './data.ts';
+import { loadMessage, makeGate } from './data.ts';
 import type { Source } from './data.ts';
 import type { AnalyticsData, PageDetail, Series } from './types.ts';
 
 /**
- * The selection's own numbers. `for` names the selection `series` and `page`
- * belong to (null when there are none): while a new pick loads, the previous
- * pick's data stays on screen, so check `for` before drawing it under a badge.
+ * The selection's own numbers. `for` names the selection the last finished load was for
+ * (null with no selection), whether it succeeded or failed. While a new pick or period
+ * loads, `loading` is true and the previous `series` stays on screen: check `for` (and the
+ * series' own key and length, as seriesState does) before drawing it under a badge.
+ * A failed load clears `series` and `page` and sets `error`.
  */
 export interface SelData { series: Series | null; page: PageDetail | null; loading: boolean; error: string | null; for: Sel | null }
 export interface Store {
@@ -27,7 +29,7 @@ export interface Store {
 
 const Ctx = createContext<Store | null>(null);
 const NO_SEL: SelData = { series: null, page: null, loading: false, error: null, for: null };
-const message = (e: unknown) => (e instanceof Error && e.message) || "Couldn't read the numbers.";
+const message = loadMessage;
 
 export function AnalyticsProvider({ source, children }: { source: Source; children: ReactNode }) {
   const [view, dispatch] = useReducer(reduce, undefined, () => decodeHash(location.hash));

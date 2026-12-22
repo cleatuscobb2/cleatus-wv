@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flowData, flowLayout } from './flow.ts';
+import { flowData, flowLayout, pageJourneys } from './flow.ts';
 import type { Journey } from '../types.ts';
 
 const sum = (xs: { value: number }[]) => xs.reduce((s, x) => s + x.value, 0);
@@ -72,4 +72,18 @@ test('flowLayout of a single journey', () => {
   assert.equal(nodes.length, 2);
   assert.ok(nodes.every((n) => n.y === 0 && n.h === 100));
   assert.equal(links[0].w, 100);
+});
+
+test('pageJourneys adds the page detail\'s "came from" to the site\'s top steps that touch it', () => {
+  const site: Journey[] = [
+    { from: '/a/', to: '/p/', value: 5 }, { from: '/p/', to: '/b/', value: 3 }, { from: '/x/', to: '/y/', value: 9 },
+  ];
+  const got = pageJourneys(site, '/p/', [{ key: '/a/', value: 4 }, { key: '/c/', value: 2 }, { key: '/p/', value: 1 }]);
+  assert.deepEqual(got, [
+    { from: '/a/', to: '/p/', value: 5 }, // the larger of the two counts for the same step
+    { from: '/p/', to: '/b/', value: 3 },
+    { from: '/c/', to: '/p/', value: 2 },
+  ]);
+  assert.deepEqual(pageJourneys(site, '/q/', []), []);
+  assert.deepEqual(pageJourneys(site, null, null), site.filter((j) => j.value > 0));
 });

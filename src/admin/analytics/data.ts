@@ -40,7 +40,7 @@ export function apiSource(fetcher: typeof fetch = (...a) => fetch(...a)): Source
     },
     page: (path, days) => get<PageDetail>(`days=${days}&path=${encodeURIComponent(path)}`),
     async series(sel, days) {
-      const res = await fetcher(`${API}?days=${days}&series=${sel.kind}&key=${encodeURIComponent(sel.key).replace(/%28/g, '(').replace(/%29/g, ')')}`);
+      const res = await fetcher(`${API}?days=${days}&series=${sel.kind}&key=${encodeURIComponent(sel.key)}`); // encodeURIComponent leaves ( ) as they are: key=(direct)
       // A 400 is the server saying this isn't a selection it keeps daily numbers for: not a crash.
       if (res.status === 400) throw new Error(NO_SERIES);
       const s = await read<Series>(res);
@@ -51,6 +51,12 @@ export function apiSource(fetcher: typeof fetch = (...a) => fetch(...a)): Source
     },
     vercel: (days) => get<VercelResult>(`days=${days}&vercel=1`),
   };
+}
+
+/** What to say when a load fails. fetch's own failure ("Load failed", "Failed to fetch") is a TypeError. */
+export function loadMessage(e: unknown): string {
+  if (e instanceof TypeError) return "The numbers didn't load. Check the connection and try again.";
+  return (e instanceof Error && e.message) || "Couldn't read the numbers.";
 }
 
 // Keeps only the latest request: an older answer arriving late is dropped.

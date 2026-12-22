@@ -2,6 +2,7 @@
 // and a site-wide readout of visits, time, repeat visits and countries.
 import { change, changeText, dur, fmt, pct } from '../format.ts';
 import type { Change } from '../format.ts';
+import { PERIODS } from '../selection.ts';
 import type { Days } from '../selection.ts';
 import { ScopeBadge } from '../ui/Panel.tsx';
 import { useAnalytics } from '../store.tsx';
@@ -16,12 +17,14 @@ function Delta({ c, days }: { c: Change; days: Days }) {
 }
 
 export default function Kpis() {
-  const { data, view, sel, label, retry } = useAnalytics();
+  const { data, view, sel, label, retry, loading } = useAnalytics();
   if (!data) return null;
-  const days = view.days;
+  // The period these numbers are for: after a failed period change it is still the old one.
+  const shown = (data.days ?? []).length;
+  const days = (PERIODS as readonly number[]).includes(shown) ? (shown as Days) : view.days;
   const s = view.sel;
   // A series left over from an earlier pick or period isn't this one's.
-  const st = seriesState(s, sel, (data.days ?? []).length);
+  const st = seriesState(s, sel, (data.days ?? []).length, loading);
   const series = 'series' in st ? st.series : null;
 
   const visits = (data.returning || 0) + (data.fresh || 0);

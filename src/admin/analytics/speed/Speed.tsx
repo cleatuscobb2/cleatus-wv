@@ -7,6 +7,7 @@ import { Panel } from '../ui/Panel.tsx';
 import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
 import { fmt, pct } from '../format.ts';
+import { validSelection } from '../selection.ts';
 import { slowest, speedTotals } from './speed.ts';
 import type { Metric } from './speed.ts';
 
@@ -57,7 +58,7 @@ export default function Speed() {
       </div>
       <h3 className="an-speed__h ui">Slowest pages</h3>
       <p className="an-note">Share of measured visits where loading was poor.</p>
-      <Bars rows={slow.map((x) => ({ key: x.path, value: x.poorPct, label: titleOf(x.path), sub: `${fmt(x.measured)} visits measured` }))}
+      <Bars rows={slow.map((x) => ({ key: x.path, value: x.poorPct, label: titleOf(x.path), sub: `${fmt(x.measured)} visits measured`, pickable: validSelection('page', x.path) !== null }))}
         unit="% slow" max={100} picked={path} empty="None so far."
         onPick={(key) => dispatch({ type: 'select', sel: { kind: 'page', key } })} />
       <details className="an-tv">

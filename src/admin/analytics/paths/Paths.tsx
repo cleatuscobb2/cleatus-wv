@@ -10,7 +10,8 @@ import { useTooltip } from '../ui/Tooltip.tsx';
 import { useWidth } from '../ui/hooks.ts';
 import { useAnalytics } from '../store.tsx';
 import { clip, fmt } from '../format.ts';
-import { flowData, flowLayout } from './flow.ts';
+import { validSelection } from '../selection.ts';
+import { flowData, flowLayout, pageJourneys } from './flow.ts';
 import type { FlowLink, FlowNode } from './flow.ts';
 import type { Journey } from '../types.ts';
 
@@ -101,7 +102,9 @@ function Sankey({ journeys, focus, width }: { journeys: Journey[]; focus: string
       </g>
       {nodes.map((n) => {
         const other = n.key === '';
-        const picked = !other && n.key === focus;
+        // A path the store wouldn't accept is shown, but never offered as a pick.
+        const pickable = !other && validSelection('page', n.key) !== null;
+        const picked = pickable && n.key === focus;
         const left = n.side === 'from';
         const x = left ? fromX : toX;
         const mid = n.y + n.h / 2;
@@ -112,19 +115,19 @@ function Sankey({ journeys, focus, width }: { journeys: Journey[]; focus: string
         const title = name(n.key);
         const show = (e: FocusEvent<SVGGElement>) => { setHot({ node: nodeId(n) }); tip.show(above(e.currentTarget), nodeTip(n)); };
         const key = (e: KeyboardEvent<SVGGElement>) => {
-          if (other || (e.key !== 'Enter' && e.key !== ' ')) return;
+          if (!pickable || (e.key !== 'Enter' && e.key !== ' ')) return;
           e.preventDefault();
           pick(n.key);
         };
-        const cls = ['an-flow__node', other ? 'is-other' : 'is-pickable', picked ? 'is-picked' : ''].filter(Boolean).join(' ');
+        const cls = ['an-flow__node', other ? 'is-other' : pickable ? 'is-pickable' : '', picked ? 'is-picked' : ''].filter(Boolean).join(' ');
         return (
           <g key={nodeId(n)} className={cls} tabIndex={0}
-            role={other ? 'img' : 'button'} aria-pressed={other ? undefined : picked}
+            role={pickable ? 'button' : 'img'} aria-pressed={pickable ? picked : undefined}
             aria-label={other
               ? `${OTHER}: ${fmt(n.value)} ${left ? 'went on from them' : 'opened one next'}`
-              : `${title}: ${fmt(n.value)} ${left ? 'went on from it' : 'opened it next'}. ${picked ? 'Selected' : 'Select this page'}`}
+              : `${title}: ${fmt(n.value)} ${left ? 'went on from it' : 'opened it next'}.${pickable ? (picked ? ' Selected' : ' Select this page') : ''}`}
             onPointerMove={(e) => { setHot({ node: nodeId(n) }); tip.show(at(e), nodeTip(n)); }} onPointerLeave={leave}
-            onFocus={show} onBlur={leave} onKeyDown={key} onClick={other ? undefined : () => pick(n.key)}>
+            onFocus={show} onBlur={leave} onKeyDown={key} onClick={pickable ? () => pick(n.key) : undefined}>
             <rect className="an-flow__hitbox" x={hitX} y={hitY} width={hitW} height={hitH} />
             <rect className="an-flow__bar" x={x} y={n.y} width={NODE_W} height={Math.max(1, n.h)} rx={1} />
             <text className="an-flow__label" x={left ? fromX - PAD : toX + NODE_W + PAD} y={mid}
@@ -140,13 +143,12 @@ function Sankey({ journeys, focus, width }: { journeys: Journey[]; focus: string
 }
 
 export default function Paths() {
-  const { data, view, titleOf } = useAnalytics();
+  const { data, view, titleOf, sel } = useAnalytics();
   const [ref, width] = useWidth<HTMLDivElement>();
   const focus = view.sel?.kind === 'page' ? view.sel.key : null;
-  const journeys = useMemo(
-    () => (data?.journeys ?? []).filter((j) => j.value > 0 && (focus === null || j.from === focus || j.to === focus)),
-    [data, focus],
-  );
+  // The page's own "came from", only when the store's detail is this page's (an earlier pick's may linger).
+  const cameFrom = focus !== null && sel.for?.kind === 'page' && sel.for.key === focus && sel.page?.path === focus ? sel.page.cameFrom : null;
+  const journeys = useMemo(() => pageJourneys(data?.journeys ?? [], focus, cameFrom), [data, focus, cameFrom]);
   const steps = journeys.slice(0, 12).map((j) => ({
     key: `${j.from}>${j.to}`, value: j.value, label: titleOf(j.from), sub: `→ ${titleOf(j.to)}`,
   }));
@@ -154,7 +156,7 @@ export default function Paths() {
 
   return (
     <Panel id="paths" title="How readers move on" note="From the page they were on to the page they opened next.">
-      {has ? null : <p className="an-empty">{focus !== null ? 'No steps counted from or to this page.' : 'No steps from one page to another counted yet.'}</p>}
+      {has ? null : <p className="an-empty">{focus !== null ? "None of the site's most common steps touch this page." : 'No steps from one page to another counted yet.'}</p>}
       {/* Always mounted, so useWidth measures it from the first render; hidden under 560px by CSS. */}
       <div className={has ? 'an-paths__wide' : 'an-paths__wide is-empty'} ref={ref}>
         {has ? (

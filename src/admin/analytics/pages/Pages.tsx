@@ -6,8 +6,11 @@ import { validSelection } from '../selection.ts';
 import { COLUMNS, filterPages, sortPages } from './pages-table.ts';
 import type { SortKey } from './pages-table.ts';
 import { Spark } from './Spark.tsx';
+import { useMedia } from '../ui/hooks.ts';
 
+// Rows before "Show all": fewer on a phone, where each row is three lines tall.
 const FIRST = 50;
+const FIRST_PHONE = 20;
 
 export default function Pages() {
   const { data, view, dispatch, titleOf } = useAnalytics();
@@ -18,7 +21,10 @@ export default function Pages() {
 
   const pages = data?.pages ?? [];
   const rows = useMemo(() => sortPages(filterPages(pages, q, titleOf), sort, desc), [pages, q, titleOf, sort, desc]);
-  const shown = all ? rows : rows.slice(0, FIRST);
+  const phone = useMedia('(max-width: 559.98px)');
+  const first = phone ? FIRST_PHONE : FIRST;
+  // A picked page past the cut stays in the list.
+  const shown = all ? rows : rows.filter((p, i) => i < first || p.path === (view.sel?.kind === 'page' ? view.sel.key : null));
   const picked = view.sel?.kind === 'page' ? view.sel.key : null;
 
   const sortBy = (key: SortKey) => {
@@ -64,13 +70,21 @@ export default function Pages() {
                 <tbody>
                   {shown.map((p) => {
                     const isPicked = picked === p.path;
+                    // A path the store wouldn't accept stays plain text: no pick, no link.
+                    const ok = validSelection('page', p.path) !== null;
                     return (
                       // The title button is the keyboard target; a click anywhere on the row does the same.
                       <tr key={p.path} className={isPicked ? 'is-picked' : undefined} aria-current={isPicked ? 'true' : undefined}
-                        onClick={() => pick(p.path)}>
+                        onClick={ok ? () => pick(p.path) : undefined}>
                         <th scope="row" className="an-pages__page">
-                          <button type="button" className="an-pages__title" aria-pressed={isPicked} title={titleOf(p.path)}>{titleOf(p.path)}</button>
+                          {ok ? (
+                            <button type="button" className="an-pages__title" aria-pressed={isPicked} title={titleOf(p.path)}>{titleOf(p.path)}</button>
+                          ) : (
+                            <span className="an-pages__title an-pages__title--plain">{titleOf(p.path)}</span>
+                          )}
                           <small className="an-pages__sub">{data?.tripOf[p.path] ?? p.path}</small>
+                          {/* On a phone the trend sits under the title instead of in its own column. */}
+                          <span className="an-pages__spark-under"><Spark values={data?.spark[p.path]} /></span>
                         </th>
                         <td className="an-pages__trend"><Spark values={data?.spark[p.path]} /></td>
                         {COLUMNS.map((c) => (
@@ -85,7 +99,7 @@ export default function Pages() {
           ) : (
             <p className="an-empty">No page matches “{q.trim()}”.</p>
           )}
-          {!all && rows.length > FIRST ? (
+          {!all && rows.length > first ? (
             <button type="button" className="an-btn ui an-pages__more" onClick={() => setAll(true)}>
               Show all {rows.length} pages
             </button>

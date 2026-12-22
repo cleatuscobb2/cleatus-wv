@@ -76,3 +76,14 @@ test('decodeHash tidies a hand-typed page path the way the server does', () => {
   assert.deepEqual(decodeHash('#page=/map/?x=1').sel, { kind: 'page', key: '/map/' });
   assert.equal(decodeHash('#page=/Admin/x').sel, null);
 });
+
+test('reduce ignores a selection the store would refuse', () => {
+  const v = V({ days: 30 });
+  assert.equal(reduce(v, { type: 'select', sel: { kind: 'page', key: '//16843009/' } }), v);
+  assert.equal(reduce(v, { type: 'select', sel: { kind: 'page', key: 'https://x.com/' } }), v);
+  assert.equal(reduce(v, { type: 'select', sel: { kind: 'country', key: 'de' } }), v);
+  const map = { kind: 'page', key: '/map/' } as const;
+  const picked = reduce(v, { type: 'select', sel: map });
+  assert.deepEqual(picked.sel, map);
+  assert.equal(reduce(picked, { type: 'select', sel: map }).sel, null);
+});

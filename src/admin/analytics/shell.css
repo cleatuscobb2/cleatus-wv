@@ -64,7 +64,9 @@ body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
 .an-seg button[aria-pressed='true'] { color: var(--an-text); background: var(--an-rule); border-color: var(--an-axis); }
 .an-chip {
   display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; min-height: 2.5rem;
-  padding-left: 0.75rem; border: 1px solid var(--an-beam); border-radius: 999px; color: var(--an-beam);
+  padding-left: 0.75rem; border: 1px solid var(--an-beam); color: var(--an-beam);
+  /* Half the one-line height: a pill on one line, a rounded box (not a lozenge) when a name wraps. */
+  border-radius: 1.25rem;
 }
 .an-chip__text { font-size: 0.875rem; min-width: 0; overflow-wrap: anywhere; }
 .an-chip__clear {
@@ -73,6 +75,10 @@ body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
 }
 .an-chip__clear:hover { background: color-mix(in srgb, var(--an-beam) 15%, transparent); }
 
+.an-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .an-root :focus-visible { outline: 2px solid var(--an-link); outline-offset: 2px; }
 
 /* Bars: a ranked list with a thin bar under each row. */
@@ -89,6 +95,12 @@ button.an-bars__row:hover { background: color-mix(in srgb, var(--an-text) 5%, tr
 .an-bars__label { min-width: 0; overflow-wrap: anywhere; }
 .an-bars__label small { display: block; font-size: 0.75rem; color: var(--an-muted); }
 .an-bars__n { flex: none; white-space: nowrap; }
+.an-bars__more {
+  display: inline-flex; align-items: center; min-height: 1.5rem; margin: 0.35rem 0 0 0.4rem; padding: 0.15rem 0;
+  font: inherit; font-size: 0.8125rem; color: var(--an-link); background: none; border: 0; cursor: pointer;
+  transition: color 150ms ease-out;
+}
+.an-bars__more:hover { color: var(--an-text); }
 .an-bars__unit { font-size: 0.8125rem; color: var(--an-muted); }
 .an-bars__track { display: block; height: 6px; margin-top: 0.3rem; }
 .an-bars__fill {

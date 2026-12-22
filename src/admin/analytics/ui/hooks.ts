@@ -42,6 +42,19 @@ export function useWidth<T extends Element>(): [WidthRef<T>, number] {
   return [ref, width];
 }
 
+/** True while the media query matches; follows changes live. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const set = () => setOn(mq.matches);
+    set();
+    mq.addEventListener('change', set);
+    return () => mq.removeEventListener('change', set);
+  }, [query]);
+  return on;
+}
+
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
 /** True when the reader has asked for less motion; follows changes live. */

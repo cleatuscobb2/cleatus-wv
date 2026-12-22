@@ -8,9 +8,11 @@ import { GAP_NAMES, GAP_ORDER, VISIT_ORDER, inOrder } from './panel-data.ts';
 import type { BarRow, Row } from '../types.ts';
 
 const TOP = 5;
+// One word for each screen class, as in the click map: a desktop is a "Computer".
+const SCREEN: Record<string, string> = { phone: 'Phone', tablet: 'Tablet', desktop: 'Computer' };
 const NONE = 'Nothing counted yet.';
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-const top = (rows: Row[]): BarRow[] => rows.slice(0, TOP);
+const top = (rows: Row[]): BarRow[] => rows;
 
 function Mini({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -58,16 +60,16 @@ export default function People() {
         <Mini title="How many visits so far">
           {anyCount ? <Bars rows={counts} /> : <p className="an-empty">{NONE}</p>}
         </Mini>
-        <Mini title="Device"><Bars rows={top(d.devices)} empty={NONE} /></Mini>
-        <Mini title="Browser"><Bars rows={top(d.browsers)} empty={NONE} /></Mini>
-        <Mini title="System"><Bars rows={top(d.systems)} empty={NONE} /></Mini>
+        <Mini title="Device"><Bars rows={top(d.devices)} limit={TOP} more="devices" empty={NONE} /></Mini>
+        <Mini title="Browser"><Bars rows={top(d.browsers)} limit={TOP} more="browsers" empty={NONE} /></Mini>
+        <Mini title="System"><Bars rows={top(d.systems)} limit={TOP} more="systems" empty={NONE} /></Mini>
         <Mini title="Time by screen" note="Average active time on a page.">
-          <Bars rows={d.widths.slice(0, TOP).map((w) => ({ key: w.key, value: w.avgSecs, label: cap(w.key), sub: `${fmt(w.value)} views` }))}
+          <Bars limit={TOP} more="screens" rows={d.widths.map((w) => ({ key: w.key, value: w.avgSecs, label: SCREEN[w.key] ?? cap(w.key), sub: `${fmt(w.value)} views` }))}
             format={dur} empty={NONE} />
         </Mini>
-        <Mini title="Screen size"><Bars rows={top(d.screens)} empty={NONE} /></Mini>
+        <Mini title="Screen size"><Bars rows={top(d.screens)} limit={TOP} more="screen sizes" empty={NONE} /></Mini>
         <Mini title="Language">
-          <Bars rows={top(d.languages).map((l) => ({ ...l, label: langName(l.key) }))} empty={NONE} />
+          <Bars rows={top(d.languages).map((l) => ({ ...l, label: langName(l.key) }))} limit={TOP} more="languages" empty={NONE} />
         </Mini>
         <Mini title="Light or dark" note="What the reader's device prefers.">
           <Bars rows={top(d.colorScheme).map((c) => ({ ...c, label: c.key === 'dark' ? 'Dark' : 'Light' }))} empty={NONE} />

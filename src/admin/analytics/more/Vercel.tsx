@@ -42,7 +42,7 @@ function Mini({ title, rows }: { title: string; rows: BarRow[] }) {
   return (
     <div className="an-mini">
       <h3 className="an-more__h ui">{title}</h3>
-      <Bars rows={rows.slice(0, TOP)} />
+      <Bars rows={rows} limit={TOP} more={title.toLowerCase()} />
     </div>
   );
 }

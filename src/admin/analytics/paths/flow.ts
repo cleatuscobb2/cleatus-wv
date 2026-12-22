@@ -79,3 +79,22 @@ export function flowLayout(d: FlowData, height: number, gap = 6): { nodes: FlowN
   }
   return { nodes: [...left, ...right], links: out };
 }
+
+/**
+ * The steps to show: every counted step with no page picked; with one, the site's top steps that
+ * touch it, plus the page's own "came from" pages (the server's top steps are only the site's 60
+ * biggest). The same step counted both ways keeps the larger count. Biggest first.
+ */
+export function pageJourneys(journeys: Journey[], focus: string | null, cameFrom: Row[] | null): Journey[] {
+  if (focus === null) return journeys.filter((j) => j.value > 0);
+  const steps = new Map<string, Journey>();
+  const add = (j: Journey) => {
+    if (!(j.value > 0) || j.from === j.to) return;
+    const k = `${j.from}>${j.to}`;
+    const had = steps.get(k);
+    if (!had || j.value > had.value) steps.set(k, j);
+  };
+  for (const j of journeys) if (j.from === focus || j.to === focus) add(j);
+  for (const c of cameFrom ?? []) add({ from: c.key, to: focus, value: c.value });
+  return [...steps.values()].sort((a, b) => b.value - a.value || a.from.localeCompare(b.from));
+}

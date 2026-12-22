@@ -81,3 +81,16 @@ test('seriesState never waits on a series that arrived but does not fit', () => 
   // The store still holds an earlier pick: wait for this one.
   assert.deepEqual(seriesState({ kind: 'country', key: 'FR' }, base, 2), { wait: true });
 });
+
+test('seriesState waits while the overview for the new period is still loading', () => {
+  const de = { kind: 'country', key: 'DE' };
+  const days = (n: number) => Array.from({ length: n }, (_, i) => ({ day: String(i) }));
+  const s90 = { kind: 'country', key: 'DE', days: days(90) };
+  const settled = { series: s90, loading: false, error: null, for: de };
+  // The 90-day series landed first; the overview still holds the 30 days while 90 loads.
+  assert.deepEqual(seriesState(de, settled, 30, true), { wait: true });
+  // Both settled, the same length: draw.
+  assert.deepEqual(seriesState(de, settled, 90, false), { series: s90 });
+  // Both settled, different lengths: say so.
+  assert.deepEqual(seriesState(de, settled, 30, false), { error: MISMATCH });
+});

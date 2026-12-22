@@ -66,7 +66,7 @@ export function ClickMap({ path, title, heat, depth, device, onDevice }: {
     <div className="an-cm">
       <div className="an-cm__controls">
         <Segment name="Screen" options={DEVICES.map((d) => [d, DEVICE_LABEL[d]] as [Device, string])} value={device} onChange={onDevice} />
-        <Segment name="Layer" options={LAYERS} value={layer} onChange={setLayer} />
+        <Segment<Layer> name="Layer" options={LAYERS} value={layer} onChange={setLayer} />
       </div>
       <p className="an-note">
         The real page, drawn with readers' clicks on top. Positions are close rather than exact, because a page can change height as photos load. Maps and search are blank here because the preview runs no scripts.

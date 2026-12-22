@@ -179,4 +179,39 @@ const instagram = defineCollection({
   }),
 });
 
-export const collections = { trips, entries, people, retrospectives, comments, places, instagram };
+/**
+ * Pictures: one photograph (or a few) with a story, tags, an optional place and
+ * an optional trip. One MDX file each, written whole by /admin/pictures
+ * (src/admin/picture.ts). Updates are dated notes added later.
+ */
+const pictures = defineCollection({
+  loader: glob({ pattern: '*.mdx', base: './src/content/pictures' }),
+  schema: z.object({
+    title: z.string(),
+    date: z.date(),
+    authors: z.array(z.enum(['andy', 'beth'])).min(1),
+    tags: z.array(tag).default([]),
+    location: z
+      .object({
+        name: z.string(),
+        lat: z.number().optional(),
+        lng: z.number().optional(),
+        elevationFt: z.number().optional(),
+      })
+      .optional(),
+    trip: reference('trips').optional(),
+    photos: z.array(z.object({
+      src: z.string(),
+      w: z.number(),
+      h: z.number(),
+      caption: z.string().default(''),
+    })).min(1),
+    updates: z.array(z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      text: z.string(),
+    })).default([]),
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { trips, entries, people, retrospectives, comments, places, instagram, pictures };

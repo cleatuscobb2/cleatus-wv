@@ -57,8 +57,11 @@ export const STAGE_TOKEN = /^[0-9a-f]{40}$/;
 
 /** Thrown when a file changed between being read and being written. */
 export class ConflictError extends Error {
-  constructor(public paths: string[]) {
+  // Not a parameter property: node's type-stripping (used by npm test) can't run those.
+  paths: string[];
+  constructor(paths: string[]) {
     super(`changed since it was loaded: ${paths.join(', ')}`);
+    this.paths = paths;
   }
 }
 

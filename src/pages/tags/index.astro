@@ -2,12 +2,14 @@
 import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import { TAGS, TAG_LABELS } from '../../data/tags.ts';
+import { published } from '../../lib/pictures.ts';
 
 const all = await getCollection('entries', ({ data }) => !data.draft);
+const pics = published(await getCollection('pictures'));
 const counts = TAGS.map((t) => ({
   tag: t,
   label: TAG_LABELS[t],
-  n: all.filter((e) => e.data.tags.includes(t)).length,
+  n: all.filter((e) => e.data.tags.includes(t)).length + pics.filter((p) => p.data.tags.includes(t)).length,
 })).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
 const used = counts.filter((c) => c.n > 0);
 ---
@@ -20,7 +22,7 @@ const used = counts.filter((c) => c.n > 0);
     <h1 class="display">Tags</h1>
     <p class="head__note">
       {used.length > 0
-        ? `${used.length} of ${TAGS.length} themes in use across ${all.length} entries.`
+        ? `${used.length} of ${TAGS.length} themes in use across ${all.length} entries${pics.length ? ` and ${pics.length} ${pics.length === 1 ? 'picture' : 'pictures'}` : ''}.`
         : `${TAGS.length} themes defined. Nothing is tagged yet — the vocabulary is ready, the tagging is yours.`}
     </p>
   </header>

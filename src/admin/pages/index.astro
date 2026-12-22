@@ -83,7 +83,11 @@ if (!signIn) {
 
     {message && <p class="mono note" role="status">{message}</p>}
 
-    <p class="start"><a href="/admin/new" class="mono start__new">Write a new entry →</a></p>
+    <p class="start">
+      <a href="/admin/new" class="mono start__new">Write a new entry →</a>
+      <a href="/admin/pictures/new" class="mono start__new">Add a picture →</a>
+    </p>
+    <p class="mono muted start__hint">A picture: one or a few photos with their story, for the map. No trip needed.</p>
 
     {ahead ? (
       <p class="mono pending">
@@ -147,6 +151,8 @@ if (!signIn) {
     background: var(--color-ink); color: var(--color-snow);
   }
   .start__new:hover { background: var(--color-rime-on-light); }
+  .start__new + .start__new { margin-left: 0.5rem; }
+  .start__hint { margin: 0.6rem 0 0; }
   .pending {
     margin: 1.25rem 0 0;
     padding: 0.6rem 0.8rem;

@@ -29,6 +29,7 @@ const PHOTOS = join(ROOT, 'assets');           // a src of /photos/x lives at as
 const OUT = join(ROOT, 'public/covers');
 const TRIPS = join(ROOT, 'src/content/trips');
 const ENTRIES = join(ROOT, 'src/content/entries');
+const PICTURES = join(ROOT, 'src/content/pictures');
 
 const POSTS = join(ROOT, 'src/content/instagram/posts.json');
 
@@ -64,8 +65,26 @@ for (const trip of await readdir(ENTRIES)) {
   }
 }
 
+// Every photograph of every published picture: the grid shows the first, the map
+// popup and the picture's own thumbnails the rest.
+const pictureShots: string[] = [];
+if (existsSync(PICTURES)) {
+  for (const f of await readdir(PICTURES)) {
+    if (!f.endsWith('.mdx')) continue;
+    const text = await readFile(join(PICTURES, f), 'utf8');
+    if (/^draft:\s*true\s*$/m.test(text)) continue;
+    const line = text.match(/^photos:\s*(.+)$/m)?.[1];
+    if (!line) continue;
+    try {
+      for (const p of JSON.parse(line) as { src?: unknown }[]) if (typeof p.src === 'string') pictureShots.push(p.src);
+    } catch {
+      // A picture the admin wrote is always valid JSON here; a hand-broken one is skipped.
+    }
+  }
+}
+
 // ---- measure them ----
-const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat()]);
+const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat(), ...pictureShots]);
 const sizes = new Map<string, { w: number; h: number; file: string; key: string }>();
 for (const src of all) {
   const file = join(PHOTOS, decodeURIComponent(src));

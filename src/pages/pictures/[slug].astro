@@ -1,0 +1,165 @@
+---
+/**
+ * One picture: its photographs, story and any dated updates added since.
+ * The story and updates sit inside data-pagefind-body so search finds them.
+ */
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { fmtDate, AUTHOR_NAMES } from '../../lib/entries.ts';
+import { TAG_ICONS, TAG_LABELS } from '../../data/tags.ts';
+import { published, storyExcerpt, updateHtml, placeLine } from '../../lib/pictures.ts';
+
+export async function getStaticPaths() {
+  const all = published(await getCollection('pictures'));
+  const trips = await getCollection('trips');
+  return all.map((picture) => ({
+    params: { slug: picture.id },
+    props: { picture, trip: trips.find((t) => t.id === picture.data.trip?.id) ?? null },
+  }));
+}
+
+const { picture, trip } = Astro.props;
+const d = picture.data;
+const { Content } = await render(picture);
+const description = storyExcerpt(picture.body ?? '') || `${d.title}, a photograph.`;
+// "5 Jan 2026" as a Date at midnight UTC, so fmtDate reads it as written.
+const added = (iso: string) => fmtDate(new Date(`${iso}T00:00:00Z`));
+const updates = d.updates.map((u) => ({ when: added(u.date), html: updateHtml(u.text) }));
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ImageObject',
+  name: d.title,
+  contentUrl: d.photos[0].src,
+  datePublished: d.date.toISOString(),
+  author: d.authors.map((a) => ({ '@type': 'Person', name: AUTHOR_NAMES[a] })),
+};
+---
+
+<Base title={d.title} description={description} ogImage={d.photos[0].src} jsonLd={jsonLd}>
+  <article
+    class="picture"
+    data-pagefind-body
+    data-pagefind-meta={`date:${fmtDate(d.date)}`}
+    data-pagefind-filter={`year:${d.date.getUTCFullYear()}`}
+  >
+    <nav class="crumb ui" aria-label="Breadcrumb" data-pagefind-ignore>
+      <a href="/pictures/">All pictures</a>
+    </nav>
+
+    <h1 class="display picture__title">{d.title}</h1>
+
+    <p class={`byline byline--${d.authors[0]}`}>
+      <span class="ui byline__who">{d.authors.map((a) => AUTHOR_NAMES[a]).join(' & ')}</span>
+      <span class="mono byline__when">{fmtDate(d.date)}</span>
+      {d.location && <span class="ui byline__where">📍 {placeLine(picture)}</span>}
+    </p>
+
+    <div class="shots">
+      {d.photos.map((p, i) => (
+        <figure class="shot">
+          <a href={p.src} data-zoom aria-label={`Enlarge photo: ${p.caption || d.title}`}>
+            <img
+              src={p.src}
+              alt={p.caption || d.title}
+              width={p.w}
+              height={p.h}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              decoding="async"
+            />
+          </a>
+          {p.caption && <figcaption>{p.caption}</figcaption>}
+        </figure>
+      ))}
+    </div>
+
+    <div class="prose-entry">
+      <Content />
+    </div>
+
+    {updates.length > 0 && (
+      <section class="updates" aria-label="Updates">
+        {updates.map((u) => (
+          <div class="update">
+            <h2 class="ui update__head">Added <span class="mono">{u.when}</span></h2>
+            <div class="prose-entry" set:html={u.html} />
+          </div>
+        ))}
+      </section>
+    )}
+
+    {d.tags.length > 0 && (
+      <ul class="tags" data-pagefind-ignore>
+        {d.tags.map((t) => (
+          <li><a href={`/tags/${t}/`} class="ui"><span aria-hidden="true">{TAG_ICONS[t]}</span> {TAG_LABELS[t]}</a></li>
+        ))}
+      </ul>
+    )}
+
+    <p class="more ui" data-pagefind-ignore>
+      {trip && <a href={`/${trip.id}/`}>From {trip.data.shortTitle ?? trip.data.title}</a>}
+      <a href="/pictures/">All pictures</a>
+    </p>
+  </article>
+
+  <script>
+    import '../../scripts/photo-zoom.ts';
+  </script>
+</Base>
+
+<style>
+  .picture {
+    max-width: 62rem;
+    margin: 0 auto;
+    padding: clamp(1.5rem, 4vw, 3rem) clamp(1rem, 4vw, 3rem) 0;
+  }
+  .crumb { color: var(--color-stone); font-size: var(--text-step--1); }
+  .crumb a { color: var(--color-stone); text-decoration: none; }
+  .crumb a:hover { color: var(--color-ink); }
+  .picture__title {
+    font-size: clamp(1.9rem, 4.2vw, 2.85rem);
+    margin: 0.6rem 0 0.9rem;
+    max-width: 22ch;
+  }
+  .byline {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+    margin: 0 0 1.75rem; padding-left: 0.75rem; border-left: 3px solid var(--color-stone);
+  }
+  .byline--beth { border-left-color: var(--color-rime-on-light); }
+  .byline--andy { border-left-color: var(--color-ember); }
+  .byline__who, .byline__where { font-size: var(--text-step--1); }
+  .byline__who { color: var(--color-ink); font-weight: 600; }
+  .byline__when { color: var(--color-stone); }
+  .byline__where { color: var(--color-rime-on-light); }
+
+  .shots { display: grid; gap: 1.75rem; margin: 0 0 2rem; }
+  .shot { margin: 0; }
+  .shot a { display: block; cursor: zoom-in; }
+  .shot img { display: block; width: 100%; height: auto; background: var(--color-rule); }
+  figcaption {
+    margin-top: 0.6rem; font-size: 0.9375rem; font-style: italic;
+    color: var(--color-stone); max-width: var(--measure);
+  }
+
+  .updates { margin-top: 2.5rem; border-top: 1px solid var(--color-rule); max-width: var(--measure); }
+  .update { margin-top: 1.5rem; }
+  .update__head { font-size: var(--text-step-0); margin: 0 0 0.5rem; color: var(--color-stone); }
+
+  .tags {
+    display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none;
+    margin: 2.5rem 0 0; padding: 0; max-width: var(--measure);
+  }
+  .tags a {
+    display: inline-block; padding: 0.3rem 0.6rem; font-size: var(--text-step--1);
+    border: 1px solid var(--color-rule); text-decoration: none; color: var(--color-stone);
+  }
+  .tags a:hover { border-color: var(--color-ink); color: var(--color-ink); }
+
+  .more {
+    display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem;
+    margin: 2.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--color-rule);
+    max-width: calc(var(--measure) + 4rem); font-size: var(--text-step--1);
+  }
+  .more a { color: var(--color-stone); }
+  .more a:hover { color: var(--color-ink); }
+</style>

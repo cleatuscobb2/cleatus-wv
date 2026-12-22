@@ -1,0 +1,66 @@
+---
+/**
+ * Every picture, newest first: one thumbnail each, with its title and year.
+ */
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { published, pictureHref, pictureCover } from '../../lib/pictures.ts';
+
+const pictures = published(await getCollection('pictures'));
+---
+
+<Base
+  title="Pictures"
+  description={pictures.length
+    ? `${pictures.length} single photographs with the story behind each.`
+    : 'Single photographs with the story behind each. None yet.'}
+  noIndex={pictures.length === 0}
+>
+  <header class="head">
+    <h1 class="display">Pictures</h1>
+    {pictures.length > 0 && <p class="mono head__meta">{pictures.length} {pictures.length === 1 ? 'picture' : 'pictures'}</p>}
+  </header>
+
+  {pictures.length > 0 ? (
+    <ul class="grid">
+      {pictures.map((p) => (
+        <li>
+          <a href={pictureHref(p)}>
+            <img
+              src={pictureCover(p)}
+              alt=""
+              width={p.data.photos[0].w}
+              height={p.data.photos[0].h}
+              loading="lazy"
+              decoding="async"
+            />
+            <span class="grid__title">{p.data.title}</span>
+            <span class="mono grid__year">{p.data.date.getUTCFullYear()}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p class="empty">No pictures yet.</p>
+  )}
+</Base>
+
+<style>
+  .head { max-width: 74rem; margin: 0 auto; padding: clamp(2rem, 5vw, 3.5rem) clamp(1rem, 4vw, 3rem) 0; }
+  .head h1 { font-size: clamp(2.2rem, 5vw, 3.25rem); margin: 0; }
+  .head__meta { color: var(--color-stone); margin: 0.6rem 0 0; }
+  .grid {
+    list-style: none; max-width: 74rem; margin: 1.75rem auto 0;
+    padding: 0 clamp(1rem, 4vw, 3rem);
+    display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  }
+  .grid a { display: block; text-decoration: none; }
+  .grid img {
+    display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+    height: auto; background: var(--color-rule);
+  }
+  .grid__title { display: block; margin-top: 0.5rem; font-size: 1.0625rem; line-height: 1.3; }
+  .grid a:hover .grid__title { text-decoration: underline; }
+  .grid__year { display: block; color: var(--color-stone); font-size: var(--text-step--1); }
+  .empty { max-width: 74rem; margin: 1.75rem auto 0; padding: 0 clamp(1rem, 4vw, 3rem); color: var(--color-stone); }
+</style>

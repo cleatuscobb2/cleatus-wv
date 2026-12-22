@@ -19,6 +19,7 @@
     "index": "pagefind --site .vercel/output/static && node --experimental-strip-types scripts/sync-search.ts",
     "preview": "astro preview",
     "check": "astro check",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\"",
     "photos": "node --experimental-strip-types scripts/link-photos.ts",
     "covers": "node --experimental-strip-types scripts/covers.ts",
     "scrape": "node --experimental-strip-types scripts/scrape.ts",

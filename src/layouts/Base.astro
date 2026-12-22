@@ -2,6 +2,8 @@
 import '../styles/tokens.css';
 import SiteNav from '../components/SiteNav.astro';
 import Analytics from '@vercel/analytics/astro';
+import { getCollection } from 'astro:content';
+import { published } from '../lib/pictures.ts';
 
 interface Props {
   title: string;
@@ -18,6 +20,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://cleatusandt
 const fullTitle = title === 'Cleatus and the West Virginian'
   ? title
   : `${title} — Cleatus and the West Virginian`;
+const hasPictures = published(await getCollection('pictures')).length > 0;
 const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
 ---
 
@@ -40,7 +43,7 @@ const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
 
     <link rel="alternate" type="application/rss+xml" title="Cleatus and the West Virginian" href="/rss.xml" />
     <link rel="preconnect" href="/" />
-    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />}
   </head>
   <body>
     <a href="#main" class="skip ui">Skip to content</a>
@@ -60,6 +63,7 @@ const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
         <a href="/places/">Places</a>
         <a href="/tags/">Tags</a>
         <a href="/beth-cried-here/">Beth cried here</a>
+        {hasPictures && <a href="/pictures/">Pictures</a>}
         <a href="/search/">Search</a>
         <a href="/rss.xml">RSS</a>
       </nav>

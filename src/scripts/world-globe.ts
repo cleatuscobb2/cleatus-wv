@@ -9,7 +9,7 @@ import type { Map as MLMap, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import { openLightbox, plainClick } from './lightbox.ts';
 import { startCameos } from './globe-cameos.ts';
 import { leanToward, spinLatitude, turnStep } from './globe-tilt.ts';
-import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, graticule, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
 
 interface Country {
   code: string; name: string; state: 'written' | 'been'; years: string;
@@ -127,6 +127,34 @@ async function start(stage: HTMLElement) {
   addRelief(map);
   const below = firstSymbolLayer(map);
   const byCode = new Map(data.countries.features.map((f) => [f.properties!.code as string, f.properties as unknown as Country]));
+
+  // --- latitude and longitude, every 15°: hidden until the switch turns them on -----------
+  // Drawn first, so the country shading and everything else sit over the lines.
+  map.addSource('grid', { type: 'geojson', data: graticule(15) });
+  const GRID = '#9fb3c4';
+  map.addLayer({
+    id: 'gr-line', type: 'line', source: 'grid', filter: ['==', ['geometry-type'], 'LineString'],
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': GRID,
+      'line-opacity': ['case', ['get', 'eq'], 0.45, 0.2] as never,
+      'line-width': ['case', ['get', 'eq'], 1.1, 0.6] as never,
+    },
+  }, below);
+  map.addLayer({
+    id: 'gr-label', type: 'symbol', source: 'grid', filter: ['==', ['geometry-type'], 'Point'],
+    layout: {
+      visibility: 'none',
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 10,
+      'text-letter-spacing': 0.06,
+      // A parallel's name sits on its line; a meridian's just right of it, above the equator.
+      'text-anchor': ['match', ['get', 'kind'], 'lng', 'bottom-left', 'bottom'] as never,
+      'text-offset': ['match', ['get', 'kind'], 'lng', ['literal', [0.3, -0.25]], ['literal', [0, -0.25]]] as never,
+    },
+    paint: { 'text-color': GRID, 'text-opacity': 0.75, 'text-halo-color': '#0a0e13', 'text-halo-width': 1 },
+  }, below);
 
   // --- countries -----------------------------------------------------------------
   map.addSource('cc', { type: 'geojson', data: data.countries, promoteId: 'code' });
@@ -628,7 +656,7 @@ async function start(stage: HTMLElement) {
     (map.getSource('ev') as GeoJSONSource).setData(evFeatures());
   });
 
-  const LAYERS: Record<string, string[]> = { names: ['cc-name'], states: ['st-fill', 'st-line'], instagram: ['ig-cluster', 'ig-count', 'ig-icon', 'ig-moment'] };
+  const LAYERS: Record<string, string[]> = { names: ['cc-name'], states: ['st-fill', 'st-line'], instagram: ['ig-cluster', 'ig-count', 'ig-icon', 'ig-moment'], grid: ['gr-line', 'gr-label'] };
   // The two colours of place dot share their layers, so each switch narrows them rather than hiding them.
   const placeBox = (v: string) => stage.querySelector<HTMLInputElement>(`[data-layer-toggle][value="places-${v}"]`);
   const showPlaces = () => {
@@ -641,10 +669,15 @@ async function start(stage: HTMLElement) {
     }
   };
   stage.querySelectorAll<HTMLInputElement>('[data-layer-toggle]').forEach((box) => {
+    const apply = () => {
+      for (const id of LAYERS[box.value] ?? []) map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
+    };
     box.addEventListener('change', () => {
       if (box.value.startsWith('places-')) { showPlaces(); return; }
-      for (const id of LAYERS[box.value] ?? []) map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
+      apply();
     });
+    // The lat/long lines start hidden; a browser that kept the box ticked across a reload gets them back.
+    if (box.value === 'grid' && box.checked) apply();
   });
 
   // --- flying to things --------------------------------------------------------------------------

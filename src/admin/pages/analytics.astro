@@ -36,7 +36,9 @@ const user = HOSTED ? userOf(Astro.request) : null;
       if (new URLSearchParams(location.search).has('fixture')) return;
       const d = Number(new URLSearchParams(location.hash.slice(1)).get('days'));
       const days = [7, 30, 90, 365].includes(d) ? d : 30;
-      window.__anFirst = { days, res: fetch('/api/admin/analytics?days=' + days) };
+      const res = fetch('/api/admin/analytics?days=' + days);
+      res.catch(() => {}); // no "Uncaught (in promise)" before React awaits it; the store still sees the failure
+      window.__anFirst = { days, res };
     })();
   </script>
   <div class="an" data-analytics-root><AnalyticsApp client:only="react" /></div>

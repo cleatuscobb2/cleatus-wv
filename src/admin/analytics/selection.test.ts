@@ -61,3 +61,12 @@ test('decodeHash', () => {
     assert.deepEqual(decodeHash(encodeHash(v)), { ...v, zoom: null });
   }
 });
+
+test('a source key follows the server rule: (direct) or lowercase host characters', () => {
+  assert.ok(validSelection('source', 'a'.repeat(80)));
+  assert.ok(validSelection('source', 'l.facebook.com'));
+  assert.equal(validSelection('source', 'Google.com'), null);
+  assert.equal(validSelection('source', 'https://x/'), null);
+  assert.equal(validSelection('source', '(other)'), null);
+  assert.equal(decodeHash('#source=Google.com').sel, null);
+});

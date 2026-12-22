@@ -50,3 +50,28 @@ test('clip', () => {
   assert.equal(clip('Abcdefghijklmnop', 8), 'Abcdefg…');
   assert.equal(clip('Short', 12), 'Short');
 });
+
+test('rangeLabel names the years when a range crosses one', () => {
+  assert.equal(rangeLabel('2025-12-23', '2026-12-22'), '23 Dec 2025 – 22 Dec 2026');
+  assert.equal(rangeLabel('2025-12-22', '2026-12-22'), '22 Dec 2025 – 22 Dec 2026');
+  assert.equal(rangeLabel('2025-12-28', '2026-01-03'), '28 Dec 2025 – 3 Jan 2026');
+  assert.equal(rangeLabel('2026-12-03', '2026-12-10'), '3–10 Dec');
+});
+
+test('compact drops a trailing .0 and rolls 999.95K over to 1M', () => {
+  assert.equal(compact(12000), '12K');
+  assert.equal(compact(999950), '1M');
+  assert.equal(compact(999960), '1M');
+  assert.equal(compact(1000000), '1M');
+  assert.equal(compact(1250000), '1.3M');
+  assert.equal(compact(12940), '12.9K');
+});
+
+test('fmt and compact never put NaN or Infinity on screen', () => {
+  for (const n of [NaN, Infinity, -Infinity]) {
+    assert.equal(fmt(n), '–');
+    assert.equal(compact(n), '–');
+  }
+  assert.equal(fmt(0), '0');
+  assert.equal(compact(0), '0');
+});

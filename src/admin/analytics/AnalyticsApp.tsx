@@ -27,7 +27,7 @@ import Speed from './speed/Speed.tsx';
 import Vercel from './more/Vercel.tsx';
 
 function Layout() {
-  const { data, loading, error, retry, sel } = useAnalytics();
+  const { data, loading, error, retry, sel, view, label } = useAnalytics();
   const busy = loading || sel.loading;
   return (
     <div className={busy ? 'an-app is-loading' : 'an-app'} aria-busy={busy}>
@@ -43,6 +43,12 @@ function Layout() {
       {error && data ? (
         <div className="an-banner an-banner--error" role="alert">
           <span>{error}</span>
+          <button type="button" className="an-btn ui" onClick={retry}>Try again</button>
+        </div>
+      ) : null}
+      {data && sel.error && view.sel ? (
+        <div className="an-banner an-banner--error" role="alert">
+          <span>Numbers for {label(view.sel)} didn't load: {sel.error}</span>
           <button type="button" className="an-btn ui" onClick={retry}>Try again</button>
         </div>
       ) : null}
@@ -92,11 +98,12 @@ export default function AnalyticsApp() {
   return (
     <div className="an-root" style={vizVars() as CSSProperties}>
       {source ? (
-        <TooltipProvider>
-          <AnalyticsProvider source={source}>
+        // The store is outermost, so tooltip content may read it too.
+        <AnalyticsProvider source={source}>
+          <TooltipProvider>
             <Layout />
-          </AnalyticsProvider>
-        </TooltipProvider>
+          </TooltipProvider>
+        </AnalyticsProvider>
       ) : (
         <p className="an-empty" role={failed ? 'alert' : undefined}>{failed ?? 'Reading the numbers…'}</p>
       )}

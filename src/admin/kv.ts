@@ -71,6 +71,7 @@ function memoryRun([op, key, ...args]: Cmd): unknown {
       return added;
     }
     case 'HDEL': { const h = hash(); return args.filter((f) => h.delete(String(f))).length; }
+    case 'HGET': return hashes.get(k)?.get(String(args[0])) ?? null;
     case 'HLEN': return hashes.get(k)?.size ?? 0;
     case 'HGETALL': return [...(hashes.get(k) ?? new Map())].flat().map(String);
     case 'PFADD': {

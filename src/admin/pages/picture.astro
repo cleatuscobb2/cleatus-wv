@@ -1,0 +1,947 @@
+---
+/**
+ * /admin/pictures/new    — a new picture.
+ * /admin/pictures/[slug] — change one: amend anything, append photos and dated
+ *                          updates. The web address is fixed after the first save.
+ *
+ * picture.ts does the reading, checking and planning; /api/admin/picture saves.
+ * The story and the updates are Markdown checked as you type, with no
+ * components: photos go in the Photos list, not the text.
+ *
+ * Location privacy: photographs are re-encoded in the browser (which drops their
+ * EXIF) and cleaned again by the server. A photo's own position is read only to
+ * offer "Use where this was taken"; it becomes the place only on that click, and
+ * it is never sent anywhere else. Pictures don't write a _coords.json.
+ */
+import AdminLayout from '../AdminLayout.astro';
+import { getStore } from '../store/index.ts';
+import { guard, notFound, userOf } from '../guard.ts';
+import { HOSTED } from '../mode.ts';
+import { readTrip } from '../trip-edit.ts';
+import { checkBody, renderPreview, type Problem } from '../mdx.ts';
+import type { AuthorId } from '../frontmatter.ts';
+import {
+  nextPhotoNumber, photoPrefix, picturePath, readPicture, PICTURE_SLUG, PictureError, type PictureMeta,
+} from '../picture.ts';
+import { TAGS, TAG_LABELS, TAG_ICONS } from '../../data/tags.ts';
+
+export const prerender = false;
+
+const blocked = guard(Astro.request);
+if (blocked) return blocked;
+const user = HOSTED ? userOf(Astro.request) : null;
+const store = getStore();
+
+const slug = Astro.params.slug ?? '';
+const isNew = !slug;
+if (!isNew && (slug.length > 80 || !PICTURE_SLUG.test(slug))) return notFound();
+
+const tripPaths = await store.list('src/content/trips', '.mdx');
+const trips = (await Promise.all(tripPaths.map(async (p) => {
+  const m = readTrip((await store.read(p)).text);
+  return { id: p.split('/').pop()!.replace(/\.mdx$/, ''), short: m.shortTitle, start: m.dateStart };
+}))).sort((a, b) => b.start.localeCompare(a.start));
+
+// Who wrote it, on a new picture: whoever is signed in; on this laptop, Andy.
+const me: AuthorId[] = !HOSTED ? ['andy'] : user?.name === 'Andy' ? ['andy'] : user?.name === 'Beth' ? ['beth'] : [];
+
+let meta: PictureMeta = {
+  // The browser swaps in its own today, so a late evening isn't tomorrow.
+  title: '', date: new Date().toISOString().slice(0, 10), authors: me, tags: [],
+  location: null, trip: null, photos: [], updates: [], draft: false,
+};
+let body = '';
+let version: string | null = null;
+let filesOnDisk: string[] = [];
+let taken: string[] = [];
+
+if (isNew) {
+  // Every web address already used, so a new one is unique before it's saved.
+  taken = (await store.list('src/content/pictures', '.mdx').catch(() => [] as string[]))
+    .map((p) => p.split('/').pop()!.replace(/\.mdx$/, ''));
+} else {
+  let file;
+  try { file = await store.read(picturePath(slug)); } catch { return notFound(); }
+  try {
+    ({ meta, body } = readPicture(file.text));
+  } catch (e) {
+    if (!(e instanceof PictureError)) throw e;
+    return new Response(`${picturePath(slug)} can't be read as a picture (${e.message}). Fix it by hand, then reload.`, {
+      status: 500, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+  version = file.version;
+  // A photo taken off the list keeps its file, so its number stays used.
+  filesOnDisk = await store.listDir(`assets${photoPrefix(slug)}`);
+}
+
+/** The same check the save makes: Markdown that builds, and no components. */
+const NO_COMPONENTS = 'Pictures take plain text — add photos with Add photos';
+const problemsOf = (text: string): Problem[] => {
+  const c = checkBody(text);
+  return [...c.problems, ...(c.components.length ? [{ line: null, message: NO_COMPONENTS }] : [])];
+};
+const first = checkBody(body);
+const saveLabel = HOSTED ? 'Publish' : 'Save';
+
+const payload = JSON.stringify({
+  hosted: HOSTED, isNew, slug, version, slugPattern: PICTURE_SLUG.source, taken,
+  nextNumber: nextPhotoNumber(meta.photos, filesOnDisk), noComponents: NO_COMPONENTS,
+  meta, body, problems: { story: problemsOf(body), updates: meta.updates.map((u) => problemsOf(u.text)) },
+}).replace(/</g, '\\u003c');
+---
+
+<AdminLayout title={isNew ? 'New picture' : `${meta.title} — Edit`} current="pictures" user={user}>
+  <p class="pe-back"><a href="/admin/pictures">← All pictures</a></p>
+  <h1 class="ad-h1 pe-h1">{isNew ? 'New picture' : 'Edit picture'}</h1>
+
+  <section class="pe-sec" aria-labelledby="pe-photos-h">
+    <h2 class="ui pe-h2" id="pe-photos-h">Photos</h2>
+    <p class="pe-hint" id="pe-photos-empty">None yet. The first one is the cover.</p>
+    <ol class="pe-photolist" id="pe-photolist"></ol>
+    <div class="pe-add">
+      <label class="btn ui pe-addbtn">
+        Add photos
+        <input type="file" id="f-photos" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple />
+      </label>
+      <span class="pe-hint">They go at the end, in the order they were taken.{!isNew && ' Removing one takes it off this picture; its file stays.'}</span>
+      <ul class="pe-uploads" id="pe-uploads" aria-live="polite"></ul>
+    </div>
+  </section>
+
+  <label class="pe-title">
+    <span class="ui">Title</span>
+    <input id="f-title" value={meta.title} maxlength="200" />
+  </label>
+
+  <div class="pe-meta">
+    {isNew ? (
+      <div class="pe-field pe-field--slug">
+        <label class="ui" for="f-slug">Web address</label>
+        <span class="pe-slug"><span class="mono">/pictures/</span><input id="f-slug" maxlength="80" aria-describedby="pe-slugmsg" /></span>
+        <span class="pe-slugmsg" id="pe-slugmsg" aria-live="polite"></span>
+      </div>
+    ) : (
+      <div class="pe-field">
+        <span class="ui">Web address</span>
+        <span class="mono pe-fixed">/pictures/{slug}/</span>
+      </div>
+    )}
+    <label class="pe-field"><span class="ui">Date</span><input type="date" id="f-date" value={meta.date} required /></label>
+    <fieldset class="pe-chips pe-by">
+      <legend class="ui">Who wrote it</legend>
+      <label class="pe-chip"><input type="checkbox" name="author" value="andy" checked={meta.authors.includes('andy')} /><span>Andy</span></label>
+      <label class="pe-chip"><input type="checkbox" name="author" value="beth" checked={meta.authors.includes('beth')} /><span>Beth</span></label>
+    </fieldset>
+  </div>
+
+  <fieldset class="pe-chips pe-tags">
+    <legend class="ui">Tags</legend>
+    {TAGS.map((t) => (
+      <label class="pe-chip"><input type="checkbox" name="tag" value={t} checked={meta.tags.includes(t)} /><span><i aria-hidden="true">{TAG_ICONS[t]}</i> {TAG_LABELS[t]}</span></label>
+    ))}
+  </fieldset>
+
+  <div class="pe-extra">
+    <fieldset class="pe-where">
+      <legend class="ui">Where</legend>
+      <div class="pe-where__row">
+        <input id="f-place" value={meta.location?.name ?? ''} maxlength="80" placeholder="Place — e.g. Lisbon, Philo" aria-label="Place name" />
+        <button type="button" class="btn ui pe-btn" id="f-find">Find on map</button>
+      </div>
+      <ul class="pe-found" id="f-found" hidden></ul>
+      <p class="pe-where__coords"><span id="f-coords"></span> <button type="button" class="pe-linkbtn" id="f-clearpos" hidden>remove position</button></p>
+      <p id="f-usegps-row" hidden><button type="button" class="btn ui pe-btn" id="f-usegps">Use where this was taken</button></p>
+      <p class="pe-hint">Optional. Puts the picture on the map — leave it empty for pictures taken at home.</p>
+    </fieldset>
+
+    <label class="pe-field pe-trip"><span class="ui">Trip</span>
+      <select id="f-trip">
+        <option value="">None</option>
+        {trips.map((t) => <option value={t.id} selected={meta.trip === t.id}>{t.short}</option>)}
+      </select>
+    </label>
+  </div>
+
+  <div class="pe-panes">
+    <section class="pe-pane" aria-labelledby="pe-src-h">
+      <div class="pe-pane__bar">
+        <h2 class="ui pe-h2" id="pe-src-h">Story</h2>
+        <details class="pe-help">
+          <summary class="ui">Formatting</summary>
+          <dl>
+            <dt><code>**bold**</code> <code>*italic*</code></dt><dd>Emphasis</dd>
+            <dt><code>## Heading</code></dt><dd>A heading (own line)</dd>
+            <dt><code>&gt; text</code></dt><dd>An indented quote</dd>
+            <dt><code>[words](https://…)</code></dt><dd>A link</dd>
+            <dt><code>\{</code> <code>\}</code> <code>\&lt;</code></dt><dd>To show a brace or a &lt; as plain text</dd>
+          </dl>
+        </details>
+      </div>
+      <textarea id="f-body" maxlength="200000" spellcheck="true" aria-labelledby="pe-src-h" aria-describedby="pe-problems" placeholder={isNew ? 'Write here. A blank line starts a new paragraph.' : undefined}>{body}</textarea>
+      <ul class="pe-problems" id="pe-problems" aria-live="polite"></ul>
+    </section>
+
+    <section class="pe-pane" aria-labelledby="pe-prev-h">
+      <div class="pe-pane__bar">
+        <h2 class="ui pe-h2" id="pe-prev-h">Preview</h2>
+        {!isNew && !meta.draft && <a class="ui" href={`/pictures/${slug}/`} target="_blank" rel="noopener">Live page ↗</a>}
+      </div>
+      <div class="pe-preview" tabindex="0" role="region" aria-label="How the story will look (scrollable)">
+        <h1 class="pe-preview__title" id="pe-preview-title">{meta.title || 'Untitled'}</h1>
+        <div class="prose-entry" id="pe-preview" set:html={first.tree ? renderPreview(first.tree) : ''}></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="pe-sec pe-updates" aria-labelledby="pe-up-h">
+    <h2 class="ui pe-h2" id="pe-up-h">Updates</h2>
+    <p class="pe-hint">Dated notes added later, shown under the story, oldest first.</p>
+    <ol class="pe-uplist" id="pe-uplist"></ol>
+    <button type="button" class="btn ui pe-btn" id="f-addupdate">Add an update</button>
+  </section>
+
+  <div class="pe-foot">
+    <span class="ui" id="pe-status">No unsaved changes</span>
+    <label class="ui pe-draft"><input type="checkbox" id="f-draft" checked={meta.draft} /> Draft — not on the site</label>
+    <button type="button" id="pe-save" class="btn btn--primary ui" disabled>{saveLabel}</button>
+    <span class="pe-sep"></span>
+    <span class="pe-note" id="pe-note" role="status"></span>
+  </div>
+
+  <script type="application/json" id="picture-data" set:html={payload}></script>
+</AdminLayout>
+
+<script>
+  import { prepare, readExif, stemOf } from '../photo-client.ts';
+  import { searchPlaces, nameAt } from '../place-search.ts';
+
+  interface Problem { line: number | null; message: string }
+  interface Place { name: string; lat?: number; lng?: number }
+  const data = JSON.parse(document.getElementById('picture-data')!.textContent!) as {
+    hosted: boolean; isNew: boolean; slug: string; version: string | null; slugPattern: string; taken: string[];
+    nextNumber: number; noComponents: string; body: string;
+    meta: {
+      title: string; date: string; authors: string[]; tags: string[]; location: Place | null; trip: string | null;
+      photos: { src: string; w: number; h: number; caption: string }[]; updates: { date: string; text: string }[]; draft: boolean;
+    };
+    problems: { story: Problem[]; updates: Problem[][] };
+  };
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const esc = (s: string) =>
+    s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const FLASH = 'pe-flash';
+  const MAX_PHOTOS = 60;
+  const MAX_UPDATES = 50;
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const SLUG = new RegExp(data.slugPattern);
+
+  const titleEl = $<HTMLInputElement>('f-title');
+  const slugEl = data.isNew ? $<HTMLInputElement>('f-slug') : null;
+  const dateEl = $<HTMLInputElement>('f-date');
+  const bodyEl = $<HTMLTextAreaElement>('f-body');
+  const draftEl = $<HTMLInputElement>('f-draft');
+  const tripEl = $<HTMLSelectElement>('f-trip');
+  const placeEl = $<HTMLInputElement>('f-place');
+  const saveBtn = $<HTMLButtonElement>('pe-save');
+  const authorBoxes = [...document.querySelectorAll<HTMLInputElement>('input[name="author"]')];
+  const tagBoxes = [...document.querySelectorAll<HTMLInputElement>('input[name="tag"]')];
+  const ticked = (boxes: HTMLInputElement[]) => boxes.filter((b) => b.checked).map((b) => b.value);
+  const titleNow = () => titleEl.value.replace(/\s+/g, ' ').trim();
+  const slugNow = () => (slugEl ? slugEl.value : data.slug);
+  const prefix = () => `/photos/pictures/${slugNow()}/`;
+  const note = (text: string) => { $('pe-note').textContent = text; };
+
+  /** A local day, YYYY-MM-DD, or null for no date (or a camera clock that was never set). */
+  const pad = (n: number) => String(n).padStart(2, '0');
+  function dayOf(ms: number | null): string | null {
+    if (ms == null || !Number.isFinite(ms) || ms > Date.now() + 86_400_000) return null;
+    const d = new Date(ms);
+    if (d.getFullYear() < 1900) return null; // "0000:00:00 00:00:00" reads as 1899
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  const today = () => dayOf(Date.now())!;
+
+  // ---- state ----------------------------------------------------------------
+  /** A photo in the list. `token` while it's uploaded but not saved yet; `gps` only ever lives here. */
+  interface Photo { name: string; w: number; h: number; caption: string; url: string; token?: string; gps?: { lat: number; lng: number } }
+  const photos: Photo[] = data.meta.photos.map((p) => ({ name: p.src.split('/').pop()!, w: p.w, h: p.h, caption: p.caption, url: p.src }));
+  /** From nextPhotoNumber on the server: past everything listed and everything on disk. */
+  let nextNumber = data.nextNumber;
+
+  interface Update { id: number; date: string; text: string; problems: Problem[] }
+  let updateIds = 0;
+  let updates: Update[] = data.meta.updates.map((u, i) => ({ id: ++updateIds, ...u, problems: data.problems.updates[i] ?? [] }));
+  let storyProblems: Problem[] = data.problems.story;
+  const allProblems = () => [...storyProblems, ...updates.flatMap((u) => u.problems)];
+
+  const saved = data.meta.location;
+  let pos: { lat: number; lng: number } | null = saved?.lat != null && saved.lng != null ? { lat: saved.lat, lng: saved.lng } : null;
+  const placeNow = (): Place | null => (placeEl.value.trim() ? { name: placeEl.value.trim(), ...(pos ?? {}) } : null);
+
+  let uploading = 0;
+  let checking = 0;
+  const waiting = new Set<string>(); // checks scheduled but not started
+  let saving = false;
+  let leaving = false;
+  let slugTouched = false;
+  let dateTouched = false;
+  /** On a new picture the first photo added sets the date — once, and only from its EXIF. */
+  let dateFromPhoto = data.isNew;
+
+  // The boxes start from the file, not from what a browser restores on reload
+  // (which would then look saved). Setting the story's value also keeps a
+  // leading newline the HTML parser drops.
+  titleEl.value = data.meta.title;
+  dateEl.value = data.isNew ? today() : data.meta.date;
+  bodyEl.value = data.body;
+  draftEl.checked = data.meta.draft;
+  tripEl.value = data.meta.trip ?? '';
+  placeEl.value = data.meta.location?.name ?? '';
+  for (const b of authorBoxes) b.checked = data.meta.authors.includes(b.value);
+  for (const b of tagBoxes) b.checked = data.meta.tags.includes(b.value);
+  if (slugEl) slugEl.value = '';
+
+  /** Stored as the server stores it: no trailing space, the story ending in one newline. */
+  const story = (s: string) => { const t = s.replace(/\s+$/, ''); return t ? `${t}\n` : ''; };
+  const updateText = (s: string) => s.replace(/\s+$/, '');
+
+  /** What a save sends, in the API's shape. */
+  const pictureNow = () => ({
+    title: titleNow(), date: dateEl.value, authors: ticked(authorBoxes), tags: ticked(tagBoxes),
+    location: placeNow(), trip: tripEl.value || null,
+    photos: photos.map((p) => ({ src: prefix() + p.name, w: p.w, h: p.h, caption: p.caption.replace(/\s+/g, ' ').trim() })),
+    updates: updates.map((u) => ({ date: u.date, text: updateText(u.text) })),
+    draft: draftEl.checked, body: story(bodyEl.value),
+  });
+  const snapshot = () => JSON.stringify(pictureNow());
+  let orig = '';
+  const dirty = () => snapshot() !== orig;
+
+  // ---- what stops a save ------------------------------------------------------
+  function slugProblem(): string | null {
+    if (!slugEl) return null;
+    const s = slugEl.value;
+    if (!s) return 'Give it a web address — letters a–z, numbers and hyphens';
+    if (s.length > 80 || !SLUG.test(s)) return 'The web address can only use a–z, 0–9 and single hyphens.';
+    if (s === 'new') return 'That web address is the New picture page’s — choose another.';
+    if (data.taken.includes(s)) return 'A picture already has that web address.';
+    return null;
+  }
+
+  function blocker(): string | null {
+    const n = allProblems().length;
+    if (n) return `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving`;
+    if (!photos.length) return 'Add at least one photo.';
+    if (!titleNow()) return 'Give it a title.';
+    const s = slugProblem();
+    if (s) return s;
+    if (!DAY.test(dateEl.value)) return 'Give it a date.';
+    if (!ticked(authorBoxes).length) return 'Tick who wrote it.';
+    if (pos && !placeEl.value.trim()) return 'Give the place a name, or remove the position.';
+    if (updates.some((u) => !DAY.test(u.date))) return 'Give each update a date.';
+    if (updates.some((u) => !u.text.trim())) return 'Write something in each update, or remove it.';
+    return null;
+  }
+
+  function refresh() {
+    const b = blocker();
+    $('pe-status').textContent = uploading
+      ? `Adding ${uploading} ${uploading === 1 ? 'photo' : 'photos'}…`
+      : b ?? (dirty() ? 'Unsaved changes' : 'No unsaved changes');
+    saveBtn.disabled = saving || uploading > 0 || checking > 0 || waiting.size > 0 || !!b || !dirty();
+    if (slugEl) $('pe-slugmsg').textContent = titleNow() || slugTouched ? slugProblem() ?? '' : '';
+    $<HTMLButtonElement>('f-addupdate').disabled = updates.length >= MAX_UPDATES;
+  }
+
+  // ---- web address (new pictures only) ---------------------------------------
+  const slugify = (s: string) =>
+    s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '');
+  /** A web address no picture has, and not the New picture page's own. */
+  function uniqueSlug(base: string) {
+    if (!base) return '';
+    const taken = new Set([...data.taken, 'new']);
+    let s = base;
+    for (let n = 2; taken.has(s); n++) s = `${base.slice(0, 80 - String(n).length - 1).replace(/-+$/, '')}-${n}`;
+    return s;
+  }
+  if (slugEl) {
+    slugEl.addEventListener('input', () => {
+      slugEl.value = slugEl.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+      slugTouched = !!slugEl.value; // cleared: the title fills it again as it changes
+      refresh();
+    });
+  }
+  titleEl.addEventListener('input', () => {
+    if (slugEl && !slugTouched) slugEl.value = uniqueSlug(slugify(titleNow()));
+    $('pe-preview-title').textContent = titleNow() || 'Untitled';
+    refresh();
+  });
+
+  // ---- the plain fields -------------------------------------------------------
+  dateEl.addEventListener('input', () => { dateTouched = true; refresh(); });
+  for (const el of [...authorBoxes, ...tagBoxes, draftEl]) el.addEventListener('change', refresh);
+  tripEl.addEventListener('change', refresh);
+
+  // ---- where --------------------------------------------------------------------
+  const found = $<HTMLUListElement>('f-found');
+  const gpsBtn = $<HTMLButtonElement>('f-usegps');
+  const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
+  function showPos() {
+    const named = !!placeEl.value.trim();
+    const at = pos ? `📍 ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}` : '';
+    $('f-coords').textContent = pos
+      ? named ? `${at} — on the map` : `${at} — give the place a name to keep it`
+      : named ? 'No position yet — Find on map to pin it.' : '';
+    $('f-coords').classList.toggle('mono', !!pos); // a measurement only when it shows one
+    $('f-clearpos').hidden = !pos;
+  }
+  const setPos = (lat: number, lng: number) => { pos = { lat: round4(lat), lng: round4(lng) }; showPos(); refresh(); };
+
+  async function findPlace() {
+    const q = placeEl.value.trim();
+    if (!q) { placeEl.focus(); return; }
+    found.hidden = false;
+    found.innerHTML = '<li>Searching…</li>';
+    try {
+      const hits = await searchPlaces(q);
+      if (!hits.length) { found.innerHTML = '<li>Nothing found — try a bigger nearby place.</li>'; return; }
+      found.innerHTML = hits.map((h, i) =>
+        `<li><button type="button" data-hit="${i}"><b>${esc(h.name)}</b> <span>${esc(h.label)}</span></button></li>`).join('');
+      found.querySelectorAll<HTMLButtonElement>('[data-hit]').forEach((b) => b.addEventListener('click', () => {
+        const h = hits[Number(b.dataset.hit)];
+        setPos(h.lat, h.lng);
+        found.hidden = true;
+        placeEl.focus();
+      }));
+    } catch {
+      found.innerHTML = '<li>The place search didn’t answer — try again in a moment.</li>';
+    }
+  }
+  $('f-find').addEventListener('click', findPlace);
+  placeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } });
+  placeEl.addEventListener('input', () => { showPos(); refresh(); });
+  $('f-clearpos').addEventListener('click', () => { pos = null; showPos(); refresh(); });
+
+  /** The first listed photo whose camera recorded where it was. Used only when the button is pressed. */
+  const gpsPhoto = () => photos.find((p) => p.gps);
+  const showGps = () => { $('f-usegps-row').hidden = !gpsPhoto(); };
+  gpsBtn.addEventListener('click', async () => {
+    const g = gpsPhoto()?.gps;
+    if (!g) return;
+    setPos(g.lat, g.lng);
+    if (placeEl.value.trim()) return;
+    gpsBtn.disabled = true;
+    const name = await nameAt(g.lat, g.lng);
+    gpsBtn.disabled = false;
+    if (name && !placeEl.value.trim()) { placeEl.value = name.slice(0, 80); showPos(); refresh(); }
+  });
+
+  // ---- photographs --------------------------------------------------------------
+  const photoList = $<HTMLOListElement>('pe-photolist');
+  function drawPhotos(focus?: { act: string; i: number }) {
+    photoList.innerHTML = photos.map((p, i) => `
+      <li class="pe-photo">
+        <img src="${esc(p.url)}" alt="" width="${p.w}" height="${p.h}" />
+        <div class="pe-photo__body">
+          <p class="pe-photo__name"><span class="mono">${esc(p.name)}</span>${i === 0 ? ' <span class="ui pe-tagline">Cover</span>' : ''}${p.token ? ' <span class="ui pe-tagline">Not saved yet</span>' : ''}</p>
+          <label class="pe-cap"><span class="ui">Caption <em>(optional)</em></span><input data-i="${i}" maxlength="300" value="${esc(p.caption)}" /></label>
+        </div>
+        <div class="pe-photo__tools">
+          <button type="button" class="btn" data-act="up" data-i="${i}" aria-label="Move photo ${i + 1} up"${i === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" class="btn" data-act="down" data-i="${i}" aria-label="Move photo ${i + 1} down"${i === photos.length - 1 ? ' disabled' : ''}>↓</button>
+          <button type="button" class="btn ui" data-act="remove" data-i="${i}" aria-label="Remove photo ${i + 1}">Remove</button>
+        </div>
+      </li>`).join('');
+    $('pe-photos-empty').hidden = photos.length > 0;
+    if (focus) {
+      const b = photoList.querySelector<HTMLButtonElement>(`[data-act="${focus.act}"][data-i="${focus.i}"]`);
+      (b && !b.disabled ? b : photoList.querySelector<HTMLButtonElement>(`[data-act="remove"][data-i="${focus.i}"]`))?.focus();
+    }
+    showGps();
+  }
+  photoList.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
+    if (!b) return;
+    const i = Number(b.dataset.i);
+    const swap = (j: number) => { [photos[i], photos[j]] = [photos[j], photos[i]]; drawPhotos({ act: b.dataset.act!, i: j }); };
+    if (b.dataset.act === 'up' && i > 0) swap(i - 1);
+    else if (b.dataset.act === 'down' && i < photos.length - 1) swap(i + 1);
+    else if (b.dataset.act === 'remove') {
+      photos.splice(i, 1);
+      drawPhotos(photos.length ? { act: 'remove', i: Math.min(i, photos.length - 1) } : undefined);
+      if (!photos.length) $('f-photos').focus();
+    }
+    refresh();
+  });
+  photoList.addEventListener('input', (ev) => {
+    const t = ev.target as HTMLInputElement;
+    if (t.dataset.i == null) return;
+    photos[Number(t.dataset.i)].caption = t.value;
+    refresh();
+  });
+
+  async function addPhotos(files: File[]) {
+    const room = MAX_PHOTOS - photos.length - uploading;
+    if (room <= 0) { note(`A picture holds at most ${MAX_PHOTOS} photos.`); return; }
+    if (files.length > room) { note(`Only ${room} more fit — a picture holds at most ${MAX_PHOTOS} photos.`); files = files.slice(0, room); }
+    const list = $('pe-uploads');
+    uploading += files.length;
+    refresh();
+    // In the order they were taken, as the entry editor does; file date when there's no EXIF.
+    const timed = await Promise.all(files.map(async (file) => {
+      const facts = await readExif(file);
+      return { file, facts, at: facts.taken ?? file.lastModified };
+    }));
+    timed.sort((a, b) => a.at - b.at);
+
+    for (const { file, facts } of timed) {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="pe-up__name">${esc(file.name)}</span> <span class="pe-up__state">shrinking…</span>`;
+      list.append(li);
+      const state = li.querySelector('.pe-up__state')!;
+      try {
+        const jpeg = await prepare(file);
+        state.textContent = 'uploading…';
+        const res = await fetch('/api/admin/photo', {
+          method: 'POST',
+          headers: { 'content-type': 'image/jpeg', 'x-cleatus-admin': '1' },
+          body: jpeg,
+        });
+        const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        if (!res.ok) throw new Error(out.error);
+        photos.push({
+          name: `${pad(nextNumber++)}-${stemOf(file.name)}.jpg`, w: out.width, h: out.height, caption: '',
+          url: URL.createObjectURL(jpeg), token: out.token,
+          ...(facts.lat != null && facts.lng != null ? { gps: { lat: facts.lat, lng: facts.lng } } : {}),
+        });
+        if (dateFromPhoto) {
+          dateFromPhoto = false;
+          const d = dayOf(facts.taken);
+          if (d && !dateTouched) dateEl.value = d; // no date in the photo: it stays today
+        }
+        li.remove();
+        drawPhotos();
+      } catch (e) {
+        li.classList.add('is-bad');
+        state.textContent = (e as Error).message;
+      } finally {
+        uploading--;
+        refresh();
+      }
+    }
+  }
+  $<HTMLInputElement>('f-photos').addEventListener('change', (ev) => {
+    const input = ev.target as HTMLInputElement;
+    void addPhotos([...(input.files ?? [])]);
+    input.value = '';
+  });
+
+  // ---- checking the text, as you type ------------------------------------------
+  /** The entries' check, plus pictures' own rule: no components at all. */
+  async function check(text: string): Promise<{ problems: Problem[]; html: string | null }> {
+    const res = await fetch('/api/admin/preview', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
+      body: JSON.stringify({ body: text }),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
+    const problems: Problem[] = out.problems ?? [];
+    // The preview renders <Photo>, <PullQuote> and <Aside> as these; Markdown alone can't make them.
+    if (out.html && /<(?:figure class="photo|blockquote class="pull"|aside class="note")/.test(out.html)) {
+      problems.push({ line: null, message: data.noComponents });
+    }
+    return { problems, html: out.html ?? null };
+  }
+
+  const problemItems = (ps: Problem[]) => ps.map((p) =>
+    `<li>${p.line != null ? `<button type="button" data-line="${p.line}">Line ${p.line}</button>` : ''} ${esc(p.message)}</li>`).join('');
+
+  /** Select a line of a textarea and scroll to it. */
+  function jumpTo(area: HTMLTextAreaElement, line: number) {
+    const lines = area.value.split('\n');
+    const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
+    area.focus();
+    area.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+    const lh = parseFloat(getComputedStyle(area).lineHeight) || 20;
+    area.scrollTop = Math.max(0, (line - 4) * lh);
+  }
+
+  const timers = new Map<string, number>();
+  const seqs = new Map<string, number>();
+  /** Check `key` (the story, or one update) a moment after the typing stops. */
+  function schedule(key: string, run: () => Promise<void>) {
+    clearTimeout(timers.get(key));
+    waiting.add(key);
+    timers.set(key, window.setTimeout(() => { waiting.delete(key); void run(); }, 450));
+    refresh();
+  }
+  /** Runs a check; `apply` is skipped if a newer one for the same key has started. */
+  async function runCheck(key: string, text: string, apply: (out: { problems: Problem[]; html: string | null }) => void, failed: () => void) {
+    const mine = (seqs.get(key) ?? 0) + 1;
+    seqs.set(key, mine);
+    checking++;
+    refresh();
+    try {
+      const out = await check(text);
+      if (seqs.get(key) === mine) apply(out);
+    } catch {
+      if (seqs.get(key) === mine) failed();
+    } finally {
+      checking--;
+      refresh();
+    }
+  }
+
+  // The story, and its preview.
+  function showStoryProblems() { $('pe-problems').innerHTML = problemItems(storyProblems); }
+  const runStory = () => runCheck('story', bodyEl.value, (out) => {
+    storyProblems = out.problems;
+    showStoryProblems();
+    if (out.html != null) $('pe-preview').innerHTML = out.html;
+    $('pe-preview').classList.toggle('is-stale', out.html == null);
+  }, () => { $('pe-problems').innerHTML = '<li>Couldn’t check the text just now — it will try again as you type.</li>'; });
+  bodyEl.addEventListener('input', () => schedule('story', runStory));
+  $('pe-problems').addEventListener('click', (ev) => {
+    const line = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-line]')?.dataset.line;
+    if (line) jumpTo(bodyEl, Number(line));
+  });
+
+  // ---- updates -------------------------------------------------------------------
+  const upList = $<HTMLOListElement>('pe-uplist');
+  const upItem = (u: Update) => upList.querySelector<HTMLLIElement>(`li[data-id="${u.id}"]`);
+  function drawUpdates() {
+    upList.innerHTML = updates.map((u, i) => `
+      <li class="pe-update" data-id="${u.id}">
+        <div class="pe-update__bar">
+          <label class="pe-field"><span class="ui">Date</span><input type="date" data-k="date" value="${esc(u.date)}" required /></label>
+          <button type="button" class="pe-linkbtn ui" data-act="remove" aria-label="Remove update ${i + 1}">Remove</button>
+        </div>
+        <textarea data-k="text" maxlength="20000" spellcheck="true" aria-label="Update ${i + 1}"></textarea>
+        <ul class="pe-problems">${problemItems(u.problems)}</ul>
+      </li>`).join('');
+    for (const u of updates) upItem(u)!.querySelector('textarea')!.value = u.text;
+  }
+  function showUpdateProblems(u: Update) {
+    const ul = upItem(u)?.querySelector('.pe-problems');
+    if (ul) ul.innerHTML = problemItems(u.problems);
+  }
+  const runUpdate = (u: Update) => () => runCheck(`u${u.id}`, u.text, (out) => {
+    if (!updates.includes(u)) return;
+    u.problems = out.problems;
+    showUpdateProblems(u);
+  }, () => {
+    const ul = upItem(u)?.querySelector('.pe-problems');
+    if (ul) ul.innerHTML = '<li>Couldn’t check this update just now — it will try again as you type.</li>';
+  });
+  const updateOf = (el: HTMLElement) => updates.find((u) => String(u.id) === el.closest<HTMLLIElement>('li[data-id]')?.dataset.id);
+  upList.addEventListener('input', (ev) => {
+    const t = ev.target as HTMLInputElement | HTMLTextAreaElement;
+    const u = updateOf(t);
+    if (!u) return;
+    if (t.dataset.k === 'date') { u.date = t.value; refresh(); }
+    if (t.dataset.k === 'text') { u.text = t.value; schedule(`u${u.id}`, runUpdate(u)); }
+  });
+  upList.addEventListener('click', (ev) => {
+    const el = ev.target as HTMLElement;
+    const u = updateOf(el);
+    if (!u) return;
+    const line = el.closest<HTMLButtonElement>('button[data-line]')?.dataset.line;
+    if (line) { jumpTo(upItem(u)!.querySelector('textarea')!, Number(line)); return; }
+    if (el.closest('button[data-act="remove"]')) {
+      clearTimeout(timers.get(`u${u.id}`));
+      waiting.delete(`u${u.id}`);
+      updates = updates.filter((x) => x !== u);
+      drawUpdates();
+      $('f-addupdate').focus();
+      refresh();
+    }
+  });
+  $('f-addupdate').addEventListener('click', () => {
+    if (updates.length >= MAX_UPDATES) return;
+    const u: Update = { id: ++updateIds, date: today(), text: '', problems: [] };
+    updates.push(u);
+    drawUpdates();
+    upItem(u)?.querySelector('textarea')?.focus();
+    refresh();
+  });
+
+  // ---- save ------------------------------------------------------------------------
+  /** Problems from the server: "Update N: …" counts updates in date order, as it saved them. */
+  function takeProblems(ps: Problem[]) {
+    const byDate = [...updates].sort((a, b) => a.date.localeCompare(b.date));
+    storyProblems = [];
+    for (const u of updates) u.problems = [];
+    for (const p of ps) {
+      const m = p.message.match(/^Update (\d+): (.*)$/s);
+      const u = m ? byDate[Number(m[1]) - 1] : undefined;
+      if (u) u.problems.push({ ...p, message: m![2] });
+      else storyProblems.push(p);
+    }
+    showStoryProblems();
+    updates.forEach(showUpdateProblems);
+  }
+
+  saveBtn.addEventListener('click', async () => {
+    saving = true;
+    refresh();
+    note('');
+    const picture = pictureNow();
+    const staged = photos.filter((p) => p.token).map((p) => ({ src: prefix() + p.name, token: p.token! }));
+    try {
+      const res = await fetch('/api/admin/picture', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
+        body: JSON.stringify({ slug: slugNow(), isNew: data.isNew, version: data.version, picture, staged }),
+      });
+      const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+      if (res.status === 409) {
+        if (!data.isNew) note('Someone else saved this since you opened it — reload to see their changes');
+        else if (out.error === 'conflict') note('Nothing was saved: there are already photos at that web address. Change it and save again.');
+        else { data.taken.push(slugNow()); note('Nothing was saved: a picture already has that web address. Change it and save again.'); }
+        return;
+      }
+      if (res.status === 422) { takeProblems(out.problems ?? []); return; }
+      if (!res.ok) { note(`Nothing was saved: ${out.error}`); return; }
+
+      const msg = !out.commit
+        ? 'Nothing needed saving.'
+        : picture.draft
+          ? `Saved as a draft (${out.commit}). It isn't on the site until you untick Draft.`
+          : data.hosted
+            ? `Published as ${out.commit}. The live site updates in a minute or two.`
+            : `Saved on this laptop as ${out.commit}. Publish from the Tags page.`;
+      // Kept for a moment: under `astro dev` a save can reload the page. Only a
+      // new picture still has to move (arrived = 0).
+      try { sessionStorage.setItem(FLASH, `${Date.now()}|${out.href}|${data.isNew ? 0 : 1}|${msg}`); } catch {}
+      if (data.isNew) { leaving = true; location.href = out.href; return; }
+
+      const v = out.versions?.[`src/content/pictures/${data.slug}.mdx`];
+      if (v) data.version = v;
+      for (const p of photos) if (staged.some((s) => s.src === prefix() + p.name)) delete p.token; // in the commit now
+      // Updates in date order, as the server keeps them (a stable sort, like its own).
+      const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
+      const before = updates.map((u) => u.id).join();
+      updates.sort(byDate);
+      if (updates.map((u) => u.id).join() !== before) drawUpdates();
+      drawPhotos();
+      // What was sent is what's saved; anything typed since is still unsaved.
+      orig = JSON.stringify({ ...picture, updates: [...picture.updates].sort(byDate) });
+      note(msg);
+    } catch (e) {
+      note(`Nothing was saved: ${(e as Error).message}`);
+    } finally {
+      saving = false;
+      refresh();
+    }
+  });
+
+  // Not while a save is on its way: under `astro dev` the file it writes reloads
+  // the page before the answer arrives, and the reload shows what was saved.
+  addEventListener('beforeunload', (e) => {
+    if (!leaving && !saving && (dirty() || uploading)) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---- start ------------------------------------------------------------------------
+  drawPhotos();
+  drawUpdates();
+  showStoryProblems();
+  showPos();
+  orig = snapshot();
+
+  // "<ms>|<href>|<arrived>|<note>": a new picture moves to its own editor, even
+  // if `astro dev` reloaded the page first; then the note shows there.
+  try {
+    const [at, href, arrived, ...rest] = (sessionStorage.getItem(FLASH) ?? '').split('|');
+    if (at && Date.now() - Number(at) < 15_000) {
+      if (data.isNew && arrived === '0' && href?.startsWith('/admin/pictures/')) { leaving = true; location.replace(href); }
+      else if (href === location.pathname) {
+        note(rest.join('|'));
+        sessionStorage.setItem(FLASH, `${at}|${href}|1|${rest.join('|')}`);
+      }
+    } else {
+      sessionStorage.removeItem(FLASH);
+    }
+  } catch {}
+  refresh();
+</script>
+
+<style>
+  .pe-back { margin: 0 0 0.6rem; font-size: 0.875rem; }
+  .pe-back a { text-decoration: none; color: var(--color-stone); }
+  .pe-back a:hover { color: var(--color-ink); text-decoration: underline; }
+  .pe-h1 { margin-bottom: 1.25rem; }
+  .pe-h2 { margin: 0 0 0.4rem; font-size: 0.9375rem; }
+  .pe-hint { margin: 0.3rem 0 0; font-size: 0.875rem; color: var(--color-stone); }
+  .pe-hint[hidden] { display: none; }
+  .pe-sec { max-width: 60rem; }
+  .pe-btn { color: var(--color-ink); border-color: var(--color-rule); font-size: 0.8125rem; }
+  /* DESIGN.md §7: a button is a word, not a measurement. The shared .btn rule is
+     unlayered, so it would win over .ui on its own. */
+  .btn.ui, .pe-photolist :global(.btn.ui) { font-family: var(--font-display); font-stretch: 100%; font-weight: 600; letter-spacing: 0.005em; }
+
+  /* Photos */
+  .pe-photolist { list-style: none; margin: 0.5rem 0 0; padding: 0; border-top: 1px solid var(--color-rule); }
+  .pe-photolist:empty { display: none; }
+  .pe-photolist :global(.pe-photo) {
+    display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; gap: 0.9rem; align-items: center;
+    padding: 0.6rem 0; border-bottom: 1px solid var(--color-rule);
+  }
+  .pe-photolist :global(img) { width: 8rem; aspect-ratio: 3 / 2; height: auto; object-fit: cover; background: var(--color-rule); display: block; }
+  .pe-photolist :global(.pe-photo__body) { display: grid; gap: 0.35rem; min-width: 0; }
+  .pe-photolist :global(.pe-photo__name) { margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: baseline; }
+  .pe-photolist :global(.pe-photo__name .mono) { font-size: 0.75rem; color: var(--color-stone); overflow-wrap: anywhere; }
+  .pe-photolist :global(.pe-tagline) { font-size: 0.75rem; padding-left: 0.5rem; border-left: 2px solid var(--color-rime-on-light); }
+  .pe-photolist :global(.pe-cap) { display: grid; gap: 0.2rem; }
+  .pe-photolist :global(.pe-cap .ui) { font-size: 0.75rem; color: var(--color-stone); }
+  .pe-photolist :global(.pe-cap em) { font-style: normal; font-weight: 400; }
+  .pe-photolist :global(.pe-cap input) {
+    font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink); min-width: 0;
+  }
+  .pe-photolist :global(.pe-photo__tools) { display: flex; gap: 0.35rem; }
+  .pe-photolist :global(.pe-photo__tools .btn) { color: var(--color-ink); border-color: var(--color-rule); padding: 0.35rem 0.6rem; }
+  .pe-add { margin-top: 0.7rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
+  .pe-add .pe-hint { margin: 0; }
+  .pe-addbtn { position: relative; color: var(--color-ink); border-color: var(--color-rule); font-size: 0.8125rem; }
+  .pe-addbtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .pe-addbtn:focus-within { outline: 3px solid var(--color-rime-on-light); outline-offset: 2px; }
+  .pe-uploads { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 0.3rem; }
+  .pe-uploads:empty { display: none; }
+  .pe-uploads :global(li) { display: flex; align-items: center; gap: 0.6rem; font-size: 0.875rem; }
+  .pe-uploads :global(.pe-up__state) { font-size: 0.8125rem; color: var(--color-stone); }
+  .pe-uploads :global(li.is-bad .pe-up__state) { color: #9b1c1c; }
+
+  /* Title, web address, date, who */
+  .pe-title { display: grid; gap: 0.3rem; max-width: 48rem; margin-top: 1.5rem; }
+  .pe-title .ui, .pe-field > .ui, .pe-chips legend, .pe-where legend { font-size: 0.8125rem; color: var(--color-stone); }
+  .pe-title input {
+    font: inherit; font-family: var(--font-display); font-weight: 700; font-size: 1.35rem;
+    padding: 0.45rem 0.6rem; border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink);
+  }
+  .pe-meta { display: flex; flex-wrap: wrap; gap: 0.9rem 1.25rem; margin-top: 0.9rem; align-items: start; }
+  .pe-field { display: grid; gap: 0.3rem; align-content: start; min-width: 0; }
+  .pe-field input, .pe-field select {
+    font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink);
+  }
+  .pe-fixed { padding: 0.45rem 0; }
+  .pe-field--slug { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+  .pe-slug { display: flex; align-items: center; max-width: 100%; border: 1px solid var(--color-rule); background: var(--color-paper); }
+  .pe-slug .mono { font-size: 0.75rem; color: var(--color-stone); padding-left: 0.5rem; white-space: nowrap; }
+  .pe-slug input { border: 0; width: 18rem; min-width: 6rem; flex: 1 1 auto; }
+  .pe-slugmsg { font-size: 0.8125rem; color: #9b1c1c; max-width: 26rem; }
+  .pe-slugmsg:empty { display: none; }
+
+  /* Ticks: who and tags */
+  .pe-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .pe-chips legend { margin-bottom: 0.35rem; padding: 0; }
+  .pe-tags { margin-top: 1rem; max-width: 72rem; }
+  .pe-chip { position: relative; }
+  .pe-chip i { font-style: normal; }
+  .pe-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .pe-chip span {
+    display: inline-block; padding: 0.3rem 0.7rem; font-size: 0.8125rem; border: 1px solid var(--color-rule);
+    background: var(--color-paper); color: var(--color-ink); border-radius: 999px;
+  }
+  .pe-chip input:checked + span { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-snow); }
+  .pe-chip input:checked + span::before { content: '✓ '; }
+  .pe-chip input:focus-visible + span { outline: 3px solid var(--color-rime-on-light); outline-offset: 2px; }
+
+  /* Where and trip */
+  .pe-extra { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 18rem); gap: 0.6rem 1.5rem; margin-top: 1rem; align-items: start; }
+  .pe-where { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .pe-where legend { margin-bottom: 0.35rem; padding: 0; }
+  .pe-where p { margin: 0.35rem 0 0; }
+  .pe-where p[hidden] { display: none; }
+  .pe-where__row { display: flex; gap: 0.5rem; }
+  .pe-where__row input { flex: 1; min-width: 0; font: inherit; padding: 0.4rem 0.5rem; border: 1px solid var(--color-rule); background: var(--color-paper); color: var(--color-ink); }
+  .pe-btn { white-space: nowrap; }
+  .pe-where__coords #f-coords { font-size: 0.8125rem; color: var(--color-rime-on-light); }
+  .pe-where__coords #f-coords.mono { font-size: 0.75rem; }
+  .pe-linkbtn { font: inherit; font-size: 0.8125rem; background: none; border: 0; padding: 0; color: var(--color-stone); text-decoration: underline; cursor: pointer; }
+  .pe-linkbtn[hidden] { display: none; }
+  .pe-found { list-style: none; margin: 0.4rem 0 0; padding: 0; border: 1px solid var(--color-rule); max-height: 14rem; overflow: auto; background: var(--color-paper); }
+  .pe-found[hidden] { display: none; }
+  .pe-found :global(li) { border-bottom: 1px solid var(--color-rule); padding: 0.3rem 0.5rem; font-size: 0.875rem; }
+  .pe-found :global(button) { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0.2rem 0; cursor: pointer; font: inherit; color: inherit; }
+  .pe-found :global(button:hover b) { text-decoration: underline; }
+  .pe-found :global(button span) { display: block; color: var(--color-stone); font-size: 0.8125rem; }
+  .pe-trip select { width: 100%; }
+
+  /* Story and preview */
+  .pe-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; margin-top: 1.5rem; }
+  .pe-pane { display: flex; flex-direction: column; min-width: 0; }
+  .pe-pane__bar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .pe-pane__bar a { font-size: 0.8125rem; }
+  #f-body, .pe-preview { height: 45vh; min-height: 16rem; border: 1px solid var(--color-rule); }
+  #f-body {
+    resize: vertical; padding: 0.8rem 0.9rem; font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.6;
+    background: var(--color-paper); color: var(--color-ink); tab-size: 2;
+  }
+  .pe-preview { overflow: auto; padding: 1.25rem 1.5rem; background: var(--color-snow); }
+  .pe-preview__title { font-family: var(--font-display); font-size: 1.8rem; line-height: 1.15; margin: 0 0 1.25rem; }
+  #pe-preview.is-stale { opacity: 0.45; }
+
+  .pe-problems { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+  .pe-problems:empty { display: none; }
+  .pe-problems :global(li),
+  .pe-uplist :global(.pe-problems li) {
+    font-size: 0.875rem; padding: 0.45rem 0.6rem;
+    background: color-mix(in srgb, #9b1c1c 7%, var(--color-paper)); border-left: 3px solid #9b1c1c;
+  }
+  .pe-problems :global(button),
+  .pe-uplist :global(.pe-problems button) {
+    font: inherit; font-family: var(--font-mono); font-size: 0.75rem; margin-right: 0.4rem;
+    border: 1px solid currentColor; background: none; color: #9b1c1c; cursor: pointer; padding: 0.05rem 0.35rem;
+  }
+
+  .pe-help { position: relative; }
+  .pe-help summary { font-size: 0.8125rem; cursor: pointer; color: var(--color-rime-on-light); }
+  .pe-help dl {
+    position: absolute; right: 0; z-index: 6; width: min(30rem, 80vw); margin: 0.4rem 0 0;
+    padding: 0.9rem 1rem; background: var(--color-paper); border: 1px solid var(--color-rule);
+    box-shadow: 0 8px 24px rgb(18 22 28 / 0.15); font-size: 0.875rem;
+    display: grid; grid-template-columns: auto 1fr; gap: 0.45rem 0.9rem;
+  }
+  .pe-help dt { font-family: var(--font-mono); font-size: 0.75rem; }
+  .pe-help dd { margin: 0; color: var(--color-stone); }
+
+  /* Updates */
+  .pe-updates { margin-top: 1.75rem; padding-bottom: 5rem; }
+  .pe-uplist { list-style: none; margin: 0.6rem 0; padding: 0; display: grid; gap: 0.9rem; }
+  .pe-uplist:empty { display: none; }
+  .pe-uplist :global(.pe-update) { display: grid; gap: 0.4rem; padding: 0.8rem 0.9rem; background: var(--color-paper); border: 1px solid var(--color-rule); }
+  .pe-uplist :global(.pe-update__bar) { display: flex; justify-content: space-between; align-items: end; gap: 1rem; }
+  .pe-uplist :global(.pe-field) { display: grid; gap: 0.3rem; }
+  .pe-uplist :global(.pe-field .ui) { font-size: 0.8125rem; color: var(--color-stone); }
+  .pe-uplist :global(input[type='date']) {
+    font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--color-rule); background: var(--color-snow); color: var(--color-ink);
+  }
+  .pe-uplist :global(.pe-linkbtn) { font: inherit; font-size: 0.8125rem; background: none; border: 0; padding: 0; color: var(--color-stone); text-decoration: underline; cursor: pointer; }
+  .pe-uplist :global(textarea) {
+    min-height: 7rem; resize: vertical; padding: 0.6rem 0.7rem; font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.6;
+    border: 1px solid var(--color-rule); background: var(--color-snow); color: var(--color-ink);
+  }
+  .pe-uplist :global(.pe-problems) { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+  .pe-uplist :global(.pe-problems:empty) { display: none; }
+
+  /* The bar along the bottom */
+  .pe-foot {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem;
+    padding: 0.7rem clamp(1rem, 3vw, 2rem);
+    background: var(--color-ink); color: var(--color-snow); font-size: 0.8125rem;
+  }
+  .pe-draft { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; color: var(--color-stone-on-dark); }
+  .pe-sep { flex: 1; }
+  .pe-note { color: var(--color-stone-on-dark); }
+
+  @media (max-width: 900px) {
+    .pe-panes, .pe-extra { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .pe-photolist :global(.pe-photo) { grid-template-columns: 6rem minmax(0, 1fr); }
+    .pe-photolist :global(img) { width: 6rem; }
+    .pe-photolist :global(.pe-photo__tools) { grid-column: 1 / -1; }
+  }
+</style>

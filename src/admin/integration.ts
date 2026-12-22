@@ -32,6 +32,10 @@ export default function cleatusAdmin(): AstroIntegration {
         route('/admin/new', './pages/entry.astro');
         route('/api/admin/new', './api/entry-new.ts');
         route('/api/admin/photo', './api/photo.ts');
+        route('/admin/pictures', './pages/pictures.astro');
+        // One editor for both, as with entries: /new is matched before [slug].
+        route('/admin/pictures/new', './pages/picture.astro');
+        route('/admin/pictures/[slug]', './pages/picture.astro');
         route('/api/admin/picture', './api/picture.ts');
         route('/admin/readers', './pages/readers.astro');
         route('/admin/places', './pages/places.astro');

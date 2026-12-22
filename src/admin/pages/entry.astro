@@ -105,6 +105,7 @@ const payload = JSON.stringify({
         <select id="f-trip">
           {trips.map((t) => <option value={t.id}>{t.short}</option>)}
           <option value="__new">+ New trip…</option>
+          <option value="__picture">No trip — a picture for the map…</option>
         </select>
       </label>
       <label class="ee-field"><span class="mono">Date</span><input type="date" id="f-date" value={meta.date} /></label>
@@ -392,6 +393,7 @@ const payload = JSON.stringify({
   // Kept here until Publish, then committed with the entry, so the site never
   // has a trip with nothing in it.
   const NEW_TRIP = '__new';
+  const PICTURE = '__picture';
   interface NewTrip { id: string; title: string; shortTitle: string; dateStart: string; dateEnd: string; countries: string[]; summary: string }
   let newTrip: NewTrip | null = null;
   let lastTrip = f?.trip.value ?? data.trip;
@@ -486,6 +488,13 @@ const payload = JSON.stringify({
     titleEl.addEventListener('input', syncSlug);
     f.trip.addEventListener('change', () => {
       if (f.trip.value === NEW_TRIP) { f.trip.value = lastTrip; openNewTrip(); return; }
+      if (f.trip.value === PICTURE) {
+        f.trip.value = lastTrip;
+        if (dirty() && !confirm('Leave this entry? What you have written here will not be kept.')) return;
+        leaving = true;
+        location.href = '/admin/pictures/new';
+        return;
+      }
       lastTrip = f.trip.value;
       syncSlug();
     });

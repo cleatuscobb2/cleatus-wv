@@ -16,18 +16,16 @@ export default function PageDetail() {
   const { data, view, sel, titleOf } = useAnalytics();
   const path = view.sel?.kind === 'page' ? view.sel.key : null;
   const title = path ? titleOf(path) : 'Page';
-  const page = path && sel.page?.path === path ? sel.page : null;
+  // What the store holds may still belong to an earlier pick: use it only when it is this page's.
+  const mine = !!path && sel.for?.kind === 'page' && sel.for.key === path;
+  const page = mine && sel.page?.path === path ? sel.page : null;
   const row = path ? data?.pages.find((p) => p.path === path) : undefined;
 
   // The device follows the page: each newly loaded page opens on its busiest screen.
-  const [device, setDevice] = useState<Device>('phone');
-  const devicePath = useRef<string | null>(null);
-  useEffect(() => {
-    if (page && devicePath.current !== page.path) {
-      devicePath.current = page.path;
-      setDevice(defaultDevice(page.heat));
-    }
-  }, [page]);
+  // A screen picked by hand holds only for the page it was picked on.
+  const [chosen, setChosen] = useState<{ path: string; device: Device } | null>(null);
+  const device: Device = page ? (chosen?.path === page.path ? chosen.device : defaultDevice(page.heat)) : 'phone';
+  const setDevice = (d: Device) => { if (page) setChosen({ path: page.path, device: d }); };
 
   // A pick made anywhere brings the detail into view when it isn't already.
   const mark = useRef<HTMLSpanElement>(null);
@@ -44,14 +42,14 @@ export default function PageDetail() {
   }, [path, arrived]);
 
   // Only this page's own series, for this period, counts; an earlier pick's may still be in the store.
-  const series = sel.series && sel.series.kind === 'page' && sel.series.key === path
+  const series = mine && sel.series && sel.series.kind === 'page' && sel.series.key === path
     && sel.series.days.length === (data?.days.length ?? -1) ? sel.series : null;
   const views = series ? series.views : page ? page.views : row?.views ?? 0;
   const clicksOn = page ? (page.heat?.[device] ?? []).reduce((s, c) => s + c.n, 0) : 0;
 
   let body;
   if (!path) body = null;
-  else if (sel.error && !page) body = <p className="an-empty" role="alert">{sel.error}</p>;
+  else if (mine && sel.error && !page) body = <p className="an-empty" role="alert">{sel.error}</p>;
   else if (!page) body = <p className="an-empty">Reading the numbers…</p>;
   else if (!views && !page.views) body = <p className="an-empty">Nothing counted for this page in the last {view.days} days.</p>;
   else {

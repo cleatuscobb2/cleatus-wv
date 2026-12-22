@@ -63,6 +63,9 @@
 .an-spark { display: block; width: 64px; height: 20px; }
 .an-pages__more { margin-top: 0.75rem; }
 
+@media (min-width: 560px) {
+  .an-pages__table thead th.an-pages__num { white-space: nowrap; }
+}
 @media (min-width: 900px) {
   .an-pages__wide { display: table-cell; }
   .an-pages__page { min-width: 12rem; }

@@ -1,7 +1,7 @@
 // One page under its readers' clicks, ported from renderHeat in analytics-client.ts.
 // The real page loads in a sandboxed frame (no scripts, so it can't count itself or go
 // anywhere), scaled to the stage; a canvas on top draws the clicks and how far readers got.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { useTooltip } from '../ui/Tooltip.tsx';
 import { VIZ } from '../palette.ts';
@@ -128,7 +128,14 @@ function Stage({ path, title, width, room, cells, bands }: {
     pageDoc(path).then((d) => { if (live) setDoc(d); });
     return () => { live = false; };
   }, [path]);
-  const scale = Math.min(1, room / width);
+  // The window's own scrollbar takes room from the page drawn inside it.
+  const win = useRef<HTMLDivElement>(null);
+  const [gutter, setGutter] = useState(0);
+  useLayoutEffect(() => {
+    const el = win.current;
+    if (el) setGutter(Math.max(0, el.offsetWidth - el.clientWidth));
+  });
+  const scale = Math.max(0.05, Math.min(1, (room - gutter - 2) / width));
 
   const draw = useCallback(() => {
     const f = frame.current, cv = canvas.current;
@@ -187,7 +194,7 @@ function Stage({ path, title, width, room, cells, bands }: {
   };
 
   return (
-    <div className="an-cm__window">
+    <div ref={win} className="an-cm__window">
       <div className="an-cm__sizer" style={{ height: height * scale, width: width * scale }}>
         <div className="an-cm__inner" style={{ width, height, transform: `scale(${scale})` }}>
           {doc !== undefined ? (

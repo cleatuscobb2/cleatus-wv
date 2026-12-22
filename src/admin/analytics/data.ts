@@ -1,0 +1,62 @@
+import type { Days, Sel } from './selection.ts';
+import type { AnalyticsData, PageDetail, Series, VercelResult } from './types.ts';
+
+export interface Source {
+  overview(days: Days): Promise<AnalyticsData>;
+  page(path: string, days: Days): Promise<PageDetail>;
+  series(sel: Sel, days: Days): Promise<Series>;
+  vercel(days: Days): Promise<VercelResult>;
+}
+
+const API = '/api/admin/analytics';
+type Early = { days: number; res: Promise<Response> };
+
+async function read<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { body = undefined; }
+  if (!res.ok) {
+    const msg = body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string'
+      ? (body as { error: string }).error : '';
+    throw new Error(msg || `Couldn't read the numbers (${res.status}). If you've been signed out, sign in again.`);
+  }
+  if (body === undefined) throw new Error("Couldn't read the numbers. If you've been signed out, sign in again.");
+  return body as T;
+}
+
+export function apiSource(fetcher: typeof fetch = (...a) => fetch(...a)): Source {
+  const get = async <T>(qs: string): Promise<T> => read<T>(await fetcher(`${API}?${qs}`));
+  return {
+    async overview(days) {
+      // The inline script on the page starts the first fetch early; use it once, for the same period.
+      const g = globalThis as unknown as { __anFirst?: Early };
+      const early = g.__anFirst;
+      if (early) {
+        delete g.__anFirst;
+        if (early.days === days) return read<AnalyticsData>(await early.res);
+      }
+      return get<AnalyticsData>(`days=${days}`);
+    },
+    page: (path, days) => get<PageDetail>(`days=${days}&path=${encodeURIComponent(path)}`),
+    series: (sel, days) => get<Series>(`days=${days}&series=${sel.kind}&key=${encodeURIComponent(sel.key).replace(/%28/g, '(').replace(/%29/g, ')')}`),
+    vercel: (days) => get<VercelResult>(`days=${days}&vercel=1`),
+  };
+}
+
+// Keeps only the latest request: an older answer arriving late is dropped.
+export function makeGate(): { next(): number; current(id: number): boolean } {
+  let latest = 0;
+  return { next: () => ++latest, current: (id) => id === latest };
+}
+
+export async function pickSource(): Promise<Source> {
+  if (import.meta.env.DEV) {
+    const q = new URLSearchParams(location.search);
+    if (q.has('fixture')) {
+      const v = q.get('fixture');
+      const { fixtureSource } = await import('./dev/fixture.ts');
+      return fixtureSource(v === 'empty' ? 'empty' : v === 'error' ? 'error' : 'full');
+    }
+  }
+  return apiSource();
+}

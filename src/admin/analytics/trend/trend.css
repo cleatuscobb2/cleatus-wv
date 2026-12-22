@@ -42,18 +42,12 @@
   border-top: 1px solid var(--an-rule); border-bottom: 1px solid var(--an-rule);
 }
 .an-trend__wait { margin: 0; padding: 0 1rem; font-size: 0.875rem; color: var(--an-muted); text-align: center; }
+div.an-trend__wait p { margin: 0 0 0.5rem; }
 
-/* Table view. */
-.an-table-view { font-size: 0.875rem; }
-.an-table-view summary {
-  display: inline-flex; align-items: center; min-height: 2.5rem; cursor: pointer; color: var(--an-link);
-  transition: color 150ms ease-out;
-}
-.an-table-view summary:hover { color: var(--an-text); }
-.an-trend__table { width: 100%; max-width: 28rem; border-collapse: collapse; margin-top: 0.25rem; }
-.an-trend__table th { text-align: left; font-weight: 600; color: var(--an-muted); padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--an-rule); }
-.an-trend__table td { padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--an-rule); color: var(--an-text); }
-.an-trend__table th:not(:first-child), .an-trend__table td:not(:first-child) { text-align: right; }
+/* Table view: the shared .an-tv look; the day column reads left. */
+.an-tv .an-trend__table { max-width: 28rem; }
+.an-trend__table th:not(:first-child) { text-align: right; }
+.an-tv .an-trend__table td:first-child { text-align: left; }
 
 @media (min-width: 560px) {
   .an-trend__frame { height: 260px; }

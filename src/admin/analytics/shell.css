@@ -6,6 +6,11 @@
  */
 body.admin:has([data-analytics-root]) { background: var(--color-ink); color: var(--color-snow); }
 body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
+/* On a phone the admin bar wraps to several lines; sticky, it would cover the filter row and
+   the page detail. On this page it scrolls away with the page until there is room for it. */
+@media (max-width: 899.98px) {
+  body.admin:has([data-analytics-root]) .ad-bar { position: static; }
+}
 .an { font-family: var(--font-display); font-stretch: 100%; max-width: 86rem; margin: 0 auto; }
 
 .an-root { color: var(--an-text); margin-top: 1rem; min-width: 0; }
@@ -77,11 +82,14 @@ body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
   font: inherit; font-size: 0.875rem; color: var(--an-text); background: none; border: 0; border-radius: 3px;
 }
 button.an-bars__row { cursor: pointer; transition: background-color 150ms ease-out; }
+/* Rows that are only read sit tighter than rows that can be picked (44px targets). */
+div.an-bars__row { min-height: 0; padding: 0.25rem 0.4rem 0.35rem; }
 button.an-bars__row:hover { background: color-mix(in srgb, var(--an-text) 5%, transparent); }
 .an-bars__text { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .an-bars__label { min-width: 0; overflow-wrap: anywhere; }
 .an-bars__label small { display: block; font-size: 0.75rem; color: var(--an-muted); }
 .an-bars__n { flex: none; white-space: nowrap; }
+.an-bars__unit { font-size: 0.8125rem; color: var(--an-muted); }
 .an-bars__track { display: block; height: 6px; margin-top: 0.3rem; }
 .an-bars__fill {
   display: block; height: 100%; min-width: 2px; background: var(--an-series);
@@ -98,9 +106,54 @@ button.an-bars__row:hover { background: color-mix(in srgb, var(--an-text) 5%, tr
 }
 .an-tip strong { font-weight: 700; }
 
+/* Table view: every chart's <details> table looks the same. Numbers (.is-n, td.mono) sit right. */
+.an-tv { margin-top: 0.75rem; font-size: 0.8125rem; }
+.an-tv > summary {
+  display: flex; align-items: center; gap: 0.35rem; width: max-content; max-width: 100%;
+  min-height: 1.5rem; padding: 0.15rem 0; cursor: pointer; list-style: none; color: var(--an-link); transition: color 150ms ease-out;
+}
+.an-tv > summary:hover { color: var(--an-text); }
+.an-tv > summary::-webkit-details-marker { display: none; }
+.an-tv > summary::before {
+  content: ''; width: 0; height: 0; border-style: solid; border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor; transition: transform 150ms ease-out;
+}
+.an-tv[open] > summary::before { transform: rotate(90deg); }
+.an-tv__scroll { margin-top: 0.4rem; max-height: 22rem; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent; }
+.an-tv table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.an-tv > table { margin-top: 0.4rem; }
+.an-tv caption { text-align: left; caption-side: top; margin: 0 0 0.3rem; }
+.an-tv th, .an-tv td {
+  text-align: left; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: 1px solid var(--an-rule);
+  vertical-align: top; overflow-wrap: anywhere;
+}
+.an-tv th:last-child, .an-tv td:last-child { padding-right: 0; }
+.an-tv thead th { font-weight: 500; color: var(--an-muted); font-family: var(--font-display); font-stretch: 100%; }
+.an-tv tbody th { font-weight: 500; color: var(--an-text); }
+.an-tv td { color: var(--an-text); }
+.an-tv .is-n, .an-tv td.mono { text-align: right; white-space: nowrap; }
+.an-tv tbody tr:last-child > * { border-bottom: 0; }
+
 /* Layout groups. */
 .an-pages-grid, .an-two, .an-compact { display: grid; gap: 1rem; }
-.an-compact { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+/* The five compact panels: one column on a phone; then laid out so no row is left with a hole. */
+@media (min-width: 640px) {
+  .an-compact > [data-panel='sources'] { grid-area: sources; }
+  .an-compact > [data-panel='people'] { grid-area: people; }
+  .an-compact > [data-panel='search'] { grid-area: search; }
+  .an-compact > [data-panel='speed'] { grid-area: speed; }
+  .an-compact > [data-panel='vercel'] { grid-area: vercel; }
+  .an-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'sources search' 'people people' 'speed vercel';
+  }
+}
+@media (min-width: 1100px) {
+  .an-compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: 'sources people people' 'search speed vercel';
+  }
+}
 @media (min-width: 900px) {
   .an-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

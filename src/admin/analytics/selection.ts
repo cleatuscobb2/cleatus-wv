@@ -52,8 +52,10 @@ export function decodeHash(hash: string): View {
   // Precedence: page, then country, then source. Old links' other keys are ignored.
   let sel: Selection = null;
   for (const kind of ['page', 'country', 'source'] as const) {
-    const key = p.get(kind);
+    let key = p.get(kind);
     if (key === null) continue;
+    // A typed page path is tidied as the server's cleanPath does: no query, lowercase, a closing slash.
+    if (kind === 'page') { key = key.split(/[?#]/)[0].toLowerCase(); if (!key.endsWith('/')) key += '/'; }
     sel = validSelection(kind, key);
     if (sel) break;
   }

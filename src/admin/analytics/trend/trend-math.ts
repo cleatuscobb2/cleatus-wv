@@ -60,26 +60,22 @@ export function busiest(points: { day: string; views: number }[]): { day: string
   return best ? { day: best.day, views: best.views } : null;
 }
 
-/** An axis number: whole below 10,000, then K or M with a decimal only when it says something. */
-export function axisNumber(n: number): string {
-  if (n < 10000) return Math.round(n).toLocaleString('en-US');
-  const [v, unit] = n < 1e6 ? [n / 1e3, 'K'] : [n / 1e6, 'M'];
-  return (Number.isInteger(Math.round(v * 10) / 10) ? String(Math.round(v)) : v.toFixed(1)) + unit;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function ymd(day: string): { y: number; m: number; d: number } {
-  const t = new Date(day + 'T12:00:00Z');
-  return { y: t.getUTCFullYear(), m: t.getUTCMonth(), d: t.getUTCDate() };
-}
-
-/** A range of days for the zoom caption; the year appears only when the ends differ in it. */
-export function spanLabel(a: string, b: string): string {
-  const x = ymd(a), y = ymd(b);
-  if (a === b) return `${x.d} ${MONTHS[x.m]}`;
-  if (x.y !== y.y) return `${x.d} ${MONTHS[x.m]} ${x.y} – ${y.d} ${MONTHS[y.m]} ${y.y}`;
-  if (x.m === y.m) return `${x.d}–${y.d} ${MONTHS[y.m]}`;
-  return `${x.d} ${MONTHS[x.m]} – ${y.d} ${MONTHS[y.m]}`;
+/**
+ * Labels for the date ticks at `idx`. When the days cross a year, the first tick and
+ * the first tick of each new year carry the year ("23 Dec 2025", "1 Jan 2026").
+ */
+export function dateTickLabels(days: string[], idx: number[], label: (day: string) => string): string[] {
+  const year = (d: string) => d.slice(0, 4);
+  const crosses = days.length > 1 && year(days[0]) !== year(days[days.length - 1]);
+  let prev = '';
+  return idx.map((i) => {
+    const d = days[i];
+    if (!d) return '';
+    const y = year(d);
+    const out = crosses && y !== prev ? `${label(d)} ${y}` : label(d);
+    prev = y;
+    return out;
+  });
 }
 
 /**
@@ -93,4 +89,23 @@ export function seriesFor<S extends { kind: string; key: string; days: unknown[]
   if (series.kind !== sel.kind || series.key !== sel.key) return null;
   if (!Array.isArray(series.days) || series.days.length !== periodDays) return null;
   return series;
+}
+
+export const MISMATCH = "These numbers didn't line up. Try again.";
+
+/**
+ * What to show for a selection's series: draw it, wait for it, or say why not. A series that
+ * arrived for this selection but doesn't cover the period's days is an error, never a wait.
+ */
+export function seriesState<S extends { kind: string; key: string; days: unknown[] }>(
+  sel: { kind: string; key: string } | null,
+  store: { series: S | null; loading: boolean; error: string | null; for: { kind: string; key: string } | null },
+  periodDays: number,
+): { series: S } | { wait: true } | { error: string } {
+  const series = seriesFor(sel, store.series, periodDays);
+  if (series) return { series };
+  if (store.loading) return { wait: true };
+  if (store.error) return { error: store.error };
+  const settled = sel && store.for && store.for.kind === sel.kind && store.for.key === sel.key;
+  return settled ? { error: MISMATCH } : { wait: true };
 }

@@ -15,10 +15,5 @@
 
 .an-speed__h { font-size: 0.9375rem; font-weight: 600; margin: 0 0 0.2rem; color: var(--an-text); }
 
-.an-speed__tv { margin-top: 0.75rem; font-size: 0.8125rem; }
-.an-speed__tv > summary { cursor: pointer; color: var(--an-link); min-height: 1.5rem; padding: 0.15rem 0; width: max-content; }
-.an-speed__scroll { overflow-x: auto; }
-.an-speed__t { width: 100%; border-collapse: collapse; margin-top: 0.4rem; }
-.an-speed__t th, .an-speed__t td { padding: 0.3rem 0.4rem 0.3rem 0; border-bottom: 1px solid var(--an-rule); text-align: right; white-space: nowrap; }
-.an-speed__t th { color: var(--an-muted); font-weight: 500; }
-.an-speed__t th[scope='row'], .an-speed__t thead th:first-child { text-align: left; color: var(--an-text); }
+/* Table view: the shared .an-tv look; every column but the measure is a number. */
+.an-speed__t thead th:not(:first-child) { text-align: right; white-space: nowrap; }

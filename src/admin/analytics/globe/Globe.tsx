@@ -14,7 +14,7 @@ import { useReducedMotion } from '../ui/hooks.ts';
 import { useAnalytics } from '../store.tsx';
 import { countryName, fmt } from '../format.ts';
 import { VIZ } from '../palette.ts';
-import { GLOBE, dotsGeoJSON, pageDots, siteDots } from './geo.ts';
+import { GLOBE, dotsGeoJSON, fitZoom, pageDots, siteDots } from './geo.ts';
 import type { Centroids, Dot } from './geo.ts';
 import type { BarRow, Row } from '../types.ts';
 
@@ -27,6 +27,12 @@ function radius(top: number): unknown {
   const hi = Math.max(Math.sqrt(top), 1.01);
   return ['interpolate', ['linear'], ['sqrt', ['get', 'value']], 1, 4, hi, 20];
 }
+
+/** The invisible hit area over each dot: at least 12px across the radius, so an 8px dot is easy to hit. */
+function hitRadius(top: number): unknown {
+  return ['max', 12, radius(top)];
+}
+const HIT_PAINT = { 'circle-color': VIZ.series, 'circle-opacity': 0, 'circle-stroke-width': 0 };
 
 const isCity = ['==', ['get', 'kind'], 'city'];
 const isSel = ['==', ['get', 'state'], 'sel'];
@@ -103,15 +109,16 @@ export default function Globe() {
         if (stale()) return;
         setCentroids(c.default as Centroids);
         const map = new ml.Map({
-          container: el, style: BASE_STYLE, center: GLOBE.center, zoom: GLOBE.zoom,
+          container: el, style: BASE_STYLE, center: GLOBE.center, zoom: fitZoom(el.clientWidth, el.clientHeight),
           cooperativeGestures: GLOBE.cooperativeGestures, attributionControl: { compact: true },
         });
         mapRef.current = map;
         if (import.meta.env.DEV) (window as unknown as { __anGlobe?: MLMap }).__anGlobe = map;
         map.addControl(new ml.NavigationControl({ showCompass: false }));
         // The basemap names a few point-of-interest icons its sprite lacks; draw nothing for them rather than warn.
-        map.on('styleimagemissing', (e) => {
-          if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
+        // (MapLibre 6 asks a resolver first and warns if it still lacks the image, so answer there.)
+        map.setMissingStyleImageResolver((id) => {
+          if (!map.hasImage(id)) map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
         });
         map.once('load', () => {
           if (stale()) return;
@@ -119,6 +126,8 @@ export default function Globe() {
           tintWater(map);
           map.addSource('readers', { type: 'geojson', data: EMPTY });
           map.addLayer({ id: 'r-dot', type: 'circle', source: 'readers', paint: { ...DOT_PAINT, 'circle-radius': radius(1) } as never });
+          // Same source, same order as the dots (smallest drawn last, on top), so the hit layer agrees with what is seen.
+          map.addLayer({ id: 'r-hit', type: 'circle', source: 'readers', paint: { ...HIT_PAINT, 'circle-radius': hitRadius(1) } as never });
           const show = (e: MapLayerMouseEvent) => {
             const p = e.features?.[0]?.properties as { label: string; place: string; value: number } | undefined;
             if (!p) return;
@@ -130,10 +139,10 @@ export default function Globe() {
               </>
             ));
           };
-          map.on('mouseenter', 'r-dot', () => { map.getCanvas().style.cursor = 'pointer'; });
-          map.on('mousemove', 'r-dot', show);
-          map.on('mouseleave', 'r-dot', () => { map.getCanvas().style.cursor = ''; tip.hide(); });
-          map.on('click', 'r-dot', (e) => {
+          map.on('mouseenter', 'r-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mousemove', 'r-hit', show);
+          map.on('mouseleave', 'r-hit', () => { map.getCanvas().style.cursor = ''; tip.hide(); });
+          map.on('click', 'r-hit', (e) => {
             const cc = e.features?.[0]?.properties?.cc;
             if (typeof cc !== 'string') return;
             dispatch({ type: 'select', sel: { kind: 'country', key: cc } });
@@ -151,6 +160,7 @@ export default function Globe() {
     if (status !== 'ready' || !map) return;
     (map.getSource('readers') as GeoJSONSource | undefined)?.setData(geo);
     map.setPaintProperty('r-dot', 'circle-radius', radius(top) as never);
+    map.setPaintProperty('r-hit', 'circle-radius', hitRadius(top) as never);
   }, [status, geo, top]);
 
   // Picking a country eases there; clearing it eases back.
@@ -161,7 +171,7 @@ export default function Globe() {
     const duration = reduced ? 0 : 900;
     const at = country ? centroids[country] : undefined;
     if (country && at) { map.easeTo({ center: at, zoom: 3, duration }); flown.current = country; }
-    else if (!country && flown.current) { map.easeTo({ center: GLOBE.center, zoom: GLOBE.zoom, duration }); flown.current = null; }
+    else if (!country && flown.current) { map.easeTo({ center: GLOBE.center, zoom: fitZoom(map.getContainer().clientWidth, map.getContainer().clientHeight), duration }); flown.current = null; }
   }, [status, country, centroids, reduced]);
 
   if (!data) return null;
@@ -240,17 +250,18 @@ export default function Globe() {
         </div>
         <div className="an-globe__side">{side}</div>
       </div>
-      <details className="an-globe__tv">
+      <details className="an-tv">
         <summary className="ui">Table view</summary>
-        <div className="an-globe__scroll">
-          <table className="an-globe__t">
-            <thead><tr><th scope="col" className="ui">Place</th><th scope="col" className="ui">Country</th><th scope="col" className="ui">Views</th></tr></thead>
+        <div className="an-tv__scroll">
+          <table>
+            <thead><tr><th scope="col" className="ui">Place</th><th scope="col" className="ui">Country</th><th scope="col" className="ui is-n">Views</th></tr></thead>
             <tbody>
-              {tableCities.map((c) => (
-                <tr key={`c|${c.place}|${c.country}`}><td>{c.place}</td><td>{c.country}</td><td className="mono">{fmt(c.value)}</td></tr>
+              {tableCities.map((c, i) => (
+                // Two cities can share a name and a country; the index keeps the keys apart.
+                <tr key={`c|${i}|${c.place}|${c.country}`}><td>{c.place}</td><td>{c.country}</td><td className="is-n mono">{fmt(c.value)}</td></tr>
               ))}
               {tableCountries.map((c) => (
-                <tr key={`k|${c.key}`}><td>Country total</td><td>{countryName(c.key)}</td><td className="mono">{fmt(c.value)}</td></tr>
+                <tr key={`k|${c.key}`}><td>Country total</td><td>{countryName(c.key)}</td><td className="is-n mono">{fmt(c.value)}</td></tr>
               ))}
               {!tableCities.length && !tableCountries.length ? <tr><td colSpan={3} className="an-empty">Nothing counted yet.</td></tr> : null}
             </tbody>

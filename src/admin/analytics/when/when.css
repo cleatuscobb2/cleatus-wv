@@ -30,10 +30,7 @@
 .an-when__legend > span:last-child { margin-left: 0.4rem; }
 .an-when__swatch { width: 1.25rem; height: 0.75rem; border-radius: 2px; }
 
-.an-when__tv { margin-top: 0.75rem; font-size: 0.8125rem; }
-.an-when__tv > summary { cursor: pointer; color: var(--an-link); min-height: 1.5rem; padding: 0.15rem 0; width: max-content; }
-.an-when__scroll { overflow-x: auto; margin-top: 0.4rem; }
-.an-when__t { border-collapse: collapse; font-size: 0.75rem; }
-.an-when__t th, .an-when__t td { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--an-rule); text-align: right; white-space: nowrap; }
-.an-when__t th { color: var(--an-muted); font-weight: 500; }
-.an-when__t th[scope='row'], .an-when__t thead th:first-child { text-align: left; }
+/* Table view: the shared .an-tv look; 24 hour columns scroll sideways inside it. */
+.an-tv .an-when__t { width: auto; font-size: 0.75rem; }
+.an-tv .an-when__t th, .an-tv .an-when__t td { padding: 0.25rem 0.4rem; white-space: nowrap; }
+.an-when__t thead th:not(:first-child) { text-align: right; }

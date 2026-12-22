@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmt, compact, dur, pct, change, changeText, dayLabel, rangeLabel, countryName, langName, sourceName, clip } from './format.ts';
+import { fmt, compact, dur, pct, change, changeText, dayLabel, rangeLabel, countryName, langName, sourceName, clip, withUnit } from './format.ts';
 
 test('fmt, compact, dur, pct', () => {
   assert.equal(fmt(1284), '1,284');
@@ -74,4 +74,19 @@ test('fmt and compact never put NaN or Infinity on screen', () => {
   }
   assert.equal(fmt(0), '0');
   assert.equal(compact(0), '0');
+});
+
+test('dur shows hours for long durations', () => {
+  assert.equal(dur(3599), '59m 59s');
+  assert.equal(dur(3600), '1h');
+  assert.equal(dur(48848), '13h 34m');
+  assert.equal(dur(3660), '1h 1m');
+  assert.equal(dur(3629), '1h'); // seconds drop once there are hours
+});
+
+test('withUnit attaches % and spaces word units', () => {
+  assert.equal(withUnit('41', '%'), '41%');
+  assert.equal(withUnit('12', 'sec'), '12 sec');
+  assert.equal(withUnit('12', ' sec'), '12 sec');
+  assert.equal(withUnit('12', ''), '12');
 });

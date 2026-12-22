@@ -69,7 +69,7 @@ export default function Pages() {
                       <tr key={p.path} className={isPicked ? 'is-picked' : undefined} aria-current={isPicked ? 'true' : undefined}
                         onClick={() => pick(p.path)}>
                         <th scope="row" className="an-pages__page">
-                          <button type="button" className="an-pages__title" aria-pressed={isPicked}>{titleOf(p.path)}</button>
+                          <button type="button" className="an-pages__title" aria-pressed={isPicked} title={titleOf(p.path)}>{titleOf(p.path)}</button>
                           <small className="an-pages__sub">{data?.tripOf[p.path] ?? p.path}</small>
                         </th>
                         <td className="an-pages__trend"><Spark values={data?.spark[p.path]} /></td>

@@ -1,4 +1,4 @@
-// One page under its readers' clicks, ported from renderHeat in analytics-client.ts.
+// One page under its readers' clicks, ported from the old page's click map.
 // The real page loads in a sandboxed frame (no scripts, so it can't count itself or go
 // anywhere), scaled to the stage; a canvas on top draws the clicks and how far readers got.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -17,10 +17,12 @@ type Band = { from: number; to: number; reached: number };
 export const DEVICE_LABEL: Record<Device, string> = { phone: 'Phone', tablet: 'Tablet', desktop: 'Computer' };
 export const deviceNoun = (d: Device) => (d === 'desktop' ? 'a computer' : `a ${d}`);
 const LAYERS: [Layer, string][] = [['clicks', 'Clicks'], ['scroll', 'How far they read'], ['both', 'Both']];
-const HEAT = '226,52,28'; // semantic heat on the light page preview, as on the old page
+// VIZ.hot as r,g,b: the semantic heat on the light page preview.
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',');
+const HEAT = rgb(VIZ.hot);
 const TALL = 4000;
 // The panel ground, as r,g,b, for the canvas's depth shading.
-const GROUND = [1, 3, 5].map((i) => parseInt(VIZ.ground.slice(i, i + 2), 16)).join(',');
+const GROUND = rgb(VIZ.ground);
 
 /** The element's width, measured with a callback ref so it works for an element that mounts late. */
 function useBoxWidth(): [(el: HTMLDivElement | null) => void, number] {
@@ -77,15 +79,15 @@ export function ClickMap({ path, title, heat, depth, device, onDevice }: {
       <div ref={stageRef} className="an-cm__stage">
         {stageW > 0 ? (
           <Stage key={`${path}|${device}`} path={path} title={title} width={VIEWPORTS[device]} room={stageW}
-            cells={showClicks ? cells : []} bands={showDepth ? bands : []} />
+            cells={showClicks ? cells : NO_CELLS} bands={showDepth ? bands : NO_BANDS} />
         ) : null}
       </div>
       {cells.length ? (
-        <details className="an-cm__table">
+        <details className="an-tv an-cm__table">
           <summary className="ui">Table view</summary>
           <table>
             <caption className="an-note">Where the most clicks on {deviceNoun(device)} land, as a share of the page's width and height.</caption>
-            <thead><tr><th scope="col" className="ui">Clicks</th><th scope="col" className="ui">Across</th><th scope="col" className="ui">Down the page</th></tr></thead>
+            <thead><tr><th scope="col" className="ui is-n">Clicks</th><th scope="col" className="ui is-n">Across</th><th scope="col" className="ui is-n">Down the page</th></tr></thead>
             <tbody>
               {top.map((c) => (
                 <tr key={`${c.x}:${c.y}`}>
@@ -103,15 +105,20 @@ export function ClickMap({ path, title, heat, depth, device, onDevice }: {
 }
 
 // Each page's HTML is read once per visit to this page, whichever screen it is shown at.
+// Only a good read is kept: a failure (or an error page) is tried again next time the page is shown.
 const docs = new Map<string, Promise<string | null>>();
 function pageDoc(path: string): Promise<string | null> {
   let p = docs.get(path);
   if (!p) {
-    p = fetch(path, { credentials: 'same-origin' }).then((r) => r.text()).then((html) => previewDoc(html, path), () => null);
+    p = fetch(path, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+      .then((html) => previewDoc(html, path), () => { docs.delete(path); return null; });
     docs.set(path, p);
   }
   return p;
 }
+const NO_CELLS: Cell[] = [];
+const NO_BANDS: Band[] = [];
 
 function Stage({ path, title, width, room, cells, bands }: {
   path: string; title: string; width: number; room: number; cells: Cell[]; bands: Band[];

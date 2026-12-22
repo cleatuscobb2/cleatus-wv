@@ -1,17 +1,34 @@
 // Ranked rows: label and value over a thin bar. Rows become toggle buttons when they can be picked.
-import { fmt } from '../format.ts';
+import { fmt, withUnit } from '../format.ts';
 import type { BarRow } from '../types.ts';
 
-export function Bars({ rows, onPick, picked = null, unit, empty = 'Nothing counted yet.' }: {
-  rows: BarRow[]; onPick?(key: string): void; picked?: string | null; unit?: string; empty?: string;
+/** The number (and a tight "%") in mono; a word unit after it in the interface face. */
+function Value({ n, unit = '', format = fmt }: { n: number; unit?: string; format?(n: number): string }) {
+  const u = unit.trim();
+  const tight = u.startsWith('%') ? '%' : '';
+  const word = u.slice(tight.length).trim();
+  return (
+    <>
+      <span className="mono">{withUnit(format(n), tight)}</span>
+      {word ? <span className="an-bars__unit ui"> {word}</span> : null}
+    </>
+  );
+}
+
+/**
+ * `max` sets what a full bar means (100 for percentages); without it the largest row fills the track.
+ * `format` writes the number (default: a whole count). A row with `pickable: false` stays plain text while the rest of the list can be picked.
+ */
+export function Bars({ rows, onPick, picked = null, unit, max, format, empty = 'Nothing counted yet.' }: {
+  rows: BarRow[]; onPick?(key: string): void; picked?: string | null; unit?: string; max?: number; format?(n: number): string; empty?: string;
 }) {
   if (!rows.length) return <p className="an-empty">{empty}</p>;
-  const top = Math.max(0, ...rows.map((r) => r.value));
+  const top = max !== undefined && max > 0 ? max : Math.max(0, ...rows.map((r) => r.value));
   return (
     <ul className="an-bars">
       {rows.map((r) => {
         const isPicked = picked !== null && picked === r.key;
-        const width = top > 0 ? Math.max(0, (r.value / top) * 100) : 0;
+        const width = top > 0 ? Math.min(100, Math.max(0, (r.value / top) * 100)) : 0;
         const inner = (
           <>
             <span className="an-bars__text">
@@ -19,7 +36,7 @@ export function Bars({ rows, onPick, picked = null, unit, empty = 'Nothing count
                 {r.label ?? r.key}
                 {r.sub ? <small>{r.sub}</small> : null}
               </span>
-              <span className="an-bars__n mono">{fmt(r.value)}{unit ? ` ${unit}` : ''}</span>
+              <span className="an-bars__n"><Value n={r.value} unit={unit} format={format} /></span>
             </span>
             <span className="an-bars__track" aria-hidden="true">
               <span className="an-bars__fill" style={{ width: `${width}%` }} />
@@ -28,7 +45,7 @@ export function Bars({ rows, onPick, picked = null, unit, empty = 'Nothing count
         );
         return (
           <li key={r.key} className={isPicked ? 'is-picked' : undefined}>
-            {onPick ? (
+            {onPick && r.pickable !== false ? (
               <button type="button" className="an-bars__row" aria-pressed={isPicked} onClick={() => onPick(r.key)}>{inner}</button>
             ) : (
               <div className="an-bars__row">{inner}</div>

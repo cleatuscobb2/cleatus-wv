@@ -1,6 +1,6 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { apiSource, makeGate } from './data.ts';
+import { apiSource, makeGate, NO_SERIES } from './data.ts';
 
 const g = globalThis as unknown as { __anFirst?: { days: number; res: Promise<Response> } };
 afterEach(() => { delete g.__anFirst; });
@@ -16,7 +16,7 @@ test('apiSource builds the four URLs', async () => {
   const s = apiSource(fetcher);
   await s.overview(30);
   await s.page('/k2/day-9/', 7);
-  await s.series({ kind: 'source', key: '(direct)' }, 90);
+  await s.series({ kind: 'source', key: '(direct)' }, 90).catch(() => {}); // {} is no series; only the URL matters here
   await s.vercel(365);
   assert.deepEqual(urls, [
     '/api/admin/analytics?days=30',
@@ -58,4 +58,17 @@ test('makeGate keeps only the latest request', () => {
   assert.equal(gate.next(), 2);
   assert.equal(gate.current(1), false);
   assert.equal(gate.current(2), true);
+});
+
+test('apiSource reads a 400 for a series as "no series for this"', async () => {
+  const { fetcher } = recorder(() => Response.json({ error: 'not a series' }, { status: 400 }));
+  await assert.rejects(apiSource(fetcher).series({ kind: 'page', key: '/x/' }, 30), { message: NO_SERIES });
+});
+
+test('apiSource keeps the asked key when the server answers with its cleaned form', async () => {
+  const { fetcher } = recorder(() => Response.json({ kind: 'page', key: '/k2/day-9/', days: [], views: 0, prevViews: 0 }));
+  const s = await apiSource(fetcher).series({ kind: 'page', key: '/k2/day-9/' }, 30);
+  assert.equal(s.key, '/k2/day-9/');
+  const { fetcher: other } = recorder(() => Response.json({ kind: 'country', key: 'FR', days: [], views: 0, prevViews: 0 }));
+  await assert.rejects(apiSource(other).series({ kind: 'page', key: '/k2/day-9/' }, 30), { message: NO_SERIES });
 });

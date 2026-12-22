@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { niceMax, yTicks, dateTicks, linePath, nearestIndex, zoomSlice, brushRange, busiest, axisNumber, spanLabel, seriesFor } from './trend-math.ts';
+import { niceMax, yTicks, dateTicks, linePath, nearestIndex, zoomSlice, brushRange, busiest, dateTickLabels, seriesFor, seriesState, MISMATCH } from './trend-math.ts';
 
 test('niceMax rounds up to 1, 2, 5 or 10 times a power of ten', () => {
   const cases: [number, number][] = [[0, 1], [1, 1], [7, 10], [10, 10], [12, 20], [230, 500], [501, 1000], [1000, 1000]];
@@ -52,20 +52,12 @@ test('busiest takes the latest of a tie, and nothing from zeros', () => {
   assert.equal(busiest([]), null);
 });
 
-test('axisNumber trims a trailing .0 from thousands', () => {
-  assert.equal(axisNumber(0), '0');
-  assert.equal(axisNumber(500), '500');
-  assert.equal(axisNumber(5000), '5,000');
-  assert.equal(axisNumber(10000), '10K');
-  assert.equal(axisNumber(12500), '12.5K');
-  assert.equal(axisNumber(2000000), '2M');
-});
-
-test('spanLabel names the year only when the ends differ in year', () => {
-  assert.equal(spanLabel('2026-12-03', '2026-12-08'), '3–8 Dec');
-  assert.equal(spanLabel('2026-11-29', '2026-12-04'), '29 Nov – 4 Dec');
-  assert.equal(spanLabel('2025-12-23', '2026-12-22'), '23 Dec 2025 – 22 Dec 2026');
-  assert.equal(spanLabel('2026-12-05', '2026-12-05'), '5 Dec');
+test('dateTickLabels names the year only when the days cross one', () => {
+  const lab = (d: string) => d.slice(5);
+  assert.deepEqual(dateTickLabels(['2026-12-01', '2026-12-02', '2026-12-03'], [0, 2], lab), ['12-01', '12-03']);
+  const span = ['2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02'];
+  assert.deepEqual(dateTickLabels(span, [0, 1, 2, 3], lab), ['12-30 2025', '12-31', '01-01 2026', '01-02']);
+  assert.deepEqual(dateTickLabels([], [0], lab), ['']);
 });
 
 test('seriesFor only accepts the series for this selection and period', () => {
@@ -76,4 +68,16 @@ test('seriesFor only accepts the series for this selection and period', () => {
   assert.equal(seriesFor({ kind: 'country', key: 'DE' }, s, 7), null);
   assert.equal(seriesFor({ kind: 'country', key: 'DE' }, null, 2), null);
   assert.equal(seriesFor(null, s, 2), null);
+});
+
+test('seriesState never waits on a series that arrived but does not fit', () => {
+  const de = { kind: 'country', key: 'DE' };
+  const s = { kind: 'country', key: 'DE', days: [{ day: 'a' }, { day: 'b' }] };
+  const base = { series: s, loading: false, error: null, for: de };
+  assert.deepEqual(seriesState(de, base, 2), { series: s });
+  assert.deepEqual(seriesState(de, base, 30), { error: MISMATCH });
+  assert.deepEqual(seriesState(de, { ...base, loading: true }, 30), { wait: true });
+  assert.deepEqual(seriesState(de, { ...base, error: 'nope' }, 30), { error: 'nope' });
+  // The store still holds an earlier pick: wait for this one.
+  assert.deepEqual(seriesState({ kind: 'country', key: 'FR' }, base, 2), { wait: true });
 });

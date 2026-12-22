@@ -40,23 +40,4 @@
   background: color-mix(in srgb, var(--an-series) 75%, transparent);
 }
 
-/* Table view. */
-[data-panel='paths'] .an-tv {
-  margin-top: 0.75rem; font-size: 0.8125rem;
-}
-[data-panel='paths'] .an-tv > summary {
-  cursor: pointer; color: var(--an-link); font-size: 0.8125rem; min-height: 1.5rem; padding: 0.15rem 0;
-  list-style-position: inside; width: max-content; max-width: 100%;
-}
-[data-panel='paths'] .an-tv__scroll { margin-top: 0.4rem; max-height: 22rem; overflow: auto; }
-[data-panel='paths'] table {
-  width: 100%; border-collapse: collapse; font-size: 0.8125rem;
-}
-[data-panel='paths'] th {
-  text-align: left; font-weight: 500; color: var(--an-muted); padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--an-rule);
-  font-family: var(--font-display); font-stretch: 100%;
-}
-[data-panel='paths'] td {
-  padding: 0.4rem; border-bottom: 1px solid var(--an-rule); vertical-align: top; overflow-wrap: anywhere;
-}
-[data-panel='paths'] .is-n { text-align: right; white-space: nowrap; }
+/* Table view: the shared .an-tv look (shell.css). */

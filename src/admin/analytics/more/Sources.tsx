@@ -38,11 +38,11 @@ export default function Sources() {
   }
 
   const picked = s?.kind === 'source' ? s.key : null;
-  // Only keys the store and the server accept are offered as a pick; Bars can't make single rows unpickable.
+  // Only keys the store and the server accept can be picked; any other row stays plain text.
   const pickSource = (key: string) => dispatch({ type: 'select', sel: { kind: 'source', key } });
   const pickPage = (key: string) => dispatch({ type: 'select', sel: { kind: 'page', key } });
-  const pageRows = (rows: Row[]): BarRow[] => rows.slice(0, LANDINGS).map((r) => ({ ...r, label: titleOf(r.key) }));
-  const refs: BarRow[] = data.referrers.slice(0, LIMIT).map((r) => ({ ...r, label: sourceName(r.key) }));
+  const pageRows = (rows: Row[]): BarRow[] => rows.slice(0, LANDINGS).map((r) => ({ ...r, label: titleOf(r.key), pickable: validSelection('page', r.key) !== null }));
+  const refs: BarRow[] = data.referrers.slice(0, LIMIT).map((r) => ({ ...r, label: sourceName(r.key), pickable: validSelection('source', r.key) !== null }));
   const landings = picked !== null ? pageRows(data.referrerLandings[picked] ?? []) : pageRows(data.landingPages);
   const utm: BarRow[] = data.utm.map((u) => {
     const bar = u.key.indexOf('|');
@@ -60,12 +60,13 @@ export default function Sources() {
   }
   return (
     <Panel id="sources" title="Where readers come from" note="The site each view arrived from. Pick one to see where it lands.">
-      <Bars rows={refs} onPick={refs.every((r) => validSelection('source', r.key)) ? pickSource : undefined} picked={picked}
+      <Bars rows={refs} onPick={pickSource} picked={picked}
         empty="No visits counted yet." />
       <h3 className="an-more__h ui">
         {picked !== null ? `Where visits from ${sourceName(picked)} start` : 'Where visits start'}
       </h3>
-      <Bars rows={landings} onPick={pickPage} empty="Counted from when this page goes live." />
+      <Bars rows={landings} onPick={pickPage}
+        empty={picked !== null ? 'No landings counted for this source in this period.' : 'No landings counted in this period.'} />
       {utm.length ? (
         <>
           <h3 className="an-more__h ui">Campaign links</h3>

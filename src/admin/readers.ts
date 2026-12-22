@@ -117,6 +117,16 @@ export function daysBack(n: number, end: string): string[] {
   return Array.from({ length: n }, (_, i) => new Date(base - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
 }
 
+/**
+ * The days a period reads, and the same number of days before them. The overview, its
+ * report and every selection's series take their windows from here, so a series always
+ * has exactly as many days as the overview it narrows.
+ */
+export function periodWindows(n: number, now = new Date()): { current: string[]; previous: string[] } {
+  const current = daysBack(n, dayOf(now));
+  return { current, previous: daysBack(n, daysBack(n + 1, dayOf(now))[0]) };
+}
+
 export interface Report {
   days: { day: string; views: number; visitors: number }[];
   views: number;
@@ -137,8 +147,7 @@ export interface Report {
 
 /** Everything for the last `n` days, plus the `n` before them for comparison. */
 export async function readReport(n: number, now = new Date()): Promise<Report> {
-  const current = daysBack(n, dayOf(now));
-  const previous = daysBack(n, daysBack(n + 1, dayOf(now))[0]);
+  const { current, previous } = periodWindows(n, now);
   const all = [...previous, ...current];
 
   const results = await kvPipeline([

@@ -6,7 +6,7 @@ import type { Days } from '../selection.ts';
 import { ScopeBadge } from '../ui/Panel.tsx';
 import { useAnalytics } from '../store.tsx';
 import { CountUp } from './CountUp.tsx';
-import { seriesFor } from '../trend/trend-math.ts';
+import { seriesState } from '../trend/trend-math.ts';
 
 function Delta({ c, days }: { c: Change; days: Days }) {
   const text = changeText(c, days);
@@ -16,12 +16,13 @@ function Delta({ c, days }: { c: Change; days: Days }) {
 }
 
 export default function Kpis() {
-  const { data, view, sel, label } = useAnalytics();
+  const { data, view, sel, label, retry } = useAnalytics();
   if (!data) return null;
   const days = view.days;
   const s = view.sel;
   // A series left over from an earlier pick or period isn't this one's.
-  const series = seriesFor(s, sel.series, (data.days ?? []).length);
+  const st = seriesState(s, sel, (data.days ?? []).length);
+  const series = 'series' in st ? st.series : null;
 
   const visits = (data.returning || 0) + (data.fresh || 0);
   const countries = (data.countries ?? []).filter((c) => c.key !== 'XX').length;
@@ -36,8 +37,13 @@ export default function Kpis() {
         <Delta c={change(now, before)} days={days} />
       </>
     );
-  } else if (sel.error && !sel.loading) {
-    views = <p className="an-kpi__wait" role="alert">{sel.error}</p>;
+  } else if ('error' in st) {
+    views = (
+      <div className="an-kpi__wait" role="alert">
+        <p>{st.error}</p>
+        <button type="button" className="an-btn ui" onClick={retry}>Try again</button>
+      </div>
+    );
   } else {
     views = <p className="an-kpi__wait">Reading the numbers for {label(s)}…</p>;
   }

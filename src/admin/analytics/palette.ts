@@ -4,6 +4,8 @@ export const VIZ = {
   series: '#1fb0c9', context: '#69727f', beam: '#ffc24b',
   heat: ['#0c5764', '#077688', '#1696ad', '#3cb6ce', '#6fd5ec'],
   empty: '#1e252e',
+  // hot: the click map's heat, drawn over the light page preview (as on the old page).
+  hot: '#e2341c',
   good: '#0aac23', warn: '#fbb315', poor: '#dc3c3d', up: '#53c556', down: '#ff7b6e',
 } as const;
 

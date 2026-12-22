@@ -154,7 +154,7 @@ export default function Paths() {
 
   return (
     <Panel id="paths" title="How readers move on" note="From the page they were on to the page they opened next.">
-      {has ? null : <p className="an-empty">No steps from one page to another counted yet.</p>}
+      {has ? null : <p className="an-empty">{focus !== null ? 'No steps counted from or to this page.' : 'No steps from one page to another counted yet.'}</p>}
       {/* Always mounted, so useWidth measures it from the first render; hidden under 560px by CSS. */}
       <div className={has ? 'an-paths__wide' : 'an-paths__wide is-empty'} ref={ref}>
         {has ? (

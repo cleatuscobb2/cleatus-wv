@@ -17,7 +17,7 @@
 import { countHit, kvPipeline } from './kv.ts';
 import type { Series, SeriesKind } from './series.ts';
 import { bucketSeries } from './series.ts';
-import { BOT, cleanPath, dayOf, daysBack, readReport, ranked, referrerHost, type Report } from './readers.ts';
+import { BOT, cleanPath, dayOf, daysBack, periodWindows, readReport, ranked, referrerHost, type Report } from './readers.ts';
 
 const KEEP = 400 * 86_400;
 /** Click maps are the bulkiest thing here and go stale as pages change. */
@@ -217,7 +217,7 @@ export interface Overview {
 /** Everything site-wide for the last `n` days. */
 export async function readOverview(n: number, now = new Date()): Promise<Overview> {
   const report = await readReport(n, now);
-  const days = daysBack(n, dayOf(now));
+  const days = periodWindows(n, now).current;
   const results = await kvPipeline([...days.map((d) => ['HGETALL', `an:${d}`]), ...days.map((d) => ['HGETALL', `ae:${d}`])]);
   const an = results.slice(0, days.length).map(toMap);
   const ae = results.slice(days.length).map(toMap);
@@ -370,8 +370,7 @@ export function sparkFor(pageDays: Map<string, number[]>, paths: string[], maxPo
 export async function readSeries(kind: string, key: string, n: number, now = new Date()): Promise<Series | null> {
   const f = seriesField(kind, key);
   if (!f) return null;
-  const current = daysBack(n, dayOf(now));
-  const previous = daysBack(n, daysBack(n + 1, dayOf(now))[0]);
+  const { current, previous } = periodWindows(n, now);
   const counts = await kvPipeline([...previous, ...current].map((d) => ['HGET', `rd:${d}`, f.field]));
   return { kind: f.kind, key: f.key, ...seriesFrom(current, previous, counts) };
 }

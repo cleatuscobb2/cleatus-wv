@@ -70,3 +70,9 @@ test('a source key follows the server rule: (direct) or lowercase host character
   assert.equal(validSelection('source', '(other)'), null);
   assert.equal(decodeHash('#source=Google.com').sel, null);
 });
+
+test('decodeHash tidies a hand-typed page path the way the server does', () => {
+  assert.deepEqual(decodeHash('#page=/K2/Day-9').sel, { kind: 'page', key: '/k2/day-9/' });
+  assert.deepEqual(decodeHash('#page=/map/?x=1').sel, { kind: 'page', key: '/map/' });
+  assert.equal(decodeHash('#page=/Admin/x').sel, null);
+});

@@ -11,6 +11,17 @@ export const GLOBE: { center: [number, number]; zoom: number; cooperativeGesture
   center: [-30, 25], zoom: 1.3, cooperativeGestures: true,
 };
 
+/**
+ * The starting zoom for a frame of w × h px: GLOBE.zoom, or less where the frame is too small
+ * for the whole globe (a phone). At GLOBE.zoom the globe is about 380px across, doubling per
+ * zoom step; keep it within 90% of the frame's shorter side.
+ */
+export function fitZoom(w: number, h: number): number {
+  const side = Math.min(w, h);
+  if (!(side > 0)) return GLOBE.zoom;
+  return Math.min(GLOBE.zoom, GLOBE.zoom + Math.log2((0.9 * side) / 380));
+}
+
 const counted = (n: number) => Number.isFinite(n) && n > 0;
 
 function cityDot(c: City, value: number): Dot {

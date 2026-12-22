@@ -2,10 +2,10 @@
 // read a day; a sideways drag zooms this chart only. A vertical swipe still scrolls.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as RPointerEvent } from 'react';
-import { dayLabel, fmt } from '../format.ts';
+import { compact, dayLabel, fmt, rangeLabel } from '../format.ts';
 import { useTooltip } from '../ui/Tooltip.tsx';
 import { useWidth } from '../ui/hooks.ts';
-import { axisNumber, brushRange, busiest, dateTicks, linePath, nearestIndex, niceMax, spanLabel, yTicks, zoomSlice } from './trend-math.ts';
+import { brushRange, busiest, dateTickLabels, dateTicks, linePath, nearestIndex, niceMax, yTicks, zoomSlice } from './trend-math.ts';
 import type { TrendPoint } from './trend-math.ts';
 
 export type { TrendPoint } from './trend-math.ts';
@@ -130,6 +130,8 @@ export function Trend({ points, name, readers, zoom, onZoom }: {
   const endReaders = last ? y(last.visitors ?? 0) : 0;
   const endsApart = Math.abs(endViews - endReaders) >= 14;
   const labelCount = narrow ? 4 : 7;
+  const ticks = dateTicks(n, labelCount);
+  const tickLabels = dateTickLabels(shown.map((p) => p.day), ticks, dayLabel).map((t, k) => [ticks[k], t] as const);
 
   // The busiest day's label sits above its dot, kept inside the plot.
   let bestLabel: { x: number; y: number; anchor: 'start' | 'middle' | 'end'; text: string } | null = null;
@@ -163,12 +165,13 @@ export function Trend({ points, name, readers, zoom, onZoom }: {
       ) : null}
       {zoomed && zoom ? (
         <div className="an-trend__zoom">
-          <p className="an-note">Zoomed to {spanLabel(shown[0].day, shown[n - 1].day)}. The numbers above cover the whole period.</p>
+          <p className="an-note">Zoomed to {rangeLabel(shown[0].day, shown[n - 1].day)}. The numbers above cover the whole period.</p>
           <button type="button" className="an-btn ui" onClick={() => onZoom(null)}>Show all {points.length} days</button>
         </div>
       ) : null}
-      <div className="an-trend__box" ref={box} style={{ height: H }}>
-        {width > 0 ? (
+      {!n ? <p className="an-empty">No days counted in this period.</p> : null}
+      <div className="an-trend__box" ref={box} style={{ height: H }} hidden={!n}>
+        {width > 0 && n ? (
           <svg ref={svgRef} className="an-trend__plot" width={W} height={H} viewBox={`0 0 ${W} ${H}`}
             role="img" aria-label={summary} tabIndex={0}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -178,11 +181,11 @@ export function Trend({ points, name, readers, zoom, onZoom }: {
             {yTicks(max).map((t) => (
               <g key={t}>
                 <line className="an-trend__grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)} />
-                <text className="an-trend__axis" x={L - 8} y={y(t) + 4} textAnchor="end">{axisNumber(t)}</text>
+                <text className="an-trend__axis" x={L - 8} y={y(t) + 4} textAnchor="end">{compact(t)}</text>
               </g>
             ))}
-            {dateTicks(n, labelCount).map((i) => (
-              <text key={i} className="an-trend__axis" x={x(i)} y={H - 7} textAnchor="middle">{dayLabel(shown[i].day)}</text>
+            {tickLabels.map(([i, text]) => (
+              <text key={i} className="an-trend__axis" x={x(i)} y={H - 7} textAnchor="middle">{text}</text>
             ))}
             {brush ? (
               <rect className="an-trend__brush" x={Math.min(x(brush[0]), x(brush[1]))} y={T}
@@ -217,7 +220,7 @@ export function Trend({ points, name, readers, zoom, onZoom }: {
       </div>
       {allZero ? <p className="an-empty">No views counted in this period.</p> : null}
       {n ? (
-        <details className="an-table-view">
+        <details className="an-tv">
           <summary className="ui">Table view</summary>
           <table className="an-trend__table">
             <thead><tr><th scope="col">Day</th><th scope="col">Views</th>{readers ? <th scope="col">Readers</th> : null}</tr></thead>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GLOBE, dotsGeoJSON, pageDots, siteDots } from './geo.ts';
+import { GLOBE, dotsGeoJSON, fitZoom, pageDots, siteDots } from './geo.ts';
 import type { Centroids, Dot } from './geo.ts';
 import type { City } from '../types.ts';
 
@@ -81,4 +81,11 @@ test('the globe lets the page scroll on a phone', () => {
   assert.equal(GLOBE.cooperativeGestures, true);
   assert.deepEqual(GLOBE.center, [-30, 25]);
   assert.equal(GLOBE.zoom, 1.3);
+});
+
+test('fitZoom keeps the whole globe in a small frame and never zooms past GLOBE.zoom', () => {
+  assert.equal(fitZoom(750, 544), GLOBE.zoom);
+  const phone = fitZoom(311, 320);
+  assert.ok(phone < GLOBE.zoom && phone > 0.5, String(phone));
+  assert.equal(fitZoom(0, 0), GLOBE.zoom);
 });

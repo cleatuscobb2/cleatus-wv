@@ -24,10 +24,7 @@
 .an-mini div.an-bars__row { min-height: 0; padding: 0.2rem 0.4rem 0.3rem; font-size: 0.8125rem; }
 .an-mini .an-bars__track { height: 4px; margin-top: 0.2rem; }
 
-/* Readers and devices has the most lists: give it two columns of them where there is room. */
-@media (min-width: 1100px) {
-  .an-compact > [data-panel='people'] { grid-column: span 2; }
-}
+/* Readers and devices has the most lists; shell.css gives it two columns of the grid. */
 
 /* Search: a plain table; long terms wrap. */
 .an-search { width: 100%; border-collapse: collapse; font-size: 0.875rem; table-layout: auto; }
@@ -53,3 +50,4 @@
 .an-vercel__steps { list-style: decimal; margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; display: grid; gap: 0.4rem; }
 .an-vercel__steps li { overflow-wrap: anywhere; padding-left: 0.2rem; }
 .an-vercel__steps li::marker { color: var(--an-muted); font-family: var(--font-mono); font-size: 0.8125rem; }
+.an-search__more { margin-top: 0.75rem; }

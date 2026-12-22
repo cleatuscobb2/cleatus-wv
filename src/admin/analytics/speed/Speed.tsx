@@ -58,11 +58,11 @@ export default function Speed() {
       <h3 className="an-speed__h ui">Slowest pages</h3>
       <p className="an-note">Share of measured visits where loading was poor.</p>
       <Bars rows={slow.map((x) => ({ key: x.path, value: x.poorPct, label: titleOf(x.path), sub: `${fmt(x.measured)} visits measured` }))}
-        unit="% slow" picked={path} empty="None so far."
+        unit="% slow" max={100} picked={path} empty="None so far."
         onPick={(key) => dispatch({ type: 'select', sel: { kind: 'page', key } })} />
-      <details className="an-speed__tv">
+      <details className="an-tv">
         <summary className="ui">Table view</summary>
-        <div className="an-speed__scroll">
+        <div className="an-tv__scroll">
         <table className="an-speed__t">
           <thead><tr><th scope="col" className="ui">Measure</th><th scope="col" className="ui">Good</th><th scope="col" className="ui">Needs work</th><th scope="col" className="ui">Poor</th><th scope="col" className="ui">Measured</th></tr></thead>
           <tbody>

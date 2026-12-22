@@ -16,4 +16,5 @@ export interface AnalyticsData extends Overview {
 export type Row = { key: string; value: number };
 export type City = Overview['cities'][number];
 export type Journey = Overview['journeys'][number];
-export interface BarRow { key: string; value: number; label?: string; sub?: string }
+/** `pickable: false` keeps one row plain text in a pickable list (a key the store would refuse). */
+export interface BarRow { key: string; value: number; label?: string; sub?: string; pickable?: boolean }

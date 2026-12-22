@@ -15,10 +15,12 @@ import type { WhenCell } from './when.ts';
 
 /**
  * Days across, 24 hours down, until the panel itself is wide enough for 24 hour
- * columns (cells about 20px wide and 24px tall, on a 2px gap). The panel sits in
- * a half-width column from 900px, so this follows the panel's width, not the window's.
+ * columns of at least 24px each (the hit-target rule): the 2.5rem day-label column,
+ * 24 gaps of 2px and 24 cells of 24px (when.css). The panel sits in a half-width
+ * column from 900px, so this follows the panel's width, not the window's.
  */
-const WIDE_PX = 540;
+const LABEL_PX = 40, GAP_PX = 2, CELL_PX = 24;
+const WIDE_PX = LABEL_PX + 24 * GAP_PX + 24 * CELL_PX; // 664
 function usePanelWidth(): [(el: HTMLDivElement | null) => void, number] {
   const [width, setWidth] = useState(0);
   const ro = useRef<ResizeObserver | null>(null);
@@ -87,7 +89,7 @@ export default function When() {
         <>
           <p className="an-when__peak ui">Busiest hour: <span className="mono">{DAY_NAMES[peak.day]} {hourText(peak.hour)}</span></p>
           <div className={wide ? 'an-when__grid is-wide' : 'an-when__grid is-tall'} role="grid" aria-label="Views by day and hour"
-            aria-rowcount={7} aria-colcount={24} onKeyDown={onKey}>
+            aria-rowcount={8} aria-colcount={25} onKeyDown={onKey}>
             <div role="row" className="an-when__row">
               <span role="columnheader" className="an-when__corner" style={{ '--r': 1, '--c': 1 } as CSSProperties} />
               {Array.from({ length: 24 }, (_, h) => (
@@ -122,9 +124,9 @@ export default function When() {
             {[1, 2, 3, 4, 5].map((s) => <span key={s} className={`an-when__swatch s${s}`} />)}
             <span>More</span>
           </div>
-          <details className="an-when__tv">
+          <details className="an-tv">
             <summary className="ui">Table view</summary>
-            <div className="an-when__scroll">
+            <div className="an-tv__scroll">
               <table className="an-when__t">
                 <thead>
                   <tr><th scope="col" className="ui">Day</th>{Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="mono">{hourText(h)}</th>)}</tr>

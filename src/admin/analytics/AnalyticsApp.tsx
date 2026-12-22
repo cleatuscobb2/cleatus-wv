@@ -10,6 +10,7 @@ import type { Source } from './data.ts';
 import { vizVars } from './palette.ts';
 import { AnalyticsProvider, useAnalytics } from './store.tsx';
 import { TooltipProvider } from './ui/Tooltip.tsx';
+import { Guarded } from './ui/Panel.tsx';
 import { FilterRow } from './frame/FilterRow.tsx';
 import Kpis from './kpis/Kpis.tsx';
 import TrendPanel from './trend/TrendPanel.tsx';
@@ -62,7 +63,7 @@ function Layout() {
       {!data && !error ? <p className="an-empty">Reading the numbers…</p> : null}
       {data ? (
         <>
-          <Kpis />
+          <Guarded id="views"><Kpis /></Guarded>
           <TrendPanel />
           <Insights />
           <Globe />

@@ -20,8 +20,19 @@ export function dur(secs: number): string {
   const s = Math.round(secs);
   if (!(s > 0)) return '–';
   if (s < 60) return s + 's';
+  if (s >= 3600) {
+    // From an hour up the seconds say nothing: 13h 34m.
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return m ? `${h}h ${m}m` : `${h}h`;
+  }
   const m = Math.floor(s / 60), r = s % 60;
   return r ? `${m}m ${r}s` : `${m}m`;
+}
+/** A number with its unit: "41%" sits tight, a word unit gets a space ("12 sec"). */
+export function withUnit(n: string, unit: string): string {
+  const u = unit.trim();
+  if (!u) return n;
+  return u.startsWith('%') ? n + u : `${n} ${u}`;
 }
 export function pct(a: number, b: number): number {
   return b > 0 ? Math.round((a / b) * 100) : 0;

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Panel } from '../ui/Panel.tsx';
 import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
-import { fmt, langName } from '../format.ts';
+import { dur, fmt, langName } from '../format.ts';
 import { GAP_NAMES, GAP_ORDER, VISIT_ORDER, inOrder } from './panel-data.ts';
 import type { BarRow, Row } from '../types.ts';
 
@@ -63,7 +63,7 @@ export default function People() {
         <Mini title="System"><Bars rows={top(d.systems)} empty={NONE} /></Mini>
         <Mini title="Time by screen" note="Average active time on a page.">
           <Bars rows={d.widths.slice(0, TOP).map((w) => ({ key: w.key, value: w.avgSecs, label: cap(w.key), sub: `${fmt(w.value)} views` }))}
-            unit="sec" empty={NONE} />
+            format={dur} empty={NONE} />
         </Mini>
         <Mini title="Screen size"><Bars rows={top(d.screens)} empty={NONE} /></Mini>
         <Mini title="Language">

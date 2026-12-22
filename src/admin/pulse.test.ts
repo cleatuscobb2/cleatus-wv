@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seriesField, seriesFrom, sparkFor } from './pulse.ts';
+import { periodWindows } from './readers.ts';
 import { validSelection } from './analytics/selection.ts';
 
 test('seriesField maps each kind to its rd field', () => {
@@ -42,4 +43,21 @@ test('seriesFrom sums each period and keeps day order', () => {
 
 test('sparkFor returns only the asked paths, bucketed', () => {
   assert.deepEqual(sparkFor(new Map([['/a/', [1, 2, 3, 4]], ['/b/', [0, 0, 0, 1]]]), ['/a/', '/c/'], 2), { '/a/': [3, 7] });
+});
+
+test('a series has exactly as many days as the overview, for every period', () => {
+  // readOverview and readReport draw the period from periodWindows(n).current, readSeries the same,
+  // and seriesFrom keeps one point per current day; the page draws a series only when they match.
+  for (const now of [new Date('2026-12-22T00:00:01Z'), new Date('2026-12-22T23:59:59Z'), new Date('2024-03-01T12:00:00Z')]) {
+    for (const n of [7, 30, 90, 365]) {
+      const { current, previous } = periodWindows(n, now);
+      assert.equal(current.length, n, `current ${n}`);
+      assert.equal(previous.length, n, `previous ${n}`);
+      assert.equal(new Set([...previous, ...current]).size, 2 * n, `no day twice ${n}`);
+      assert.ok(previous[n - 1] < current[0], `previous ends before current ${n}`);
+      const s = seriesFrom(current, previous, Array(2 * n).fill('1'));
+      assert.equal(s.days.length, current.length, `series ${n}`);
+      assert.deepEqual(s.days.map((d) => d.day), current);
+    }
+  }
 });

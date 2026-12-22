@@ -29,11 +29,12 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
     setPos({ left, top });
   }, [tip]);
 
-  // A fixed tooltip would drift from its point when the page scrolls.
+  // A fixed tooltip would drift from its point when the page scrolls or the window changes size.
   useEffect(() => {
     if (!tip) return;
     addEventListener('scroll', hide, { passive: true, capture: true });
-    return () => removeEventListener('scroll', hide, { capture: true });
+    addEventListener('resize', hide);
+    return () => { removeEventListener('scroll', hide, { capture: true }); removeEventListener('resize', hide); };
   }, [tip, hide]);
 
   return (

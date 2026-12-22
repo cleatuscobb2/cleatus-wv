@@ -9,6 +9,7 @@ export interface Source {
 }
 
 const API = '/api/admin/analytics';
+export const NO_SERIES = 'There are no daily numbers for this selection.';
 type Early = { days: number; res: Promise<Response> };
 
 async function read<T>(res: Response): Promise<T> {
@@ -38,7 +39,16 @@ export function apiSource(fetcher: typeof fetch = (...a) => fetch(...a)): Source
       return get<AnalyticsData>(`days=${days}`);
     },
     page: (path, days) => get<PageDetail>(`days=${days}&path=${encodeURIComponent(path)}`),
-    series: (sel, days) => get<Series>(`days=${days}&series=${sel.kind}&key=${encodeURIComponent(sel.key).replace(/%28/g, '(').replace(/%29/g, ')')}`),
+    async series(sel, days) {
+      const res = await fetcher(`${API}?days=${days}&series=${sel.kind}&key=${encodeURIComponent(sel.key).replace(/%28/g, '(').replace(/%29/g, ')')}`);
+      // A 400 is the server saying this isn't a selection it keeps daily numbers for: not a crash.
+      if (res.status === 400) throw new Error(NO_SERIES);
+      const s = await read<Series>(res);
+      if (!s || s.kind !== sel.kind || typeof s.key !== 'string') throw new Error(NO_SERIES);
+      // The server answers with its cleaned key (a page path, lowercased, with its slash); this
+      // answer is for the asked selection, so it carries the asked key and the panels match it.
+      return { ...s, key: sel.key };
+    },
     vercel: (days) => get<VercelResult>(`days=${days}&vercel=1`),
   };
 }

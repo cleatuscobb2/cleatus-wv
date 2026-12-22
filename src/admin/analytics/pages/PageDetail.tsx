@@ -33,11 +33,16 @@ export default function PageDetail() {
   // It looks once on the pick and once more when the detail arrives, because the panel
   // grows then and a smooth scroll already under way can stop short.
   const arrived = !!page;
+  // The panels above change height when the pick's numbers arrive too, so a scroll this pick
+  // started is aimed again on arrival, wherever the first one has got to.
+  const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
     const panel = mark.current?.closest('section');
     if (!path || !panel) return;
     const top = panel.getBoundingClientRect().top;
-    if (top < 0 || top > innerHeight) panel.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    const go = () => panel.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+    if (top < 0 || top > innerHeight) { go(); scrolledFor.current = arrived ? null : path; }
+    else if (arrived && scrolledFor.current === path) { go(); scrolledFor.current = null; }
     // Only a change of page (or its arrival) scrolls, not a change of motion setting.
   }, [path, arrived]);
 
@@ -79,11 +84,11 @@ export default function PageDetail() {
             <>
               <section className="an-detail__section" aria-labelledby="an-h-detail-depth">
                 <h3 id="an-h-detail-depth" className="an-detail__h ui">How far they read</h3>
-                <Bars unit="%" rows={[25, 50, 75, 90, 100].map((b) => ({ key: String(b), value: row.depth[b] ?? 0, label: `${b}% of the page` }))} />
+                <Bars unit="%" max={100} rows={[25, 50, 75, 90, 100].map((b) => ({ key: String(b), value: row.depth[b] ?? 0, label: `${b}% of the page` }))} />
               </section>
               <section className="an-detail__section" aria-labelledby="an-h-detail-stay">
                 <h3 id="an-h-detail-stay" className="an-detail__h ui">How long they stayed</h3>
-                <Bars unit="%" rows={STAY.map(([b, l]) => ({ key: String(b), value: row.stay[b] ?? 0, label: `${l} or more` }))} />
+                <Bars unit="%" max={100} rows={STAY.map(([b, l]) => ({ key: String(b), value: row.stay[b] ?? 0, label: `${l} or more` }))} />
               </section>
             </>
           ) : null}

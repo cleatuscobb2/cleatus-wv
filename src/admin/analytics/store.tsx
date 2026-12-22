@@ -43,6 +43,8 @@ export function AnalyticsProvider({ source, children }: { source: Source; childr
     const onHash = () => {
       const next = decodeHash(location.hash);
       if (encodeHash(next) !== encodeHash(viewRef.current)) dispatch({ type: 'replace', view: next });
+      // A pasted hash that changes nothing still shows what the page made of it.
+      else if (location.hash.replace(/^#/, '') !== encodeHash(next)) history.replaceState(null, '', '#' + encodeHash(next));
     };
     addEventListener('hashchange', onHash);
     return () => removeEventListener('hashchange', onHash);

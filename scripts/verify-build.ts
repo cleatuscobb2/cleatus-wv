@@ -22,7 +22,8 @@ import { FIXTURE_MARKER } from '../src/admin/analytics/dev/fixture.ts';
 
 const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
-const problems: string[] = [];
+const problems: string[] = []; // the admin reaching the static files
+const bundle: string[] = []; // React or the dev fixture reaching what public pages load
 
 if (!existsSync(STATIC)) {
   console.error(`verify-build: ${STATIC} is missing — did the Vercel adapter run?`);
@@ -77,17 +78,17 @@ const reactFiles = new Set([...assets].filter((n) => hasReact(read(n))));
 // branch must drop it from the build. Check every /_astro file, not just scripts.
 if (existsSync(ASTRO)) {
   for (const name of readdirSync(ASTRO)) {
-    if (readFileSync(join(ASTRO, name)).includes(FIXTURE_MARKER)) problems.push(`/_astro/${name} contains the analytics dev fixture`);
+    if (readFileSync(join(ASTRO, name)).includes(FIXTURE_MARKER)) bundle.push(`/_astro/${name} contains the analytics dev fixture`);
   }
 }
-if (!reactFiles.size) problems.push("no React found in /_astro: the public-bundle check can't see React (did its markers change?)");
+if (!reactFiles.size) bundle.push("no React found in /_astro: the public-bundle check can't see React (did its markers change?)");
 
 const closures = new Map<string, Set<string>>();
 const checked = new Set<string>();
 let pagesWithScripts = 0;
 for (const f of htmlFiles) {
   const html = readFileSync(f, 'utf8');
-  if (hasReact(html)) { problems.push(`${f} has React inline`); continue; }
+  if (hasReact(html)) { bundle.push(`${f} has React inline`); continue; }
   const refs = jsRefs(html, assets);
   if (!refs.length) continue;
   pagesWithScripts++;
@@ -96,14 +97,13 @@ for (const f of htmlFiles) {
   if (!closure) closures.set(key, (closure = closureOf(refs, read, assets)));
   for (const n of closure) checked.add(n);
   const hit = [...closure].sort().find((n) => reactFiles.has(n));
-  if (hit) problems.push(`${f} loads React through /_astro/${hit}`);
+  if (hit) bundle.push(`${f} loads React through /_astro/${hit}`);
 }
-if (!pagesWithScripts) problems.push('no public page loads an /_astro script: the public-bundle check found nothing to check');
+if (!pagesWithScripts) bundle.push('no public page loads an /_astro script: the public-bundle check found nothing to check');
 
-if (problems.length) {
-  console.error(`verify-build: the admin is exposed in the build:\n  ${problems.join('\n  ')}`);
-  process.exit(1);
-}
+if (problems.length) console.error(`verify-build: the admin is exposed in the build:\n  ${problems.join('\n  ')}`);
+if (bundle.length) console.error(`verify-build: the public bundle check failed:\n  ${bundle.join('\n  ')}`);
+if (problems.length || bundle.length) process.exit(1);
 console.log(`verify-build: React reaches none of the ${htmlFiles.length} public pages (${checked.size} scripts checked) ✓`);
 
 // Not a failure, just a number to watch: what the analytics island costs before the globe loads.

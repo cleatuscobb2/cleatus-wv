@@ -1,12 +1,20 @@
 import type { Days } from './selection.ts';
 
+// A count that isn't a number shows as '–', never 'NaN' or 'Infinity'.
 export function fmt(n: number): string {
+  if (!Number.isFinite(n)) return '–';
   return Math.round(n).toLocaleString('en-US');
 }
+function oneDecimal(v: number, unit: string): string {
+  const s = v.toFixed(1);
+  return (s.endsWith('.0') ? s.slice(0, -2) : s) + unit;
+}
 export function compact(n: number): string {
-  if (n < 10000) return fmt(n);
-  if (n < 1e6) return (n / 1e3).toFixed(1) + 'K';
-  return (n / 1e6).toFixed(1) + 'M';
+  if (!Number.isFinite(n)) return '–';
+  if (Math.abs(n) < 10000) return fmt(n);
+  // 999,950 rounds to 1000.0K; show it as 1M instead.
+  if (Math.abs(n) < 1e6 && Math.abs(Number((n / 1e3).toFixed(1))) < 1000) return oneDecimal(n / 1e3, 'K');
+  return oneDecimal(n / 1e6, 'M');
 }
 export function dur(secs: number): string {
   const s = Math.round(secs);
@@ -35,9 +43,9 @@ export function changeText(c: Change, days: Days): string {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function parts(day: string): { d: number; m: number } {
+function parts(day: string): { d: number; m: number; y: number } {
   const t = new Date(day + 'T12:00:00Z'); // noon UTC, so no zone moves the date
-  return { d: t.getUTCDate(), m: t.getUTCMonth() };
+  return { d: t.getUTCDate(), m: t.getUTCMonth(), y: t.getUTCFullYear() };
 }
 export function dayLabel(day: string): string {
   const { d, m } = parts(day);
@@ -46,6 +54,7 @@ export function dayLabel(day: string): string {
 export function rangeLabel(a: string, b: string): string {
   if (a === b) return dayLabel(a);
   const x = parts(a), y = parts(b);
+  if (x.y !== y.y) return `${dayLabel(a)} ${x.y} – ${dayLabel(b)} ${y.y}`;
   return x.m === y.m ? `${x.d}–${y.d} ${MONTHS[y.m]}` : `${dayLabel(a)} – ${dayLabel(b)}`;
 }
 

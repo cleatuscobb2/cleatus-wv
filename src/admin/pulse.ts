@@ -15,6 +15,8 @@
  *   hm:<day>:<class>:<path> one page's click map for one screen class: `x:y` cells
  */
 import { countHit, kvPipeline } from './kv.ts';
+import type { Series, SeriesKind } from './series.ts';
+import { bucketSeries } from './series.ts';
 import { BOT, cleanPath, dayOf, daysBack, readReport, ranked, referrerHost, type Report } from './readers.ts';
 
 const KEEP = 400 * 86_400;
@@ -208,6 +210,8 @@ export interface Overview {
   colorScheme: { key: string; value: number }[]; gaps: { key: string; value: number }[]; visitCounts: { key: string; value: number }[];
   hours: number[][]; journeys: { from: string; to: string; value: number }[];
   searches: { q: string; value: number; zero: number }[]; pages: PageRow[];
+  /** Daily views for the top pages, bucketed to at most 30 points each. */
+  spark: Record<string, number[]>;
 }
 
 /** Everything site-wide for the last `n` days. */
@@ -328,7 +332,48 @@ export async function readOverview(n: number, now = new Date()): Promise<Overvie
     hours, journeys: journeys.slice(0, 60),
     searches: pairs(group('q'), 60).map(({ key, value }) => ({ q: key, value, zero: zero.get(key) ?? 0 })),
     pages,
+    spark: sparkFor(report.pageDays, pages.filter((p) => p.views > 0).slice(0, 50).map((p) => p.path), 30),
   };
+}
+
+/** The rd field behind a country, source or page selection; null for anything else. Mirrors validSelection in the page. */
+export function seriesField(kind: string, key: string): { kind: SeriesKind; key: string; field: string } | null {
+  if (kind === 'country') return /^[A-Z]{2}$/.test(key) ? { kind, key, field: `c:${key}` } : null;
+  if (kind === 'source') return key === '(direct)' || /^[a-z0-9._-]{1,80}$/.test(key) ? { kind, key, field: `r:${key}` } : null;
+  if (kind === 'page') {
+    const path = cleanPath(key);
+    if (!path || path.startsWith('//')) return null;
+    return { kind, key: path, field: `p:${path}` };
+  }
+  return null;
+}
+
+/** Counts are the previous days first, then the current days; missing or odd values count as 0. */
+export function seriesFrom(current: string[], previous: string[], counts: unknown[]): Pick<Series, 'days' | 'views' | 'prevViews'> {
+  const num = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
+  const prevViews = counts.slice(0, previous.length).reduce<number>((s, v) => s + num(v), 0);
+  const days = current.map((day, i) => ({ day, views: num(counts[previous.length + i]) }));
+  return { days, views: days.reduce((s, d) => s + d.views, 0), prevViews };
+}
+
+/** Sparkline points for just the asked paths, each bucketed to at most maxPoints. */
+export function sparkFor(pageDays: Map<string, number[]>, paths: string[], maxPoints: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const p of paths) {
+    const row = pageDays.get(p);
+    if (row) out[p] = bucketSeries(row, maxPoints);
+  }
+  return out;
+}
+
+/** Daily views of one country, source or page, with the total for the n days before. Null for a selection that isn't one. */
+export async function readSeries(kind: string, key: string, n: number, now = new Date()): Promise<Series | null> {
+  const f = seriesField(kind, key);
+  if (!f) return null;
+  const current = daysBack(n, dayOf(now));
+  const previous = daysBack(n, daysBack(n + 1, dayOf(now))[0]);
+  const counts = await kvPipeline([...previous, ...current].map((d) => ['HGET', `rd:${d}`, f.field]));
+  return { kind: f.kind, key: f.key, ...seriesFrom(current, previous, counts) };
 }
 
 export interface PageDetail {

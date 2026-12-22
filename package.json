@@ -34,7 +34,8 @@
     "new:entry": "node --experimental-strip-types scripts/new-entry.ts",
     "inbox": "node --experimental-strip-types scripts/promote-inbox.ts",
     "import:photos": "node --experimental-strip-types scripts/import-photos.ts",
-    "ig": "node --experimental-strip-types scripts/instagram.ts"
+    "ig": "node --experimental-strip-types scripts/instagram.ts",
+    "advisories": "node --experimental-strip-types scripts/advisories.ts"
   },
   "dependencies": {
     "@astrojs/mdx": "^4.3.14",

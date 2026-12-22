@@ -9,7 +9,7 @@ import type { Map as MLMap, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl'
 import { openLightbox, plainClick } from './lightbox.ts';
 import { startCameos } from './globe-cameos.ts';
 import { leanToward, spinLatitude, turnStep } from './globe-tilt.ts';
-import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
+import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, graticule, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
 
 interface Country {
   code: string; name: string; state: 'written' | 'been'; years: string;
@@ -127,6 +127,35 @@ async function start(stage: HTMLElement) {
   addRelief(map);
   const below = firstSymbolLayer(map);
   const byCode = new Map(data.countries.features.map((f) => [f.properties!.code as string, f.properties as unknown as Country]));
+
+  // --- latitude and longitude, every 15°: hidden until the switch turns them on -----------
+  // Drawn first, so the country shading and everything else sit over the lines.
+  map.addSource('grid', { type: 'geojson', data: graticule(15) });
+  const GRID = '#9fb3c4';
+  map.addLayer({
+    id: 'gr-line', type: 'line', source: 'grid', filter: ['==', ['geometry-type'], 'LineString'],
+    layout: { visibility: 'none' },
+    paint: {
+      'line-color': GRID,
+      'line-opacity': ['case', ['get', 'eq'], 0.45, 0.2] as never,
+      'line-width': ['case', ['get', 'eq'], 1.1, 0.6] as never,
+    },
+  }, below);
+  map.addLayer({
+    id: 'gr-label', type: 'symbol', source: 'grid', filter: ['==', ['geometry-type'], 'Point'],
+    layout: {
+      visibility: 'none',
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 10,
+      'text-letter-spacing': 0.06,
+      // A parallel's name sits on its line; a meridian's just right of it, above the equator.
+      'text-anchor': ['match', ['get', 'kind'], 'lng', 'bottom-left', 'bottom'] as never,
+      'text-offset': ['match', ['get', 'kind'], 'lng', ['literal', [0.3, -0.25]], ['literal', [0, -0.25]]] as never,
+    },
+    // Brighter than the lines, so the degrees read at a glance.
+    paint: { 'text-color': '#dbe6ef', 'text-opacity': 0.95, 'text-halo-color': '#0a0e13', 'text-halo-width': 1.2 },
+  }, below);
 
   // --- countries -----------------------------------------------------------------
   map.addSource('cc', { type: 'geojson', data: data.countries, promoteId: 'code' });
@@ -628,7 +657,7 @@ async function start(stage: HTMLElement) {
     (map.getSource('ev') as GeoJSONSource).setData(evFeatures());
   });
 
-  const LAYERS: Record<string, string[]> = { names: ['cc-name'], states: ['st-fill', 'st-line'], instagram: ['ig-cluster', 'ig-count', 'ig-icon', 'ig-moment'] };
+  const LAYERS: Record<string, string[]> = { names: ['cc-name'], states: ['st-fill', 'st-line'], instagram: ['ig-cluster', 'ig-count', 'ig-icon', 'ig-moment'], grid: ['gr-line', 'gr-label'] };
   // The two colours of place dot share their layers, so each switch narrows them rather than hiding them.
   const placeBox = (v: string) => stage.querySelector<HTMLInputElement>(`[data-layer-toggle][value="places-${v}"]`);
   const showPlaces = () => {
@@ -640,11 +669,94 @@ async function start(stage: HTMLElement) {
       map.setFilter(id, only as never);
     }
   };
+
+  /*
+   * The State Department's travel advisories: every country it advises on, in its
+   * own four colours. Fetched the first time the switch goes on (it's a big file),
+   * and while it's on the trip shading steps aside so the colours read true.
+   */
+  const ADVISORY: Record<number, string> = { 1: '#2f80ed', 2: '#f2c94c', 3: '#f2994a', 4: '#eb5757' };
+  const advColour = ['match', ['get', 'level'], 1, ADVISORY[1], 2, ADVISORY[2], 3, ADVISORY[3], ADVISORY[4]];
+  const advKey = stage.querySelector<HTMLElement>('[data-adv-key]');
+  const shadeKey = stage.querySelectorAll<HTMLElement>('[data-shade-key]');
+  let advLoad: Promise<boolean> | null = null;
+  const loadAdvisories = () => advLoad ??= (async () => {
+    try {
+      const res = await fetch('/advisories.json');
+      if (!res.ok) throw new Error(String(res.status));
+      const adv = (await res.json()) as GeoJSON.FeatureCollection & { asOf: string; source: 'live' | 'snapshot' };
+      map.addSource('adv', { type: 'geojson', data: adv });
+      map.addLayer({
+        id: 'adv-fill', type: 'fill', source: 'adv', filter: ['==', ['geometry-type'], 'Polygon'],
+        layout: { visibility: 'none' }, paint: { 'fill-color': advColour as never, 'fill-opacity': 0.55 },
+      }, below);
+      map.addLayer({
+        id: 'adv-line', type: 'line', source: 'adv', filter: ['==', ['geometry-type'], 'Polygon'],
+        layout: { visibility: 'none' }, paint: { 'line-color': advColour as never, 'line-width': 0.7, 'line-opacity': 0.9 },
+      }, below);
+      map.addLayer({
+        id: 'adv-dot', type: 'circle', source: 'adv', filter: ['==', ['geometry-type'], 'Point'],
+        layout: { visibility: 'none' },
+        paint: { 'circle-radius': 5, 'circle-color': advColour as never, 'circle-stroke-color': '#0a0e13', 'circle-stroke-width': 1 },
+      }, below);
+      const when = new Date(adv.asOf);
+      const asOf = advKey?.querySelector('[data-adv-asof]');
+      if (asOf) {
+        asOf.textContent = `${adv.source === 'live' ? 'As of' : 'Saved copy from'} ${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+      }
+      return true;
+    } catch {
+      advLoad = null;
+      return false;
+    }
+  })();
+  const showAdvisories = async (box: HTMLInputElement) => {
+    if (box.checked && !(await loadAdvisories())) {
+      box.checked = false;
+      const say = advKey?.querySelector('[data-adv-asof]');
+      if (advKey && say) { say.textContent = "The advisories couldn't be loaded just now — try again in a moment."; advKey.hidden = false; }
+      return;
+    }
+    const on = box.checked;
+    for (const id of ['adv-fill', 'adv-line', 'adv-dot']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    for (const id of ['cc-fill', 'cc-line', 'cc-dot']) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    if (advKey) advKey.hidden = !on;
+    shadeKey.forEach((el) => { el.hidden = on; });
+    if (!on) popup.remove();
+  };
+  const onAdvisory = (e: { point: { x: number; y: number }; lngLat: { lng: number; lat: number }; features?: { properties: Record<string, unknown> }[] }) => {
+    stopSpin();
+    if (map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ['ev-icon', 'ev-cluster', 'ig-icon', 'ig-moment', 'ig-cluster', 'pl-dot', 'pl-label'] }).length) return;
+    const a = e.features?.[0]?.properties;
+    if (!a) return;
+    const issued = a.issued ? new Date(`${a.issued}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    popup
+      .setLngLat(e.lngLat)
+      .setHTML(`<p class="gpop__title">${esc(String(a.name))}</p>
+        <p class="gpop__meta"><span class="adv-chip adv-chip--${Number(a.level)}">Level ${Number(a.level)}</span> ${esc(String(a.says))}</p>
+        ${issued ? `<p class="gpop__meta">Issued ${esc(issued)}</p>` : ''}
+        <p class="gpop__more"><a href="${esc(String(a.url))}" target="_blank" rel="noopener">Read the advisory ↗</a></p>`)
+      .addTo(map);
+  };
+  map.on('click', 'adv-fill', onAdvisory);
+  map.on('click', 'adv-dot', onAdvisory);
+  for (const l of ['adv-fill', 'adv-dot']) {
+    map.on('mouseenter', l, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', l, () => { map.getCanvas().style.cursor = ''; });
+  }
+
   stage.querySelectorAll<HTMLInputElement>('[data-layer-toggle]').forEach((box) => {
+    const apply = () => {
+      for (const id of LAYERS[box.value] ?? []) map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
+    };
     box.addEventListener('change', () => {
       if (box.value.startsWith('places-')) { showPlaces(); return; }
-      for (const id of LAYERS[box.value] ?? []) map.setLayoutProperty(id, 'visibility', box.checked ? 'visible' : 'none');
+      if (box.value === 'advisories') { showAdvisories(box); return; }
+      apply();
     });
+    // These two start hidden; a browser that kept the box ticked across a reload gets them back.
+    if (box.value === 'grid' && box.checked) apply();
+    if (box.value === 'advisories' && box.checked) showAdvisories(box);
   });
 
   // --- flying to things --------------------------------------------------------------------------
@@ -742,7 +854,10 @@ async function start(stage: HTMLElement) {
     // Anything already on the map at that spot gets the click first — an icon, a place, or
     // Hong Kong, which they've been to before and has its own card.
     const onNext = (e: { point: { x: number; y: number } }) => {
-      if (map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ['ev-icon', 'ev-cluster', 'ig-icon', 'ig-moment', 'ig-cluster', 'pl-dot', 'pl-label', 'cc-fill', 'cc-dot'] }).length) return;
+      const mine = ['ev-icon', 'ev-cluster', 'ig-icon', 'ig-moment', 'ig-cluster', 'pl-dot', 'pl-label', 'cc-fill', 'cc-dot'];
+      // With the advisories on, the next trip's country answers with its advisory instead.
+      if (map.getLayer('adv-fill')) mine.push('adv-fill', 'adv-dot');
+      if (map.queryRenderedFeatures([e.point.x, e.point.y], { layers: mine }).length) return;
       flyNext();
     };
     for (const l of ['nx-fill', 'nx-ring']) {

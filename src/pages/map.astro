@@ -325,12 +325,40 @@ const globeConfig = {
                 <span class="mono row__n" data-states-n></span>
               </label>
             </li>
+            <li>
+              <label class="row">
+                <input type="checkbox" value="grid" data-layer-toggle />
+                <span class="row__icon" aria-hidden="true"><span class="key__grid"></span></span>
+                <span class="row__label">Latitude &amp; longitude</span>
+                <span class="mono row__n">every 15°</span>
+              </label>
+            </li>
+            <li>
+              <label class="row">
+                <input type="checkbox" value="advisories" data-layer-toggle />
+                <span class="row__icon" aria-hidden="true"><span class="key__adv"></span></span>
+                <span class="row__label">Travel advisories</span>
+                <span class="mono row__n">US State Dept</span>
+              </label>
+            </li>
           </ul>
-          <p class="ui pane__head">Country shading</p>
-          <ul class="shade">
+          <p class="ui pane__head" data-shade-key>Country shading</p>
+          <ul class="shade" data-shade-key>
             <li><span class="key__swatch key__swatch--written"></span>Written up</li>
             <li><span class="key__swatch key__swatch--been"></span>Been, no entries yet</li>
+            <li><span class="key__swatch key__swatch--short"></span>On the short list</li>
           </ul>
+          <div data-adv-key hidden>
+            <p class="ui pane__head">US travel advisories</p>
+            <ul class="shade">
+              <li><span class="key__swatch key__swatch--adv1"></span>1 · Exercise normal precautions</li>
+              <li><span class="key__swatch key__swatch--adv2"></span>2 · Exercise increased caution</li>
+              <li><span class="key__swatch key__swatch--adv3"></span>3 · Reconsider travel</li>
+              <li><span class="key__swatch key__swatch--adv4"></span>4 · Do not travel</li>
+              <li><span class="key__swatch key__swatch--short"></span>No advisory (the US is home)</li>
+            </ul>
+            <p class="mono adv-asof"><span data-adv-asof></span> · <a href="https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories.html" target="_blank" rel="noopener">travel.state.gov ↗</a></p>
+          </div>
         </div>
 
         <div class="pane" id="pane-happened" role="tabpanel" aria-labelledby="tab-happened" hidden>
@@ -1233,6 +1261,14 @@ const globeConfig = {
   :global(.globe-pop .gpop__list span) { display: block; font-size: 0.6875rem; color: var(--color-stone-on-dark); }
   :global(.globe-pop .gpop__more) { margin: 0.4rem 0 0; font-size: 0.75rem; }
   :global(.globe-pop .gpop__more a) { color: var(--color-rime); }
+  :global(.globe-pop .adv-chip) {
+    display: inline-block; padding: 0.05rem 0.35rem; margin-right: 0.25rem; border-radius: 2px;
+    font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 700; color: #0a0e13;
+  }
+  :global(.globe-pop .adv-chip--1) { background: #2f80ed; color: #f4fbfc; }
+  :global(.globe-pop .adv-chip--2) { background: #f2c94c; }
+  :global(.globe-pop .adv-chip--3) { background: #f2994a; }
+  :global(.globe-pop .adv-chip--4) { background: #eb5757; }
   :global(.globe-pop .gpop__ig) { display: block; margin-top: 0.5rem; padding: 0.25rem 0.5rem; font: inherit; font-size: 0.75rem; color: var(--color-rime); background: transparent; border: 1px solid currentColor; cursor: pointer; }
   :global(.igp__media) { background: #000; margin-bottom: 0.45rem; }
   :global(.igp__media a) { display: block; cursor: zoom-in; }
@@ -1420,6 +1456,30 @@ const globeConfig = {
   .key__swatch { width: 0.8rem; height: 0.6rem; display: inline-block; }
   .key__swatch--written { background: var(--color-rime); }
   .key__swatch--been { background: var(--color-been); }
+  /* The globe's own land: everywhere they haven't been yet. Ringed so black shows on the dark panel. */
+  .key__swatch--short { background: rgb(12, 12, 12); box-shadow: inset 0 0 0 1px #4e5a69; }
+  /* The State Department's four levels, as world-globe.ts colours them. */
+  .key__swatch--adv1 { background: #2f80ed; }
+  .key__swatch--adv2 { background: #f2c94c; }
+  .key__swatch--adv3 { background: #f2994a; }
+  .key__swatch--adv4 { background: #eb5757; }
+  .key__adv {
+    display: inline-block; width: 0.85rem; height: 0.85rem; vertical-align: middle;
+    background: conic-gradient(#2f80ed 0 25%, #f2c94c 0 50%, #f2994a 0 75%, #eb5757 0);
+    border-radius: 50%;
+  }
+  [data-adv-key][hidden], [data-shade-key][hidden] { display: none; }
+  .adv-asof { margin: 0.35rem 0 0; font-size: 0.625rem; color: var(--color-stone-on-dark); }
+  .adv-asof a { color: var(--color-rime); }
+  /* Three lines each way, drawn like the globe's lat/long lines. */
+  .key__grid {
+    display: inline-block; width: 0.85rem; height: 0.85rem; vertical-align: middle;
+    border: 1px solid #9fb3c4;
+    background:
+      linear-gradient(#9fb3c4, #9fb3c4) center / 100% 1px no-repeat,
+      linear-gradient(#9fb3c4, #9fb3c4) center / 1px 100% no-repeat;
+    opacity: 0.8;
+  }
 
   .tlwrap {
     margin: clamp(1rem, 3vw, 2rem) 0 0;

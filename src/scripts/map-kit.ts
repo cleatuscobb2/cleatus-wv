@@ -266,3 +266,30 @@ export function km(a: [number, number], b: [number, number]) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLng / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(h));
 }
+
+/** A degree as the globe labels it: 30°N, 45°W, the Equator, 180°. */
+const degree = (v: number, pos: string, neg: string) => (v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? pos : neg}`);
+
+/**
+ * Lines of latitude and longitude every `step` degrees, as GeoJSON for the globe's
+ * lat/long switch. Parallels stop short of the poles (where the meridians crowd
+ * together) and the equator is marked so it can be drawn a little stronger. The
+ * labels are points: each meridian named just above the equator, each parallel
+ * named in four places round the world, so some are always on the near side.
+ */
+export function graticule(step = 15): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  const along = (from: number, to: number, by: number) => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
+  const top = 90 - step;
+  for (const lat of along(-top, top, step)) {
+    features.push({ type: 'Feature', properties: { eq: lat === 0 }, geometry: { type: 'LineString', coordinates: along(-180, 180, 3).map((lng) => [lng, lat]) } });
+    for (const lng of [-142.5, -52.5, 37.5, 127.5]) {
+      features.push({ type: 'Feature', properties: { kind: 'lat', label: lat === 0 ? 'Equator' : degree(lat, 'N', 'S') }, geometry: { type: 'Point', coordinates: [lng, lat] } });
+    }
+  }
+  for (const lng of along(-180, 180 - step, step)) {
+    features.push({ type: 'Feature', properties: { eq: false }, geometry: { type: 'LineString', coordinates: along(-top, top, 3).map((lat) => [lng, lat]) } });
+    features.push({ type: 'Feature', properties: { kind: 'lng', label: lng === -180 ? '180°' : degree(lng, 'E', 'W') }, geometry: { type: 'Point', coordinates: [lng, 0] } });
+  }
+  return { type: 'FeatureCollection', features };
+}

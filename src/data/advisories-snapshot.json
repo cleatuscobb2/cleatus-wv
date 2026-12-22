@@ -1,0 +1,2172 @@
+{
+ "asOf": "2026-12-22T19:14:02Z",
+ "list": [
+  {
+   "codes": [
+    "AE"
+   ],
+   "name": "United Arab Emirates",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-12-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.are.html"
+  },
+  {
+   "codes": [
+    "TT"
+   ],
+   "name": "Trinidad and Tobago",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-12-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tto.html"
+  },
+  {
+   "codes": [
+    "OM"
+   ],
+   "name": "Oman",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-12-11",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.omn.html"
+  },
+  {
+   "codes": [
+    "BB"
+   ],
+   "name": "Barbados",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-12-11",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brb.html"
+  },
+  {
+   "codes": [
+    "AG"
+   ],
+   "name": "Antigua and Barbuda",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.atg.html"
+  },
+  {
+   "codes": [
+    "GT"
+   ],
+   "name": "Guatemala",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gtm.html"
+  },
+  {
+   "codes": [
+    "HT"
+   ],
+   "name": "Haiti",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hti.html"
+  },
+  {
+   "codes": [
+    "BM"
+   ],
+   "name": "Bermuda",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bmu.html"
+  },
+  {
+   "codes": [
+    "ZW"
+   ],
+   "name": "Zimbabwe",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zwe.html"
+  },
+  {
+   "codes": [
+    "DJ"
+   ],
+   "name": "Djibouti",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dji.html"
+  },
+  {
+   "codes": [
+    "ER"
+   ],
+   "name": "Eritrea",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eri.html"
+  },
+  {
+   "codes": [
+    "JP"
+   ],
+   "name": "Japan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-11-30",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jpn.html"
+  },
+  {
+   "codes": [
+    "AF"
+   ],
+   "name": "Afghanistan",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-11-24",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.afg.html"
+  },
+  {
+   "codes": [
+    "EG"
+   ],
+   "name": "Egypt",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-11-24",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.egy.html"
+  },
+  {
+   "codes": [
+    "DK"
+   ],
+   "name": "Denmark",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-11-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dnk.html"
+  },
+  {
+   "codes": [
+    "GL"
+   ],
+   "name": "Greenland",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-11-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grl.html"
+  },
+  {
+   "codes": [
+    "IR"
+   ],
+   "name": "Iran",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irn.html"
+  },
+  {
+   "codes": [
+    "SY"
+   ],
+   "name": "Syria",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syr.html"
+  },
+  {
+   "codes": [
+    "YE"
+   ],
+   "name": "Yemen",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.yem.html"
+  },
+  {
+   "codes": [
+    "BH"
+   ],
+   "name": "Bahrain",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhr.html"
+  },
+  {
+   "codes": [
+    "JO"
+   ],
+   "name": "Jordan",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jor.html"
+  },
+  {
+   "codes": [
+    "LB"
+   ],
+   "name": "Lebanon",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbn.html"
+  },
+  {
+   "codes": [
+    "SA"
+   ],
+   "name": "Saudi Arabia",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sau.html"
+  },
+  {
+   "codes": [
+    "KW"
+   ],
+   "name": "Kuwait",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kwt.html"
+  },
+  {
+   "codes": [
+    "IQ"
+   ],
+   "name": "Iraq",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irq.html"
+  },
+  {
+   "codes": [
+    "QA"
+   ],
+   "name": "Qatar",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.qat.html"
+  },
+  {
+   "codes": [
+    "IL"
+   ],
+   "name": "Israel",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isr.html"
+  },
+  {
+   "codes": [
+    "FR"
+   ],
+   "name": "France",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-10-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fra.html"
+  },
+  {
+   "codes": [
+    "CN"
+   ],
+   "name": "China",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-10-19",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chn.html"
+  },
+  {
+   "codes": [
+    "KE"
+   ],
+   "name": "Kenya",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-10-19",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ken.html"
+  },
+  {
+   "codes": [
+    "TZ"
+   ],
+   "name": "Tanzania",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-10-16",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tza.html"
+  },
+  {
+   "codes": [
+    "KH"
+   ],
+   "name": "Cambodia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.khm.html"
+  },
+  {
+   "codes": [
+    "IT"
+   ],
+   "name": "Italy",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ita.html"
+  },
+  {
+   "codes": [
+    "MK"
+   ],
+   "name": "North Macedonia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-09-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mkd.html"
+  },
+  {
+   "codes": [
+    "CW"
+   ],
+   "name": "Curaçao",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-09-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cuw.html"
+  },
+  {
+   "codes": [
+    "GB"
+   ],
+   "name": "United Kingdom",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gbr.html"
+  },
+  {
+   "codes": [
+    "SR"
+   ],
+   "name": "Suriname",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-09-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sur.html"
+  },
+  {
+   "codes": [
+    "HK"
+   ],
+   "name": "Hong Kong",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hkg.html"
+  },
+  {
+   "codes": [
+    "ST"
+   ],
+   "name": "São Tomé and Príncipe",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.stp.html"
+  },
+  {
+   "codes": [
+    "NP"
+   ],
+   "name": "Nepal",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.npl.html"
+  },
+  {
+   "codes": [
+    "MA"
+   ],
+   "name": "Morocco",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mar.html"
+  },
+  {
+   "codes": [
+    "PE"
+   ],
+   "name": "Peru",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.per.html"
+  },
+  {
+   "codes": [
+    "TJ"
+   ],
+   "name": "Tajikistan",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tjk.html"
+  },
+  {
+   "codes": [
+    "BT"
+   ],
+   "name": "Bhutan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.btn.html"
+  },
+  {
+   "codes": [
+    "MO"
+   ],
+   "name": "Macau",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-09-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mac.html"
+  },
+  {
+   "codes": [
+    "PH"
+   ],
+   "name": "Philippines",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-09-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.phl.html"
+  },
+  {
+   "codes": [
+    "BR"
+   ],
+   "name": "Brazil",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-31",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bra.html"
+  },
+  {
+   "codes": [
+    "LY"
+   ],
+   "name": "Libya",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-08-31",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lby.html"
+  },
+  {
+   "codes": [
+    "UA"
+   ],
+   "name": "Ukraine",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-08-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ukr.html"
+  },
+  {
+   "codes": [
+    "RS"
+   ],
+   "name": "Serbia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.srb.html"
+  },
+  {
+   "codes": [
+    "ET"
+   ],
+   "name": "Ethiopia",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-08-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.eth.html"
+  },
+  {
+   "codes": [
+    "BA"
+   ],
+   "name": "Bosnia and Herzegovina",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bih.html"
+  },
+  {
+   "codes": [
+    "ME"
+   ],
+   "name": "Montenegro",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mne.html"
+  },
+  {
+   "codes": [],
+   "at": [
+    34.39,
+    31.42
+   ],
+   "name": "Gaza",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-08-26",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xgz.html"
+  },
+  {
+   "codes": [
+    "GY"
+   ],
+   "name": "Guyana",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-08-26",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guy.html"
+  },
+  {
+   "codes": [
+    "AL"
+   ],
+   "name": "Albania",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-26",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.alb.html"
+  },
+  {
+   "codes": [
+    "PS"
+   ],
+   "name": "The West Bank",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-08-26",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xwb.html"
+  },
+  {
+   "codes": [
+    "DZ"
+   ],
+   "name": "Algeria",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dza.html"
+  },
+  {
+   "codes": [
+    "HN"
+   ],
+   "name": "Honduras",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-08-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hnd.html"
+  },
+  {
+   "codes": [],
+   "at": [
+    20.9,
+    42.6
+   ],
+   "name": "Kosovo",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.xks.html"
+  },
+  {
+   "codes": [
+    "SX"
+   ],
+   "name": "Sint Maarten",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-24",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sxm.html"
+  },
+  {
+   "codes": [
+    "TM"
+   ],
+   "name": "Turkmenistan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tkm.html"
+  },
+  {
+   "codes": [
+    "MZ"
+   ],
+   "name": "Mozambique",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.moz.html"
+  },
+  {
+   "codes": [
+    "AT"
+   ],
+   "name": "Austria",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aut.html"
+  },
+  {
+   "codes": [
+    "GP"
+   ],
+   "name": "Guadeloupe",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.glp.html"
+  },
+  {
+   "codes": [
+    "BL"
+   ],
+   "name": "Saint Barthelemy",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blm.html"
+  },
+  {
+   "codes": [
+    "BQ"
+   ],
+   "name": "Bonaire",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bes.html"
+  },
+  {
+   "codes": [
+    "AW"
+   ],
+   "name": "Aruba",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.abw.html"
+  },
+  {
+   "codes": [
+    "MQ"
+   ],
+   "name": "Martinique",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mtq.html"
+  },
+  {
+   "codes": [
+    "PA"
+   ],
+   "name": "Panama",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-19",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pan.html"
+  },
+  {
+   "codes": [
+    "PY"
+   ],
+   "name": "Paraguay",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-19",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pry.html"
+  },
+  {
+   "codes": [
+    "CL"
+   ],
+   "name": "Chile",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-19",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.chl.html"
+  },
+  {
+   "codes": [
+    "MR"
+   ],
+   "name": "Mauritania",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mrt.html"
+  },
+  {
+   "codes": [
+    "LI"
+   ],
+   "name": "Liechtenstein",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lie.html"
+  },
+  {
+   "codes": [
+    "EC"
+   ],
+   "name": "Ecuador",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ecu.html"
+  },
+  {
+   "codes": [
+    "BO"
+   ],
+   "name": "Bolivia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bol.html"
+  },
+  {
+   "codes": [
+    "AU"
+   ],
+   "name": "Australia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aus.html"
+  },
+  {
+   "codes": [
+    "KZ"
+   ],
+   "name": "Kazakhstan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kaz.html"
+  },
+  {
+   "codes": [
+    "NL"
+   ],
+   "name": "Netherlands",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nld.html"
+  },
+  {
+   "codes": [
+    "CH"
+   ],
+   "name": "Switzerland",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.che.html"
+  },
+  {
+   "codes": [
+    "MF"
+   ],
+   "name": "French Saint Martin",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-08-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.maf.html"
+  },
+  {
+   "codes": [
+    "ES"
+   ],
+   "name": "Spain",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-08-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.esp.html"
+  },
+  {
+   "codes": [
+    "BD"
+   ],
+   "name": "Bangladesh",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-30",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgd.html"
+  },
+  {
+   "codes": [
+    "MN"
+   ],
+   "name": "Mongolia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mng.html"
+  },
+  {
+   "codes": [
+    "UY"
+   ],
+   "name": "Uruguay",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ury.html"
+  },
+  {
+   "codes": [
+    "BS"
+   ],
+   "name": "The Bahamas",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bhs.html"
+  },
+  {
+   "codes": [
+    "LA"
+   ],
+   "name": "Laos",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lao.html"
+  },
+  {
+   "codes": [
+    "BE"
+   ],
+   "name": "Belgium",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bel.html"
+  },
+  {
+   "codes": [
+    "CD"
+   ],
+   "name": "Democratic Republic of the Congo",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-07-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cod.html"
+  },
+  {
+   "codes": [
+    "LC"
+   ],
+   "name": "Saint Lucia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lca.html"
+  },
+  {
+   "codes": [
+    "AR"
+   ],
+   "name": "Argentina",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arg.html"
+  },
+  {
+   "codes": [
+    "SZ"
+   ],
+   "name": "Eswatini",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swz.html"
+  },
+  {
+   "codes": [
+    "MT"
+   ],
+   "name": "Malta",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mlt.html"
+  },
+  {
+   "codes": [
+    "NE"
+   ],
+   "name": "Niger",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-07-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ner.html"
+  },
+  {
+   "codes": [
+    "GF"
+   ],
+   "name": "French Guiana",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.guf.html"
+  },
+  {
+   "codes": [
+    "FM"
+   ],
+   "name": "Federated States of Micronesia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fsm.html"
+  },
+  {
+   "codes": [
+    "VC"
+   ],
+   "name": "Saint Vincent and the Grenadines",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vct.html"
+  },
+  {
+   "codes": [
+    "TC"
+   ],
+   "name": "Turks and Caicos Islands",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tca.html"
+  },
+  {
+   "codes": [
+    "GH"
+   ],
+   "name": "Ghana",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gha.html"
+  },
+  {
+   "codes": [
+    "ID"
+   ],
+   "name": "Indonesia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.idn.html"
+  },
+  {
+   "codes": [
+    "MD"
+   ],
+   "name": "Moldova",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mda.html"
+  },
+  {
+   "codes": [
+    "WS"
+   ],
+   "name": "Samoa",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.wsm.html"
+  },
+  {
+   "codes": [
+    "MS"
+   ],
+   "name": "Montserrat",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.msr.html"
+  },
+  {
+   "codes": [
+    "KN"
+   ],
+   "name": "Saint Kitts and Nevis",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kna.html"
+  },
+  {
+   "codes": [
+    "TH"
+   ],
+   "name": "Thailand",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tha.html"
+  },
+  {
+   "codes": [
+    "NO"
+   ],
+   "name": "Norway",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-07-06",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nor.html"
+  },
+  {
+   "codes": [
+    "VE"
+   ],
+   "name": "Venezuela",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-06-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ven.html"
+  },
+  {
+   "codes": [
+    "SV"
+   ],
+   "name": "El Salvador",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-06-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slv.html"
+  },
+  {
+   "codes": [
+    "VN"
+   ],
+   "name": "Vietnam",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-06-24",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vnm.html"
+  },
+  {
+   "codes": [
+    "JM"
+   ],
+   "name": "Jamaica",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-06-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.jam.html"
+  },
+  {
+   "codes": [
+    "LS"
+   ],
+   "name": "Lesotho",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-06-17",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lso.html"
+  },
+  {
+   "codes": [
+    "BW"
+   ],
+   "name": "Botswana",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-06-17",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bwa.html"
+  },
+  {
+   "codes": [
+    "PK"
+   ],
+   "name": "Pakistan",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-06-16",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pak.html"
+  },
+  {
+   "codes": [
+    "NG"
+   ],
+   "name": "Nigeria",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-06-12",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nga.html"
+  },
+  {
+   "codes": [
+    "TR"
+   ],
+   "name": "Turkey",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-06-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tur.html"
+  },
+  {
+   "codes": [
+    "ML"
+   ],
+   "name": "Mali",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-06-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mli.html"
+  },
+  {
+   "codes": [
+    "CA"
+   ],
+   "name": "Canada",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-06-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.can.html"
+  },
+  {
+   "codes": [
+    "UG"
+   ],
+   "name": "Uganda",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-06-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uga.html"
+  },
+  {
+   "codes": [
+    "RW"
+   ],
+   "name": "Rwanda",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-06-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rwa.html"
+  },
+  {
+   "codes": [
+    "CY"
+   ],
+   "name": "Cyprus",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-06-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cyp.html"
+  },
+  {
+   "codes": [
+    "MX"
+   ],
+   "name": "Mexico",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mex.html"
+  },
+  {
+   "codes": [
+    "VG"
+   ],
+   "name": "British Virgin Islands",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-22",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vgb.html"
+  },
+  {
+   "codes": [
+    "AI"
+   ],
+   "name": "Anguilla",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-22",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aia.html"
+  },
+  {
+   "codes": [
+    "SO"
+   ],
+   "name": "Somalia",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.som.html"
+  },
+  {
+   "codes": [
+    "TN"
+   ],
+   "name": "Tunisia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tun.html"
+  },
+  {
+   "codes": [
+    "AD"
+   ],
+   "name": "Andorra",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.and.html"
+  },
+  {
+   "codes": [
+    "TL"
+   ],
+   "name": "Timor-Leste",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tls.html"
+  },
+  {
+   "codes": [
+    "KY"
+   ],
+   "name": "Cayman Islands",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cym.html"
+  },
+  {
+   "codes": [
+    "MH"
+   ],
+   "name": "Marshall Islands",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mhl.html"
+  },
+  {
+   "codes": [
+    "NC"
+   ],
+   "name": "New Caledonia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-21",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ncl.html"
+  },
+  {
+   "codes": [
+    "DM"
+   ],
+   "name": "Dominica",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dma.html"
+  },
+  {
+   "codes": [
+    "HR"
+   ],
+   "name": "Croatia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hrv.html"
+  },
+  {
+   "codes": [
+    "SE"
+   ],
+   "name": "Sweden",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.swe.html"
+  },
+  {
+   "codes": [
+    "SS"
+   ],
+   "name": "South Sudan",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-05-17",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ssd.html"
+  },
+  {
+   "codes": [
+    "SD"
+   ],
+   "name": "Sudan",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-05-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sdn.html"
+  },
+  {
+   "codes": [
+    "SI"
+   ],
+   "name": "Slovenia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svn.html"
+  },
+  {
+   "codes": [
+    "CM"
+   ],
+   "name": "Cameroon",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cmr.html"
+  },
+  {
+   "codes": [
+    "NA"
+   ],
+   "name": "Namibia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nam.html"
+  },
+  {
+   "codes": [
+    "BN"
+   ],
+   "name": "Brunei",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.brn.html"
+  },
+  {
+   "codes": [
+    "MW"
+   ],
+   "name": "Malawi",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-05-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mwi.html"
+  },
+  {
+   "codes": [
+    "NI"
+   ],
+   "name": "Nicaragua",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-05-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nic.html"
+  },
+  {
+   "codes": [
+    "MM"
+   ],
+   "name": "Burma",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-05-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mmr.html"
+  },
+  {
+   "codes": [
+    "IS"
+   ],
+   "name": "Iceland",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-05-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.isl.html"
+  },
+  {
+   "codes": [
+    "BF"
+   ],
+   "name": "Burkina Faso",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-05-04",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bfa.html"
+  },
+  {
+   "codes": [
+    "NZ"
+   ],
+   "name": "New Zealand",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-04-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nzl.html"
+  },
+  {
+   "codes": [
+    "LT"
+   ],
+   "name": "Lithuania",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-04-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ltu.html"
+  },
+  {
+   "codes": [
+    "AZ"
+   ],
+   "name": "Azerbaijan",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-04-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.aze.html"
+  },
+  {
+   "codes": [
+    "TD"
+   ],
+   "name": "Chad",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-04-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tcd.html"
+  },
+  {
+   "codes": [
+    "HU"
+   ],
+   "name": "Hungary",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-04-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.hun.html"
+  },
+  {
+   "codes": [
+    "LU"
+   ],
+   "name": "Luxembourg",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-04-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lux.html"
+  },
+  {
+   "codes": [
+    "CR"
+   ],
+   "name": "Costa Rica",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-04-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cri.html"
+  },
+  {
+   "codes": [
+    "LV"
+   ],
+   "name": "Latvia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-04-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lva.html"
+  },
+  {
+   "codes": [
+    "EE"
+   ],
+   "name": "Estonia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-03-31",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.est.html"
+  },
+  {
+   "codes": [
+    "CO"
+   ],
+   "name": "Colombia",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-03-31",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.col.html"
+  },
+  {
+   "codes": [
+    "GA"
+   ],
+   "name": "Gabon",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-03-30",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gab.html"
+  },
+  {
+   "codes": [
+    "IE"
+   ],
+   "name": "Ireland",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-03-20",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.irl.html"
+  },
+  {
+   "codes": [
+    "FI"
+   ],
+   "name": "Finland",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-03-13",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fin.html"
+  },
+  {
+   "codes": [
+    "BZ"
+   ],
+   "name": "Belize",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-03-12",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blz.html"
+  },
+  {
+   "codes": [
+    "SG"
+   ],
+   "name": "Singapore",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-03-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sgp.html"
+  },
+  {
+   "codes": [
+    "TG"
+   ],
+   "name": "Togo",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-03-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tgo.html"
+  },
+  {
+   "codes": [
+    "AO"
+   ],
+   "name": "Angola",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-03-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ago.html"
+  },
+  {
+   "codes": [
+    "GN"
+   ],
+   "name": "Guinea",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-02-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gin.html"
+  },
+  {
+   "codes": [
+    "MY"
+   ],
+   "name": "Malaysia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-02-22",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mys.html"
+  },
+  {
+   "codes": [
+    "CI"
+   ],
+   "name": "Côte d’Ivoire",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-02-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.civ.html"
+  },
+  {
+   "codes": [
+    "SK"
+   ],
+   "name": "Slovakia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-02-12",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.svk.html"
+  },
+  {
+   "codes": [
+    "KG"
+   ],
+   "name": "The Kyrgyz Republic",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-02-10",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kgz.html"
+  },
+  {
+   "codes": [
+    "UZ"
+   ],
+   "name": "Uzbekistan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-01-26",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.uzb.html"
+  },
+  {
+   "codes": [
+    "GM"
+   ],
+   "name": "The Gambia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-01-16",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gmb.html"
+  },
+  {
+   "codes": [
+    "CF"
+   ],
+   "name": "Central African Republic",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2026-01-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.caf.html"
+  },
+  {
+   "codes": [
+    "KM"
+   ],
+   "name": "Comoros",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-01-12",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.com.html"
+  },
+  {
+   "codes": [
+    "CZ"
+   ],
+   "name": "Czechia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-01-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cze.html"
+  },
+  {
+   "codes": [
+    "PW"
+   ],
+   "name": "Palau",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2026-01-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.plw.html"
+  },
+  {
+   "codes": [
+    "BJ"
+   ],
+   "name": "Benin",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-01-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ben.html"
+  },
+  {
+   "codes": [
+    "GD"
+   ],
+   "name": "Grenada",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2026-01-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grd.html"
+  },
+  {
+   "codes": [
+    "RU"
+   ],
+   "name": "Russia",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2025-12-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rus.html"
+  },
+  {
+   "codes": [
+    "BY"
+   ],
+   "name": "Belarus",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2025-12-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.blr.html"
+  },
+  {
+   "codes": [
+    "PT"
+   ],
+   "name": "Portugal",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-12-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prt.html"
+  },
+  {
+   "codes": [
+    "CV"
+   ],
+   "name": "Cabo Verde",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-12-18",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cpv.html"
+  },
+  {
+   "codes": [
+    "GW"
+   ],
+   "name": "Guinea-Bissau",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2025-12-11",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnb.html"
+  },
+  {
+   "codes": [
+    "LR"
+   ],
+   "name": "Liberia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-12-11",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lbr.html"
+  },
+  {
+   "codes": [
+    "SC"
+   ],
+   "name": "Seychelles",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-12-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.syc.html"
+  },
+  {
+   "codes": [
+    "MU"
+   ],
+   "name": "Mauritius",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-12-08",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mus.html"
+  },
+  {
+   "codes": [
+    "MG"
+   ],
+   "name": "Madagascar",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-12-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdg.html"
+  },
+  {
+   "codes": [
+    "SN"
+   ],
+   "name": "Senegal",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-12-01",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sen.html"
+  },
+  {
+   "codes": [
+    "TW"
+   ],
+   "name": "Taiwan",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-11-25",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.twn.html"
+  },
+  {
+   "codes": [
+    "GR"
+   ],
+   "name": "Greece",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-10-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.grc.html"
+  },
+  {
+   "codes": [
+    "RO"
+   ],
+   "name": "Romania",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-10-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.rou.html"
+  },
+  {
+   "codes": [
+    "LK"
+   ],
+   "name": "Sri Lanka",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-10-14",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.lka.html"
+  },
+  {
+   "codes": [
+    "BG"
+   ],
+   "name": "Bulgaria",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-10-09",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bgr.html"
+  },
+  {
+   "codes": [
+    "GQ"
+   ],
+   "name": "Equatorial Guinea",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-10-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.gnq.html"
+  },
+  {
+   "codes": [
+    "MV"
+   ],
+   "name": "Maldives",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-10-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.mdv.html"
+  },
+  {
+   "codes": [
+    "AQ"
+   ],
+   "name": "Antarctica",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-09-23",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ata.html"
+  },
+  {
+   "codes": [
+    "SL"
+   ],
+   "name": "Sierra Leone",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-09-15",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.sle.html"
+  },
+  {
+   "codes": [
+    "AM"
+   ],
+   "name": "Armenia",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-09-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.arm.html"
+  },
+  {
+   "codes": [
+    "IN"
+   ],
+   "name": "India",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-06-16",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ind.html"
+  },
+  {
+   "codes": [
+    "DO"
+   ],
+   "name": "Dominican Republic",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-06-12",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.dom.html"
+  },
+  {
+   "codes": [
+    "PL"
+   ],
+   "name": "Poland",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-06-05",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pol.html"
+  },
+  {
+   "codes": [
+    "KR"
+   ],
+   "name": "South Korea",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-05-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kor.html"
+  },
+  {
+   "codes": [
+    "ZA"
+   ],
+   "name": "South Africa",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-05-27",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zaf.html"
+  },
+  {
+   "codes": [
+    "VU"
+   ],
+   "name": "Vanuatu",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-05-22",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.vut.html"
+  },
+  {
+   "codes": [
+    "DE"
+   ],
+   "name": "Germany",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-05-13",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.deu.html"
+  },
+  {
+   "codes": [
+    "CU"
+   ],
+   "name": "Cuba",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-05-07",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html"
+  },
+  {
+   "codes": [
+    "BI"
+   ],
+   "name": "Burundi",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2025-04-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.bdi.html"
+  },
+  {
+   "codes": [
+    "PG"
+   ],
+   "name": "Papua New Guinea",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2025-04-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.png.html"
+  },
+  {
+   "codes": [
+    "SB"
+   ],
+   "name": "Solomon Islands",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2025-04-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.slb.html"
+  },
+  {
+   "codes": [
+    "KP"
+   ],
+   "name": "North Korea",
+   "level": 4,
+   "says": "Do Not Travel",
+   "issued": "2025-04-29",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.prk.html"
+  },
+  {
+   "codes": [
+    "GE"
+   ],
+   "name": "Georgia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2025-03-13",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.geo.html"
+  },
+  {
+   "codes": [
+    "TO"
+   ],
+   "name": "Tonga",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.ton.html"
+  },
+  {
+   "codes": [
+    "KI"
+   ],
+   "name": "Kiribati",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.kir.html"
+  },
+  {
+   "codes": [
+    "TV"
+   ],
+   "name": "Tuvalu",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.tuv.html"
+  },
+  {
+   "codes": [
+    "FJ"
+   ],
+   "name": "Fiji",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.fji.html"
+  },
+  {
+   "codes": [
+    "PF"
+   ],
+   "name": "French Polynesia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.pyf.html"
+  },
+  {
+   "codes": [
+    "NR"
+   ],
+   "name": "Naoero",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-12-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.nru.html"
+  },
+  {
+   "codes": [
+    "CG"
+   ],
+   "name": "Republic of Congo",
+   "level": 2,
+   "says": "Exercise Increased Caution",
+   "issued": "2024-10-02",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cog.html"
+  },
+  {
+   "codes": [
+    "GP",
+    "MQ",
+    "BL",
+    "MF"
+   ],
+   "name": "French West Indies",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2024-08-22",
+   "url": "https://travel.state.gov/content/travel/en/traveladvisories/traveladvisories/french-west-indies-travel-advisory.html"
+  },
+  {
+   "codes": [
+    "ZM"
+   ],
+   "name": "Zambia",
+   "level": 1,
+   "says": "Exercise Normal Precautions",
+   "issued": "2023-07-31",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.zmb.html"
+  }
+ ]
+}

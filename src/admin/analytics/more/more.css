@@ -1,1 +1,55 @@
 /* more lane styles. Only this folder's lane edits this file. */
+
+/* Small headings inside the compact panels. */
+.an-more__h {
+  font-size: 0.875rem; font-weight: 600; line-height: 1.3; color: var(--an-text);
+  margin: 1rem 0 0.35rem;
+}
+.an-panel__head + .an-more__h, .an-panel > .an-note + .an-more__h,
+.an-mini > .an-more__h:first-child, .an-vercel__state > .an-more__h:first-child { margin-top: 0.25rem; }
+.an-more__error { color: var(--an-text); }
+
+/* Readouts: the number in mono, the words after it. */
+.an-people__readout, .an-vercel__readout {
+  margin: 0.1rem 0 0.75rem; font-size: 0.875rem; color: var(--an-muted);
+}
+.an-people__readout b, .an-vercel__readout b { color: var(--an-text); font-size: 1rem; font-weight: 600; }
+
+/* Mini-lists: one column on a phone, two where the panel is wide enough. */
+.an-minis { display: grid; gap: 0.25rem 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.an-mini { min-width: 0; }
+.an-mini .an-note { margin-bottom: 0.3rem; }
+/* Mini-list rows are read, not clicked, so they sit tighter than pickable rows. */
+.an-mini .an-bars { gap: 0; }
+.an-mini div.an-bars__row { min-height: 0; padding: 0.2rem 0.4rem 0.3rem; font-size: 0.8125rem; }
+.an-mini .an-bars__track { height: 4px; margin-top: 0.2rem; }
+
+/* Readers and devices has the most lists: give it two columns of them where there is room. */
+@media (min-width: 1100px) {
+  .an-compact > [data-panel='people'] { grid-column: span 2; }
+}
+
+/* Search: a plain table; long terms wrap. */
+.an-search { width: 100%; border-collapse: collapse; font-size: 0.875rem; table-layout: auto; }
+.an-search th {
+  text-align: left; font-weight: 500; font-size: 0.8125rem; color: var(--an-muted);
+  padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--an-rule);
+}
+.an-search td { padding: 0.45rem 0.4rem; border-bottom: 1px solid var(--an-rule); vertical-align: baseline; overflow-wrap: anywhere; }
+.an-search tbody tr:last-child td { border-bottom: 0; }
+.an-search .is-n { text-align: right; white-space: nowrap; }
+.an-search__none { display: inline-flex; align-items: baseline; gap: 0.35rem; }
+.an-search__icon {
+  display: inline-grid; place-items: center; width: 1rem; height: 1rem; align-self: center;
+  border-radius: 999px; font-size: 0.6875rem; font-weight: 700; line-height: 1;
+  color: var(--an-ground); background: var(--an-poor);
+}
+.an-search__label { font-size: 0.75rem; color: var(--an-muted); }
+.an-search__dash { color: var(--an-muted); }
+
+/* Vercel. */
+.an-vercel { transition: opacity 150ms ease-out; }
+.an-vercel.is-busy { opacity: 0.55; }
+.an-vercel__steps { list-style: decimal; margin: 0.25rem 0 0; padding-left: 1.25rem; font-size: 0.875rem; display: grid; gap: 0.4rem; }
+.an-vercel__steps li { overflow-wrap: anywhere; padding-left: 0.2rem; }
+.an-vercel__steps li::marker { color: var(--an-muted); font-family: var(--font-mono); font-size: 0.8125rem; }

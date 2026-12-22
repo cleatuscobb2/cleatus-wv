@@ -1,1 +1,49 @@
-/* kpis lane styles. Only this folder's lane edits this file. */
+/*
+ * The headline strip: views and readers as two big figures, a site-wide readout under them.
+ * Phone first; the figures stay side by side from 375px.
+ */
+.an-kpis { padding: 1rem 1rem 0.85rem; }
+.an-kpis__row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.an-kpi { min-width: 0; }
+.an-kpi + .an-kpi { border-left: 1px solid var(--an-rule); padding-left: 1rem; }
+.an-kpi__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; min-height: 1.5rem; }
+.an-kpi__name { margin: 0; font-size: 0.9375rem; line-height: 1.3; color: var(--an-text); }
+.an-kpi__sub { font-size: 0.8125rem; color: var(--an-muted); }
+.an-kpi__figure {
+  margin: 0.2rem 0 0; font-family: var(--font-display); font-stretch: 100%; font-weight: 700;
+  font-size: var(--text-step-3); line-height: 1.1; letter-spacing: -0.01em; color: var(--an-text);
+  font-variant-numeric: proportional-nums; overflow-wrap: normal; white-space: nowrap;
+}
+.an-kpi__delta { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.35; color: var(--an-muted); }
+.an-kpi__delta--up { color: var(--an-up); }
+.an-kpi__delta--down { color: var(--an-down); }
+.an-kpi__wait {
+  margin: 0.35rem 0 0; font-size: 0.875rem; color: var(--an-muted);
+  /* Same room as a figure and its change line, so nothing below jumps when the series lands. */
+  min-height: calc(var(--text-step-3) * 1.1 + 1.4rem);
+}
+
+.an-kpis__foot {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.4rem 1rem;
+  margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--an-rule);
+}
+.an-kpis__readout { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); min-width: 0; }
+.an-kpis__readout b { font-weight: 600; color: var(--an-text); font-variant-numeric: tabular-nums; }
+
+/* The count-up: the final value for screen readers, the moving one for eyes. */
+.an-count { display: inline-block; }
+.an-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+
+@media (min-width: 560px) {
+  .an-kpi__figure { font-size: var(--text-step-4); }
+  .an-kpi__wait { min-height: calc(var(--text-step-4) * 1.1 + 1.4rem); }
+  .an-kpi + .an-kpi { padding-left: 1.5rem; }
+  .an-kpis__row { gap: 1.5rem; }
+}
+@media (min-width: 900px) {
+  .an-kpis { padding: 1.1rem 1.25rem 0.95rem; }
+  .an-kpis__row { grid-template-columns: repeat(2, minmax(0, 18rem)); }
+}

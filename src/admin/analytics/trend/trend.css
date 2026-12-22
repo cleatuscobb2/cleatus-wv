@@ -1,1 +1,60 @@
-/* trend lane styles. Only this folder's lane edits this file. */
+/*
+ * The trend chart. Marks follow the chart rules: 2px round-jointed lines, a 10% wash,
+ * a 1px solid grid, r 4 dots ringed in the panel colour. Text is never in a series colour.
+ */
+.an-trend { display: grid; gap: 0.5rem; min-width: 0; }
+.an-trend__busiest, .an-trend__name { margin: 0; font-size: 0.875rem; color: var(--an-muted); }
+.an-trend__busiest b { font-weight: 600; color: var(--an-text); }
+
+.an-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--an-muted); }
+.an-legend li { display: inline-flex; align-items: center; gap: 0.45rem; }
+.an-lkey, .an-tkey { display: inline-block; width: 1rem; height: 2px; border-radius: 1px; flex: none; }
+.an-lkey--views, .an-tkey--views { background: var(--an-series); }
+.an-lkey--readers, .an-tkey--readers { background: var(--an-context); }
+.an-tkey { width: 0.75rem; margin-right: 0.4rem; vertical-align: middle; }
+.an-tip__head { color: var(--an-muted); margin-bottom: 0.1rem; }
+
+.an-trend__zoom { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; }
+.an-trend__zoom .an-note { margin: 0; }
+
+.an-trend__box { position: relative; min-width: 0; }
+.an-trend__plot { display: block; max-width: 100%; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.an-trend__plot:focus { outline: none; }
+.an-trend__plot:focus-visible { outline: 2px solid var(--an-link); outline-offset: 2px; }
+.an-trend__grid { stroke: var(--an-rule); stroke-width: 1; shape-rendering: crispEdges; }
+.an-trend__axis { fill: var(--an-muted); font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.an-trend__wash { fill: var(--an-series); fill-opacity: 0.1; stroke: none; }
+.an-trend__line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.an-trend__line--views { stroke: var(--an-series); }
+.an-trend__line--readers { stroke: var(--an-context); }
+.an-trend__dot { fill: var(--an-series); stroke: var(--an-panel); stroke-width: 2; }
+.an-trend__dot--readers { fill: var(--an-context); }
+.an-trend__hair { stroke: var(--an-axis); stroke-width: 1; shape-rendering: crispEdges; }
+.an-trend__end { fill: var(--an-text); font-size: 12px; font-family: var(--font-display); }
+.an-trend__end--muted { fill: var(--an-muted); }
+.an-trend__best { fill: var(--an-text); font-family: var(--font-mono); font-size: 11px; paint-order: stroke; stroke: var(--an-panel); stroke-width: 3px; stroke-linejoin: round; }
+.an-trend__brush { fill: var(--an-series); fill-opacity: 0.15; }
+.an-trend__hit { fill: transparent; }
+
+/* While a selection's series loads: the chart's frame, at the chart's height, with no line. */
+.an-trend__frame {
+  display: grid; place-items: center; height: 220px;
+  border-top: 1px solid var(--an-rule); border-bottom: 1px solid var(--an-rule);
+}
+.an-trend__wait { margin: 0; padding: 0 1rem; font-size: 0.875rem; color: var(--an-muted); text-align: center; }
+
+/* Table view. */
+.an-table-view { font-size: 0.875rem; }
+.an-table-view summary {
+  display: inline-flex; align-items: center; min-height: 2.5rem; cursor: pointer; color: var(--an-link);
+  transition: color 150ms ease-out;
+}
+.an-table-view summary:hover { color: var(--an-text); }
+.an-trend__table { width: 100%; max-width: 28rem; border-collapse: collapse; margin-top: 0.25rem; }
+.an-trend__table th { text-align: left; font-weight: 600; color: var(--an-muted); padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--an-rule); }
+.an-trend__table td { padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--an-rule); color: var(--an-text); }
+.an-trend__table th:not(:first-child), .an-trend__table td:not(:first-child) { text-align: right; }
+
+@media (min-width: 560px) {
+  .an-trend__frame { height: 260px; }
+}

@@ -1,0 +1,4 @@
+/* The analytics page frame. Lanes style their own panels in their own CSS files. */
+body.admin:has([data-analytics-root]) { background: var(--color-ink); color: var(--color-snow); }
+body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
+.an { font-family: var(--font-display); font-stretch: 100%; max-width: 86rem; margin: 0 auto; }

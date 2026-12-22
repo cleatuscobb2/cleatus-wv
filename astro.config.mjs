@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import mdx from '@astrojs/mdx';
+import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import tailwind from '@tailwindcss/vite';
 import vercel from '@astrojs/vercel';
@@ -16,6 +17,8 @@ export default defineConfig({
   security: { allowedDomains: [{ hostname: 'cleatusandthewestvirginian.com', protocol: 'https' }] },
   integrations: [
     mdx(),
+    // React runs on /admin/analytics only; scripts/verify-build.ts fails the build if it reaches a public page.
+    react({ include: ['**/src/admin/analytics/**'] }),
     // The sitemap would otherwise list the admin's server routes too.
     sitemap({ filter: (page) => !/^\/(admin|api)(\/|$)/.test(new URL(page).pathname) }),
     cleatusAdmin(),

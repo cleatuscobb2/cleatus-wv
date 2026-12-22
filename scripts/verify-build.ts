@@ -10,9 +10,13 @@
  *   - a sitemap lists /admin or /api
  *   - an admin or API path is not routed to the server function
  *   - a static HTML page carries the admin's request header (i.e. admin markup)
+ *   - a public page loads React, inline or through any /_astro chunk it reaches
+ *     (React belongs to /admin/analytics only), or the check can no longer see React
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { closureOf, hasReact, jsRefs, staticImports } from '../src/admin/public-bundle.ts';
 
 const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
@@ -51,12 +55,62 @@ function walk(dir: string): string[] {
     d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)],
   );
 }
-for (const f of walk(STATIC).filter((f) => f.endsWith('.html'))) {
+const htmlFiles = walk(STATIC).filter((f) => f.endsWith('.html'));
+for (const f of htmlFiles) {
   if (readFileSync(f, 'utf8').includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
 }
+
+// React is for /admin/analytics only (a server route, so none of its HTML is in
+// STATIC). No public page may load it, directly or through any chunk it imports.
+const ASTRO = join(STATIC, '_astro');
+const assets: ReadonlySet<string> = new Set(existsSync(ASTRO) ? readdirSync(ASTRO).filter((f) => /\.m?js$/.test(f)) : []);
+const texts = new Map<string, string>();
+const read = (name: string): string => {
+  let t = texts.get(name);
+  if (t === undefined) texts.set(name, (t = readFileSync(join(ASTRO, name), 'utf8')));
+  return t;
+};
+const reactFiles = new Set([...assets].filter((n) => hasReact(read(n))));
+if (!reactFiles.size) problems.push("no React found in /_astro: the public-bundle check can't see React (did its markers change?)");
+
+const closures = new Map<string, Set<string>>();
+const checked = new Set<string>();
+let pagesWithScripts = 0;
+for (const f of htmlFiles) {
+  const html = readFileSync(f, 'utf8');
+  if (hasReact(html)) { problems.push(`${f} has React inline`); continue; }
+  const refs = jsRefs(html, assets);
+  if (!refs.length) continue;
+  pagesWithScripts++;
+  const key = refs.join(' ');
+  let closure = closures.get(key);
+  if (!closure) closures.set(key, (closure = closureOf(refs, read, assets)));
+  for (const n of closure) checked.add(n);
+  const hit = [...closure].sort().find((n) => reactFiles.has(n));
+  if (hit) problems.push(`${f} loads React through /_astro/${hit}`);
+}
+if (!pagesWithScripts) problems.push('no public page loads an /_astro script: the public-bundle check found nothing to check');
 
 if (problems.length) {
   console.error(`verify-build: the admin is exposed in the build:\n  ${problems.join('\n  ')}`);
   process.exit(1);
+}
+console.log(`verify-build: React reaches none of the ${htmlFiles.length} public pages (${checked.size} scripts checked) ✓`);
+
+// Not a failure, just a number to watch: what the analytics island costs before the globe loads.
+const entries = [...assets].filter((n) => /^(AnalyticsApp|client)\.[\w-]+\.m?js$/.test(n));
+if (entries.length) {
+  const island = new Set<string>();
+  const todo = [...entries];
+  while (todo.length) {
+    const n = todo.pop()!;
+    if (island.has(n)) continue;
+    island.add(n);
+    todo.push(...staticImports(read(n), assets));
+  }
+  const bytes = [...island].reduce((sum, n) => sum + gzipSync(read(n)).length, 0);
+  console.log(`verify-build: analytics island ${Math.round(bytes / 1024)} KB gzip before the globe loads`);
+} else {
+  console.log("verify-build: couldn't find the analytics island's chunks to measure");
 }
 console.log('verify-build: admin is server-only, nothing of it in the static files ✓');

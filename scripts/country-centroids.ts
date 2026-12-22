@@ -17,8 +17,14 @@ const require = createRequire(import.meta.url);
 const world = JSON.parse(readFileSync(require.resolve('world-atlas/countries-50m.json'), 'utf8'));
 const shapes = topo.feature(world, world.objects.countries) as unknown as GeoJSON.FeatureCollection;
 
+// The atlas can carry two features under one id (036 is Australia and Ashmore Reef): keep the larger.
 const byNumeric = new Map<string, GeoJSON.Feature>();
-for (const f of shapes.features) if (f.id !== undefined) byNumeric.set(String(f.id).padStart(3, '0'), f);
+for (const f of shapes.features) {
+  if (f.id === undefined) continue;
+  const id = String(f.id).padStart(3, '0');
+  const had = byNumeric.get(id);
+  if (!had || geoArea(f as never) > geoArea(had as never)) byNumeric.set(id, f);
+}
 
 const round = (n: number) => Math.round(n * 100) / 100;
 

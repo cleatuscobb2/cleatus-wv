@@ -107,7 +107,7 @@ export default function Globe() {
       setStatus('loading');
       Promise.all([loadMaplibre(), import('./centroids.json')]).then(([ml, c]) => {
         if (stale()) return;
-        setCentroids(c.default as Centroids);
+        setCentroids(c.default as unknown as Centroids); // JSON arrays type as number[], not pairs
         const map = new ml.Map({
           container: el, style: BASE_STYLE, center: GLOBE.center, zoom: fitZoom(el.clientWidth, el.clientHeight),
           cooperativeGestures: GLOBE.cooperativeGestures, attributionControl: { compact: true },

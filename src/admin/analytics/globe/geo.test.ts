@@ -89,3 +89,9 @@ test('fitZoom keeps the whole globe in a small frame and never zooms past GLOBE.
   assert.ok(phone < GLOBE.zoom && phone > 0.5, String(phone));
   assert.equal(fitZoom(0, 0), GLOBE.zoom);
 });
+
+test("Australia's centroid is on the mainland, not Ashmore Reef", () => {
+  const au = centroids.AU;
+  assert.ok(au[0] > 115 && au[0] < 153 && au[1] > -38 && au[1] < -12, JSON.stringify(au));
+  assert.ok(au[1] < -15, 'not the reef at -12.4');
+});

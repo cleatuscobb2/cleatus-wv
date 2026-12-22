@@ -196,3 +196,14 @@ test('pictureEdits: only new photos, text unchanged', () => {
 test('pictureEdits refuses a bad upload token', () => {
   assert.throws(() => pictureEdits(edit({ staged: [{ ...staged, token: 'nope' }] })), PictureError);
 });
+
+test('checkPicture refuses the slug new', () => {
+  assert.throws(() => checkPicture(raw(), { ...ctx, slug: 'new' }), PictureError);
+});
+
+test('checkPicture refuses a draft that is not a boolean', () => {
+  assert.throws(() => checkPicture({ ...raw(), draft: 'false' }, ctx), PictureError);
+  assert.throws(() => checkPicture({ ...raw(), draft: 1 }, ctx), PictureError);
+  assert.equal(checkPicture({ ...raw(), draft: undefined }, ctx).meta.draft, false);
+  assert.equal(checkPicture({ ...raw(), draft: true }, ctx).meta.draft, true);
+});

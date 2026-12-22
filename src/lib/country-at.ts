@@ -5,12 +5,25 @@
  */
 import { createRequire } from 'node:module';
 import { feature } from 'topojson-client';
-import { geoContains } from 'd3-geo';
+import { geoBounds, geoContains, geoDistance } from 'd3-geo';
 import { COUNTRY_NUMERIC } from '../data/trip-meta.ts';
 
 type Shape = { id?: string | number; geometry: unknown };
 
-let shapes: { code: string; shape: Shape }[] | null = null;
+type Loaded = { code: string; shape: Shape; box: [[number, number], [number, number]]; pts: [number, number][] };
+let shapes: Loaded[] | null = null;
+
+const NEAR_KM = 50;
+const EARTH_KM = 6371;
+
+/** Every vertex of a GeoJSON geometry (50m outlines are dense enough to stand in for edges). */
+function vertices(g: unknown, out: [number, number][] = []): [number, number][] {
+  if (Array.isArray(g)) {
+    if (typeof g[0] === 'number') out.push(g as [number, number]);
+    else for (const x of g) vertices(x, out);
+  } else if (g && typeof g === 'object') vertices((g as { coordinates?: unknown }).coordinates, out);
+  return out;
+}
 
 function load() {
   if (shapes) return shapes;
@@ -24,13 +37,31 @@ function load() {
     // Two shapes share 036 (Australia, then the Ashmore and Cartier Islands): the first wins.
     if (!code || seen.has(id)) continue;
     seen.add(id);
-    shapes.push({ code, shape: f });
+    shapes.push({ code, shape: f, box: geoBounds(f as never), pts: vertices(f.geometry) });
   }
   return shapes;
 }
 
-/** ISO alpha-2 of the country holding this point, or null (open sea, or no outline). */
-export function countryOf(lng: number, lat: number): string | null {
-  for (const { code, shape } of load()) if (geoContains(shape as never, [lng, lat])) return code;
-  return null;
+/**
+ * ISO alpha-2 of the country holding this point. A coastal place whose
+ * coordinates fall just outside the outlines gets the nearest country within
+ * 50 km; `prefer` (ISO2) wins when two countries are in reach. Null at sea.
+ */
+export function countryOf(lng: number, lat: number, prefer: string[] = []): string | null {
+  const all = load();
+  for (const { code, shape } of all) if (geoContains(shape as never, [lng, lat])) return code;
+  const pad = 0.5;
+  const found: { code: string; km: number }[] = [];
+  for (const { code, box, pts } of all) {
+    const [[w, s], [e, n]] = box;
+    if (lat < s - pad || lat > n + pad) continue;
+    const inLng = w <= e ? lng >= w - pad && lng <= e + pad : lng >= w - pad || lng <= e + pad;
+    if (!inLng) continue;
+    let best = Infinity;
+    for (const p of pts) best = Math.min(best, geoDistance([lng, lat], p));
+    if (best * EARTH_KM <= NEAR_KM) found.push({ code, km: best * EARTH_KM });
+  }
+  if (!found.length) return null;
+  const wanted = found.filter((f) => prefer.includes(f.code));
+  return (wanted.length ? wanted : found).sort((a, b) => a.km - b.km)[0].code;
 }

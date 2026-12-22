@@ -152,7 +152,7 @@ const payload = JSON.stringify({
       <ul class="pe-found" id="f-found" hidden></ul>
       <p class="pe-where__coords"><span id="f-coords"></span> <button type="button" class="pe-linkbtn" id="f-clearpos" hidden>remove position</button></p>
       <p id="f-usegps-row" hidden><button type="button" class="btn ui pe-btn" id="f-usegps">Use where this was taken</button></p>
-      <p class="pe-hint">Optional. Puts the picture on the map — leave it empty for pictures taken at home.</p>
+      <p class="pe-hint">Optional. Puts the picture on the map — leave it empty for pictures taken at home. Never set a place at home — not even on a draft.</p>
     </fieldset>
 
     <label class="pe-field pe-trip"><span class="ui">Trip</span>
@@ -203,7 +203,7 @@ const payload = JSON.stringify({
 
   <div class="pe-foot">
     <span class="ui" id="pe-status">No unsaved changes</span>
-    <label class="ui pe-draft"><input type="checkbox" id="f-draft" checked={meta.draft} /> Draft — not on the site</label>
+    <label class="ui pe-draft"><input type="checkbox" id="f-draft" checked={meta.draft} /> Draft — kept off the site, but still saved in the site's public repository</label>
     <button type="button" id="pe-save" class="btn btn--primary ui" disabled>{saveLabel}</button>
     <span class="pe-sep"></span>
     <span class="pe-note" id="pe-note" role="status"></span>
@@ -251,6 +251,10 @@ const payload = JSON.stringify({
   const slugNow = () => (slugEl ? slugEl.value : data.slug);
   const prefix = () => `/photos/pictures/${slugNow()}/`;
   const note = (text: string) => { $('pe-note').textContent = text; };
+  /** The address is taken: the first save may have landed with its answer lost, so offer the picture itself. */
+  const noteOpenIt = (slug: string) => {
+    $('pe-note').innerHTML = `Nothing was saved: a picture already has that web address. It may be the picture you just saved — <a href="/admin/pictures/${esc(slug)}">open it</a> — or change the web address to save a new one.`;
+  };
 
   /** A local day, YYYY-MM-DD, or null for no date (or a camera clock that was never set). */
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -699,7 +703,7 @@ const payload = JSON.stringify({
       if (res.status === 409) {
         if (!data.isNew) note('Someone else saved this since you opened it — reload to see their changes');
         else if (out.error === 'conflict') note('Nothing was saved: there are already photos at that web address. Change it and save again.');
-        else { data.taken.push(slugNow()); note('Nothing was saved: a picture already has that web address. Change it and save again.'); }
+        else { data.taken.push(slugNow()); noteOpenIt(slugNow()); }
         return;
       }
       if (res.status === 422) { takeProblems(out.problems ?? []); return; }

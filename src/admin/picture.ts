@@ -127,7 +127,11 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
   if (typeof ctx.slug !== 'string' || !ctx.slug || ctx.slug.length > MAX_SLUG || !PICTURE_SLUG.test(ctx.slug)) {
     fail('the web address can only use a–z, 0–9 and hyphens');
   }
+  if (ctx.slug === 'new') fail('“new” is kept for the new-picture page; pick another web address');
   const r = (raw ?? {}) as Record<string, unknown>;
+
+  if (r.draft !== undefined && r.draft !== true && r.draft !== false) fail('draft must be true or false');
+  const draft = r.draft === true;
 
   const title = String(r.title ?? '').replace(/\s+/g, ' ').trim();
   if (!title || title.length > MAX_TITLE) fail(`the title must be 1–${MAX_TITLE} characters`);
@@ -184,7 +188,7 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
     ...updates.flatMap((u, i) => checkText(u.text, `Update ${i + 1}`)),
   ];
 
-  return { meta: { title, date, authors, tags, location, trip, photos, updates, draft: r.draft === true }, body, problems };
+  return { meta: { title, date, authors, tags, location, trip, photos, updates, draft }, body, problems };
 }
 
 /**

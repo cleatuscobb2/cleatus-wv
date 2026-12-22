@@ -52,3 +52,8 @@ test('mapPhoto links to the picture page and joins two authors as "Andy & Beth"'
   assert.equal(mapPhoto(placed({ authors: ['beth'], location: { name: 'Vietnam', lat: 21.03, lng: 105.85 } }), () => undefined)!.place, 'Vietnam');
   assert.equal(mapPhoto(placed({ location: { name: 'Open sea', lat: 0, lng: -30 } }), () => undefined)!.place, 'Open sea');
 });
+
+test('storyExcerpt keeps text written with backslash escapes', () => {
+  assert.equal(storyExcerpt('I \\<3 Lisbon \\> Porto'), 'I <3 Lisbon > Porto');
+  assert.equal(storyExcerpt('snake\\_case and \\*stars\\* and a\\\\b'), 'snake_case and *stars* and a\\b');
+});

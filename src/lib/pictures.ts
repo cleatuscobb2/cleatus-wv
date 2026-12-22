@@ -24,13 +24,15 @@ export const pictureCover = (p: Picture): string => cover(p.data.photos[0].src);
 
 /** A picture's story as plain text, at most `max` characters, cut at a word. */
 export function storyExcerpt(body: string, max = 160): string {
+  const kept: string[] = [];
   const text = body
+    .replace(/\\([<>{}*_\[\]\\`])/g, (_m, c: string) => `\u0000${kept.push(c) - 1}\u0000`)
     .replace(/<[^>]*>/g, '')
     .replace(/^\s*[*_#>-]+\s*/gm, '')
-    .replace(/\\([{}<])/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[*_`]/g, '')
     .replace(/\s+/g, ' ')
+    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => kept[Number(i)])
     .trim();
   if (text.length <= max) return text;
   const cut = text.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:.\-–]+$/, '');

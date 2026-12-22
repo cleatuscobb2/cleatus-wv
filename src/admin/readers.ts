@@ -124,6 +124,8 @@ export interface Report {
   prevViews: number;
   prevVisitors: number;
   pages: Map<string, number>;
+  /** Per page, views for each day of `days` (same order, length n). */
+  pageDays: Map<string, number[]>;
   countries: Map<string, number>;
   referrers: Map<string, number>;
   devices: Map<string, number>;
@@ -157,7 +159,7 @@ export async function readReport(n: number, now = new Date()): Promise<Report> {
 
   const report: Report = {
     days: [], views: 0, visitors, prevViews: 0, prevVisitors,
-    pages: new Map(), countries: new Map(), referrers: new Map(), devices: new Map(), browsers: new Map(), systems: new Map(),
+    pages: new Map(), pageDays: new Map(), countries: new Map(), referrers: new Map(), devices: new Map(), browsers: new Map(), systems: new Map(),
     firstDay: null,
   };
   const into: Record<string, Map<string, number>> = {
@@ -176,6 +178,11 @@ export async function readReport(n: number, now = new Date()): Promise<Report> {
       if (!target || field === 'v') continue;
       const name = field.slice(field.indexOf(':') + 1);
       target.set(name, (target.get(name) ?? 0) + count);
+      if (field.startsWith('p:')) {
+        let row = report.pageDays.get(name);
+        if (!row) { row = new Array<number>(current.length).fill(0); report.pageDays.set(name, row); }
+        row[ci] += count;
+      }
     }
   });
   return report;

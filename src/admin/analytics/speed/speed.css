@@ -1,1 +1,24 @@
-/* speed lane styles. Only this folder's lane edits this file. */
+/* How fast it feels: three thin segmented bars, then the slowest pages. */
+.an-speed { display: grid; gap: 1rem; margin-bottom: 1rem; }
+.an-speed__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.5rem; margin-bottom: 0.4rem; }
+.an-speed__head strong { font-size: 0.9375rem; font-weight: 600; color: var(--an-text); }
+.an-speed__head .an-note { margin: 0; }
+.an-speed__abbr { text-decoration: none; font-weight: 400; color: var(--an-muted); }
+
+.an-speed__bar { display: flex; gap: 2px; height: 8px; }
+.an-speed__bar > span { min-width: 4px; border-radius: 999px; }
+.an-speed__bar .is-good { background: var(--an-good); }
+.an-speed__bar .is-warn { background: var(--an-warn); }
+.an-speed__bar .is-poor { background: var(--an-poor); }
+.an-speed__key { margin-top: 0.4rem; font-size: 0.8125rem; color: var(--an-muted); }
+.an-speed__key .mono { color: var(--an-text); }
+
+.an-speed__h { font-size: 0.9375rem; font-weight: 600; margin: 0 0 0.2rem; color: var(--an-text); }
+
+.an-speed__tv { margin-top: 0.75rem; font-size: 0.8125rem; }
+.an-speed__tv > summary { cursor: pointer; color: var(--an-link); min-height: 1.5rem; padding: 0.15rem 0; width: max-content; }
+.an-speed__scroll { overflow-x: auto; }
+.an-speed__t { width: 100%; border-collapse: collapse; margin-top: 0.4rem; }
+.an-speed__t th, .an-speed__t td { padding: 0.3rem 0.4rem 0.3rem 0; border-bottom: 1px solid var(--an-rule); text-align: right; white-space: nowrap; }
+.an-speed__t th { color: var(--an-muted); font-weight: 500; }
+.an-speed__t th[scope='row'], .an-speed__t thead th:first-child { text-align: left; color: var(--an-text); }

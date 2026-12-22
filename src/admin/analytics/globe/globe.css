@@ -1,1 +1,81 @@
-/* globe lane styles. Only this folder's lane edits this file. */
+/* Where readers are: the globe and the list beside it. Phone first; side by side from 900px. */
+.an-globe { display: grid; gap: 1rem; min-width: 0; }
+.an-globe > * { min-width: 0; }
+
+.an-globe__frame {
+  position: relative; height: max(18rem, 52vh); overflow: hidden; border-radius: 3px;
+  background: var(--an-ground); border: 1px solid var(--an-rule);
+}
+.an-globe__frame.is-empty, .an-globe__frame.is-flat { height: auto; min-height: 6rem; display: grid; align-content: center; }
+.an-globe__frame.is-empty .an-globe__map, .an-globe__frame.is-flat .an-globe__map { display: none; }
+/* Doubled class: MapLibre's own .maplibregl-map sets position: relative, which would collapse it. */
+.an-globe__map.an-globe__map { position: absolute; inset: 0; }
+/* The canvas fades in once the dots are on it, so the first paint never flashes the bare style. */
+.an-globe__map .maplibregl-canvas { opacity: 0; transition: opacity 200ms ease-out; }
+.an-globe__frame.is-ready .maplibregl-canvas { opacity: 1; }
+
+.an-globe__note {
+  position: relative; z-index: 2; margin: 0; padding: 0.75rem 1rem; text-align: center;
+}
+.an-globe__frame:not(.is-empty):not(.is-flat) .an-globe__note {
+  position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.6rem; text-align: left;
+  background: color-mix(in srgb, var(--an-ground) 88%, transparent); border: 1px solid var(--an-rule); border-radius: 3px;
+}
+
+/* The dot key, top left: the zoom buttons hold the top right and the credits the bottom. */
+.an-globe__key {
+  position: absolute; z-index: 2; left: 0.6rem; top: 0.6rem; display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem;
+  max-width: calc(100% - 4rem); padding: 0.35rem 0.6rem; font-size: 0.75rem; color: var(--an-muted);
+  background: color-mix(in srgb, var(--an-ground) 85%, transparent); border: 1px solid var(--an-rule); border-radius: 3px;
+  pointer-events: none;
+}
+.an-globe__key span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.an-globe__key svg { flex: none; }
+.an-globe__key-city { fill: var(--an-series); stroke: var(--an-ground); stroke-width: 2; }
+.an-globe__key-country { fill: color-mix(in srgb, var(--an-series) 12%, transparent); stroke: var(--an-series); stroke-width: 1.5; }
+
+/* MapLibre's own controls, in the panel's colours. */
+.an-globe .maplibregl-ctrl-group {
+  background: var(--an-panel); border: 1px solid var(--an-rule); border-radius: 3px; box-shadow: none;
+}
+.an-globe .maplibregl-ctrl-group button { width: 2.25rem; height: 2.25rem; }
+.an-globe .maplibregl-ctrl-group button + button { border-top: 1px solid var(--an-rule); }
+.an-globe .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(0.85); }
+.an-globe .maplibregl-ctrl-group button:hover { background: var(--an-rule); }
+.an-globe .maplibregl-ctrl-attrib { background: color-mix(in srgb, var(--an-ground) 80%, transparent); color: var(--an-muted); }
+.an-globe .maplibregl-ctrl-attrib-inner, .an-globe .maplibregl-ctrl-attrib-inner a { color: var(--an-muted); }
+.an-globe .maplibregl-ctrl-attrib-button { filter: invert(0.85); }
+.an-globe .maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--an-ground); }
+.an-globe .maplibregl-cooperative-gesture-screen {
+  font-family: var(--font-display); font-size: 0.9375rem; color: var(--an-text);
+  background: color-mix(in srgb, var(--an-ground) 72%, transparent);
+}
+
+/* The list beside it. */
+.an-globe__side { display: grid; align-content: start; gap: 0.35rem; }
+.an-globe__h { font-size: 0.9375rem; font-weight: 600; margin: 0; color: var(--an-text); }
+.an-globe__h--sel { color: var(--an-beam); }
+.an-globe__sub { font-size: 0.8125rem; font-weight: 500; margin: 0.6rem 0 0; color: var(--an-muted); }
+.an-globe__here { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+
+/* The tooltip's second line: the country, or "City not known". */
+.an-tip .an-globe-tip__place { color: var(--an-muted); }
+
+/* Table view. */
+.an-globe__tv { margin-top: 0.75rem; font-size: 0.8125rem; }
+.an-globe__tv > summary { cursor: pointer; color: var(--an-link); min-height: 1.5rem; padding: 0.15rem 0; width: max-content; }
+.an-globe__scroll { max-height: 20rem; overflow: auto; margin-top: 0.4rem; }
+.an-globe__t { width: 100%; border-collapse: collapse; }
+.an-globe__t th, .an-globe__t td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--an-rule); vertical-align: top; }
+.an-globe__t th { color: var(--an-muted); font-weight: 500; }
+.an-globe__t td.mono, .an-globe__t th:last-child { text-align: right; white-space: nowrap; }
+
+@media (min-width: 900px) {
+  .an-globe { grid-template-columns: minmax(0, 1.85fr) minmax(16rem, 1fr); align-items: start; }
+  .an-globe__frame { height: 34rem; }
+  .an-globe__side { max-height: 34rem; overflow: auto; padding-right: 0.25rem; scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .an-globe__map .maplibregl-canvas { transition: none; }
+}

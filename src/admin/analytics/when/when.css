@@ -1,1 +1,39 @@
-/* when lane styles. Only this folder's lane edits this file. */
+/* When they read: the hour grid. Tall (24 hours by 7 days) first; wide (7 by 24) when the panel allows. */
+.an-when { min-width: 0; }
+.an-when__peak { margin: 0 0 0.6rem; font-size: 0.875rem; color: var(--an-muted); }
+.an-when__peak .mono { color: var(--an-text); }
+
+.an-when__grid { display: grid; gap: 2px; }
+.an-when__grid.is-tall { grid-template-columns: 3.25rem repeat(7, minmax(0, 1fr)); grid-auto-rows: 1.5rem; }
+.an-when__grid.is-wide { grid-template-columns: 2.5rem repeat(24, minmax(0, 1fr)); grid-auto-rows: 1.5rem; }
+.an-when__row { display: contents; }
+.an-when__row > * { grid-row: var(--r); grid-column: var(--c); min-width: 0; }
+
+.an-when__hour, .an-when__day { font-size: 0.6875rem; color: var(--an-muted); line-height: 1.5rem; white-space: nowrap; }
+.an-when__day { font-size: 0.75rem; }
+.is-wide .an-when__hour { text-align: left; }
+.is-tall .an-when__day { text-align: center; }
+
+.an-when__cell {
+  border-radius: 2px; background: var(--an-empty); cursor: default; outline-offset: 1px;
+  transition: box-shadow 150ms ease-out;
+}
+.an-when__cell:hover { box-shadow: inset 0 0 0 1px var(--an-text); }
+.an-when__cell.s1, .an-when__swatch.s1 { background: var(--an-heat-1); }
+.an-when__cell.s2, .an-when__swatch.s2 { background: var(--an-heat-2); }
+.an-when__cell.s3, .an-when__swatch.s3 { background: var(--an-heat-3); }
+.an-when__cell.s4, .an-when__swatch.s4 { background: var(--an-heat-4); }
+.an-when__cell.s5, .an-when__swatch.s5 { background: var(--an-heat-5); }
+
+.an-when__legend { display: flex; align-items: center; gap: 2px; margin-top: 0.75rem; font-size: 0.75rem; color: var(--an-muted); }
+.an-when__legend > span:first-child { margin-right: 0.4rem; }
+.an-when__legend > span:last-child { margin-left: 0.4rem; }
+.an-when__swatch { width: 1.25rem; height: 0.75rem; border-radius: 2px; }
+
+.an-when__tv { margin-top: 0.75rem; font-size: 0.8125rem; }
+.an-when__tv > summary { cursor: pointer; color: var(--an-link); min-height: 1.5rem; padding: 0.15rem 0; width: max-content; }
+.an-when__scroll { overflow-x: auto; margin-top: 0.4rem; }
+.an-when__t { border-collapse: collapse; font-size: 0.75rem; }
+.an-when__t th, .an-when__t td { padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--an-rule); text-align: right; white-space: nowrap; }
+.an-when__t th { color: var(--an-muted); font-weight: 500; }
+.an-when__t th[scope='row'], .an-when__t thead th:first-child { text-align: left; }

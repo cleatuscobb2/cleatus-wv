@@ -1,0 +1,48 @@
+# Every morning: read the State Department's travel advisories and save them.
+# The commit this makes rebuilds the site on Vercel, so the map's advisory
+# colours are never more than a day old. Uses only GitHub's own token; reads
+# a handful of files rather than checking out the photo archive.
+name: Daily travel advisories
+
+on:
+  schedule:
+    - cron: '17 13 * * *' # 05:17 in California, 13:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: advisories
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/advisories.ts
+            src/lib/advisories.ts
+            src/data/iso3.ts
+            src/data/advisories-snapshot.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Read the feed
+        run: node --experimental-strip-types scripts/advisories.ts | tee changes.txt
+      - name: Commit, which rebuilds the site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/advisories-snapshot.json
+          if git diff --cached --quiet; then exit 0; fi
+          { echo "Advisories: daily check, $(date -u +%Y-%m-%d)"; echo; cat changes.txt; } > message.txt
+          git commit -q -F message.txt
+          for attempt in 1 2 3; do
+            if git pull -q --rebase && git push -q; then exit 0; fi
+            sleep 15
+          done
+          exit 1

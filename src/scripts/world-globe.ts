@@ -153,7 +153,8 @@ async function start(stage: HTMLElement) {
       'text-anchor': ['match', ['get', 'kind'], 'lng', 'bottom-left', 'bottom'] as never,
       'text-offset': ['match', ['get', 'kind'], 'lng', ['literal', [0.3, -0.25]], ['literal', [0, -0.25]]] as never,
     },
-    paint: { 'text-color': GRID, 'text-opacity': 0.75, 'text-halo-color': '#0a0e13', 'text-halo-width': 1 },
+    // Brighter than the lines, so the degrees read at a glance.
+    paint: { 'text-color': '#dbe6ef', 'text-opacity': 0.95, 'text-halo-color': '#0a0e13', 'text-halo-width': 1.2 },
   }, below);
 
   // --- countries -----------------------------------------------------------------

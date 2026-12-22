@@ -32,6 +32,7 @@ export default function cleatusAdmin(): AstroIntegration {
         route('/admin/new', './pages/entry.astro');
         route('/api/admin/new', './api/entry-new.ts');
         route('/api/admin/photo', './api/photo.ts');
+        route('/api/admin/picture', './api/picture.ts');
         route('/admin/readers', './pages/readers.astro');
         route('/admin/places', './pages/places.astro');
         route('/api/admin/places', './api/places.ts');

@@ -1,0 +1,83 @@
+/**
+ * POST /api/admin/picture  { slug, isNew, version, picture, staged } → { commit, versions, href }
+ *
+ * A thin wrapper around picture.ts, which checks and plans everything. Like the
+ * entry saves, it re-checks it all itself and never trusts the page.
+ *
+ *   400 { error }                  a bad request
+ *   409 { error: 'conflict', paths }  the file changed, or the address is taken
+ *   422 { error: 'problems', problems }  Markdown that wouldn't build
+ *   429                            too many saves
+ */
+import type { APIRoute } from 'astro';
+import { getStore, ConflictError } from '../store/index.ts';
+import { checkPicture, pictureEdits, picturePath, readPicture, PictureError } from '../picture.ts';
+import { guard, json, userOf } from '../guard.ts';
+import { HOSTED } from '../mode.ts';
+import { countHit } from '../kv.ts';
+
+export const prerender = false;
+
+const SAVES_PER_HOUR = 60;
+
+export const POST: APIRoute = async ({ request }) => {
+  const blocked = guard(request);
+  if (blocked) return blocked;
+
+  const user = HOSTED ? userOf(request) : null;
+  if (user && (await countHit(`rl:save:${user.email}`, 3600)) > SAVES_PER_HOUR) {
+    return json({ error: 'too many saves in the last hour — try again shortly' }, 429);
+  }
+
+  let input: Record<string, unknown> | null;
+  try { input = (await request.json()) as Record<string, unknown>; } catch { input = null; }
+  if (!input || typeof input !== 'object') return json({ error: 'expected a picture' }, 400);
+
+  const slug = typeof input.slug === 'string' ? input.slug : '';
+  const isNew = input.isNew === true;
+  const version = typeof input.version === 'string' ? input.version : null;
+  if (!Array.isArray(input.staged ?? [])) return json({ error: 'expected a list of uploaded photos' }, 400);
+  const staged = ((input.staged ?? []) as { src?: unknown; token?: unknown }[]).map((s) => ({
+    src: String(s?.src ?? ''), token: String(s?.token ?? ''),
+  }));
+
+  const store = getStore();
+  const tripIds = (await store.list('src/content/trips', '.mdx')).map((p) => p.split('/').pop()!.replace(/\.mdx$/, ''));
+
+  let checked;
+  try { checked = checkPicture(input.picture, { slug, tripIds }); } catch (e) {
+    if (e instanceof PictureError) return json({ error: e.message }, 400);
+    throw e;
+  }
+  if (checked.problems.length) return json({ error: 'problems', problems: checked.problems }, 422);
+
+  let current: { text: string; version: string } | null = null;
+  try { current = await store.read(picturePath(slug)); } catch { current = null; }
+  if (isNew && current) return json({ error: 'a picture already has that web address' }, 409);
+  if (!isNew && !current) return json({ error: 'not a picture' }, 404);
+  if (current) {
+    try { readPicture(current.text); } catch (e) {
+      return json({ error: `the saved picture can't be read: ${(e as Error).message}` }, 500);
+    }
+  }
+
+  let plan;
+  try {
+    plan = pictureEdits({ slug, meta: checked.meta, body: checked.body, current, version, staged });
+  } catch (e) {
+    if (e instanceof PictureError) return json({ error: e.message }, 400);
+    throw e;
+  }
+  if ('conflict' in plan) return json({ error: 'conflict', paths: [picturePath(slug)] }, 409);
+
+  const href = `/admin/pictures/${slug}`;
+  if (!plan.edits.length) return json({ commit: null, versions: {}, href });
+
+  try {
+    return json({ ...(await store.write(plan.edits, plan.message, user?.author)), href });
+  } catch (e) {
+    if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
+    const msg = (e as Error).message;
+    return json({ error: msg }, /^(not a photo path|photos can only|an edit needs|bad path)/.test(msg) ? 400 : 500);
+  }
+};

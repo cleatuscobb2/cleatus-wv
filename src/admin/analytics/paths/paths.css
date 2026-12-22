@@ -1,1 +1,62 @@
 /* paths lane styles. Only this folder's lane edits this file. */
+
+/* A phone gets the stepped list; 560px and up the two-column flow. */
+[data-panel='paths'] .an-paths__wide { display: none; }
+[data-panel='paths'] .an-paths__narrow { display: block; }
+@media (min-width: 560px) {
+  [data-panel='paths'] .an-paths__wide:not(.is-empty) { display: block; }
+  [data-panel='paths'] .an-paths__narrow { display: none; }
+}
+[data-panel='paths'] .an-paths__narrow .an-bars__label small { overflow-wrap: anywhere; }
+
+[data-panel='paths'] .an-paths__cols {
+  display: grid; font-size: 0.75rem; font-weight: 500; color: var(--an-muted); margin: 0.2rem 0 0.4rem;
+}
+[data-panel='paths'] .an-paths__cols .is-from { text-align: right; }
+[data-panel='paths'] .an-paths__cols .is-to { text-align: left; }
+
+.an-flow { display: block; overflow: visible; touch-action: pan-y; }
+.an-flow__link { fill: var(--an-series); fill-opacity: 0.3; transition: fill-opacity 150ms ease-out; }
+.an-flow__link.is-hot { fill-opacity: 0.75; }
+.an-flow__hit { fill: none; stroke: transparent; pointer-events: stroke; }
+.an-flow__hitbox { fill: transparent; }
+.an-flow__bar { fill: var(--an-series); transition: fill 150ms ease-out; }
+.an-flow__node.is-other .an-flow__bar { fill: var(--an-context); }
+.an-flow__node.is-picked .an-flow__bar { fill: var(--an-beam); }
+.an-flow__label {
+  fill: var(--an-text); font-family: var(--font-display); font-stretch: 100%; font-size: 12px;
+  transition: fill 150ms ease-out;
+}
+.an-flow__node.is-other .an-flow__label { fill: var(--an-muted); }
+.an-flow__node.is-pickable { cursor: pointer; }
+.an-flow__node.is-pickable:hover .an-flow__label { fill: var(--an-link); }
+.an-flow__node.is-picked .an-flow__label { fill: var(--an-beam); }
+.an-flow__node:focus { outline: none; }
+.an-flow__node:focus-visible .an-flow__hitbox { stroke: var(--an-link); stroke-width: 2px; }
+
+.an-flow__tip { display: inline-flex; align-items: baseline; gap: 0.4rem; }
+.an-flow__key {
+  flex: none; display: inline-block; width: 0.75rem; height: 0.5rem; border-radius: 1px;
+  background: color-mix(in srgb, var(--an-series) 75%, transparent);
+}
+
+/* Table view. */
+[data-panel='paths'] .an-tv {
+  margin-top: 0.75rem; font-size: 0.8125rem;
+}
+[data-panel='paths'] .an-tv > summary {
+  cursor: pointer; color: var(--an-link); font-size: 0.8125rem; min-height: 1.5rem; padding: 0.15rem 0;
+  list-style-position: inside; width: max-content; max-width: 100%;
+}
+[data-panel='paths'] .an-tv__scroll { margin-top: 0.4rem; max-height: 22rem; overflow: auto; }
+[data-panel='paths'] table {
+  width: 100%; border-collapse: collapse; font-size: 0.8125rem;
+}
+[data-panel='paths'] th {
+  text-align: left; font-weight: 500; color: var(--an-muted); padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--an-rule);
+  font-family: var(--font-display); font-stretch: 100%;
+}
+[data-panel='paths'] td {
+  padding: 0.4rem; border-bottom: 1px solid var(--an-rule); vertical-align: top; overflow-wrap: anywhere;
+}
+[data-panel='paths'] .is-n { text-align: right; white-space: nowrap; }

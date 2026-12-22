@@ -1,4 +1,113 @@
-/* The analytics page frame. Lanes style their own panels in their own CSS files. */
+/*
+ * The analytics page frame: ground, panels, badges, the filter row, Bars and the
+ * tooltip. Written for 375px first; breakpoints 560 / 900 / 1100px.
+ * Colours come from palette.ts as --an-* variables (set on .an-root); lanes
+ * style their own panels in their own CSS files.
+ */
 body.admin:has([data-analytics-root]) { background: var(--color-ink); color: var(--color-snow); }
 body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
 .an { font-family: var(--font-display); font-stretch: 100%; max-width: 86rem; margin: 0 auto; }
+
+.an-root { color: var(--an-text); margin-top: 1rem; min-width: 0; }
+.an-app { display: grid; gap: 1rem; min-width: 0; }
+.an-app > *, .an-pages-grid > *, .an-two > *, .an-compact > * { min-width: 0; }
+
+/* Panels; a reload holds the last render, dimmed, with no layout jump. */
+.an-panel {
+  background: var(--an-panel); border: 1px solid var(--an-rule); padding: 0.9rem 1rem 1rem;
+  min-width: 0; overflow-wrap: anywhere; transition: opacity 150ms ease-out;
+}
+.an-app.is-loading .an-panel { opacity: 0.55; }
+.an-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; margin-bottom: 0.5rem; }
+.an-panel__title { font-size: 1.0625rem; line-height: 1.3; margin: 0; color: var(--an-text); }
+.an-panel__actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.an-note { font-size: 0.8125rem; color: var(--an-muted); margin: 0 0 0.6rem; }
+.an-empty { font-size: 0.875rem; color: var(--an-muted); margin: 0.3rem 0; }
+
+/* Scope badges: what a panel counts while something is selected. */
+.an-badge {
+  display: inline-block; font-size: 0.75rem; font-weight: 500; line-height: 1.2; padding: 0.15rem 0.45rem;
+  border: 1px solid currentColor; border-radius: 3px;
+}
+.an-badge--narrowed { color: var(--an-link); }
+.an-badge--all { color: var(--an-muted); }
+
+/* Banners and the retry button. */
+.an-banner {
+  margin: 0; padding: 0.65rem 0.9rem; font-size: 0.875rem; background: var(--an-panel);
+  border: 1px solid var(--an-rule); border-left: 3px solid var(--an-link); color: var(--an-text);
+}
+.an-banner--error { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; border-left-color: var(--an-down); }
+.an-btn {
+  font-size: 0.875rem; min-height: 2.5rem; padding: 0.35rem 0.9rem; cursor: pointer; border-radius: 3px;
+  color: var(--an-text); background: transparent; border: 1px solid var(--an-axis);
+  transition: border-color 150ms ease-out, color 150ms ease-out;
+}
+.an-btn:hover { border-color: var(--an-link); color: var(--an-link); }
+
+/* The filter row: period and the selection chip. */
+.an-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; }
+.an-seg { display: inline-flex; flex-wrap: wrap; }
+.an-seg button {
+  font-size: 0.875rem; min-height: 2.5rem; padding: 0.3rem 0.75rem; margin-left: -1px; cursor: pointer;
+  color: var(--an-muted); background: var(--an-panel); border: 1px solid var(--an-rule);
+  transition: color 150ms ease-out, background-color 150ms ease-out;
+}
+.an-seg button:first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
+.an-seg button:last-child { border-radius: 0 3px 3px 0; }
+.an-seg button:hover { color: var(--an-text); }
+.an-seg button[aria-pressed='true'] { color: var(--an-text); background: var(--an-rule); border-color: var(--an-axis); }
+.an-chip {
+  display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; min-height: 2.5rem;
+  padding-left: 0.75rem; border: 1px solid var(--an-beam); border-radius: 999px; color: var(--an-beam);
+}
+.an-chip__text { font-size: 0.875rem; min-width: 0; overflow-wrap: anywhere; }
+.an-chip__clear {
+  flex: none; width: 2.5rem; height: 2.5rem; border: 0; border-radius: 999px; cursor: pointer;
+  font-size: 0.875rem; color: inherit; background: transparent; transition: background-color 150ms ease-out;
+}
+.an-chip__clear:hover { background: color-mix(in srgb, var(--an-beam) 15%, transparent); }
+
+.an-root :focus-visible { outline: 2px solid var(--an-link); outline-offset: 2px; }
+
+/* Bars: a ranked list with a thin bar under each row. */
+.an-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.an-bars__row {
+  display: block; width: 100%; min-height: 2.75rem; padding: 0.35rem 0.4rem; text-align: left;
+  font: inherit; font-size: 0.875rem; color: var(--an-text); background: none; border: 0; border-radius: 3px;
+}
+button.an-bars__row { cursor: pointer; transition: background-color 150ms ease-out; }
+button.an-bars__row:hover { background: color-mix(in srgb, var(--an-text) 5%, transparent); }
+.an-bars__text { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.an-bars__label { min-width: 0; overflow-wrap: anywhere; }
+.an-bars__label small { display: block; font-size: 0.75rem; color: var(--an-muted); }
+.an-bars__n { flex: none; white-space: nowrap; }
+.an-bars__track { display: block; height: 6px; margin-top: 0.3rem; }
+.an-bars__fill {
+  display: block; height: 100%; min-width: 2px; background: var(--an-series);
+  border-radius: 0 4px 4px 0; transition: background-color 150ms ease-out;
+}
+.an-bars .is-picked .an-bars__fill { background: var(--an-beam); }
+.an-bars .is-picked .an-bars__label { color: var(--an-beam); }
+
+/* The one tooltip: value bold first, name after. */
+.an-tip {
+  position: fixed; z-index: 60; pointer-events: none; max-width: min(20rem, calc(100vw - 16px));
+  padding: 0.4rem 0.6rem; font-size: 0.8125rem; line-height: 1.4; overflow-wrap: anywhere;
+  background: var(--an-ground); color: var(--an-text); border: 1px solid var(--an-axis); border-radius: 3px;
+}
+.an-tip strong { font-weight: 700; }
+
+/* Layout groups. */
+.an-pages-grid, .an-two, .an-compact { display: grid; gap: 1rem; }
+.an-compact { grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+@media (min-width: 900px) {
+  .an-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .an-pages-grid:has(> [data-panel='detail']) { grid-template-columns: minmax(0, 1.3fr) minmax(20rem, 1fr); align-items: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .an *, .an *::before, .an *::after { transition: none !important; animation: none !important; }
+}

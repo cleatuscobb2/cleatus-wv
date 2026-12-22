@@ -1076,3 +1076,62 @@ Run in the main worktree after all five lanes are merged into `analytics`. This 
   If K > 100, load Globe, Paths and When with `React.lazy` in `AnalyticsApp.tsx`, rebuild, and report the number.
 - [ ] **Step 6: Run `npm test`.** Expected: all pass.
 - [ ] **Step 7: Commit:** "Analytics: retire the hand-built script; the React page is the only one".
+
+---
+
+## Shipped 22 December 2026 (main f0775f9)
+
+**How it was built**
+- A split foundation (two builders), then five parallel lanes each in its own worktree.
+- Each lane got a task review. Then integration, a whole-branch review, one fix wave, and one narrow follow-up fix, each re-reviewed.
+- 145 tests pass.
+- The full build with photos passes: React reaches no public page, and the island is 96,034 bytes gzip against a 100,000 limit that now fails the build when exceeded.
+
+**Rulings made during the build** (each with what it costs if wrong)
+- R1: the foundation was split across two builders (1a+1d; 1b+1c). A merge conflict in the foundation would have surfaced before any lane started.
+- R2: Lane E started as soon as the pure core was merged. Worst case, a rebase.
+- R3: models: opus for the foundation and UI lanes, sonnet for the pure core, Lane E and task reviews, the strongest model for the final review.
+- R4: lanes never merged themselves; the controller merged each.
+- R5: `series.ts` and DESIGN.md §8 were assigned to the core builder, after the two dispatches each handed them to the other builder.
+- R6: the four panel lanes started the moment the frame landed, with the foundation's review alongside (Andy's instruction). Review fixes were merged into each lane once.
+- R7: the "series length must match" check gained a fallback at integration. Its first form caused a false alert on period changes, which the final review found and the fix wave corrected.
+- R8: KPI figures use a smaller step on phones, so six- and seven-digit numbers fit at 375px.
+- R9: lanes B–D were merged and integration started before their reviews returned. Their findings went to the integration builder.
+- R10: the When grid uses its wide 7×24 layout only when cells are at least 24px wide (panel about 664px or wider). So at every current desktop width it is the tall layout.
+- R11: the integration task's own review was folded into the whole-branch review.
+- R12: one narrow fix beyond the single fix wave: a lazy panel whose chunk fails to load now stays in its own frame, with Try again or Reload.
+- Shipping: Andy said "Deploy analytics as soon as it passes review".
+
+**Deferred: left for later**
+- **Network:**
+  - No timeouts or aborts on fetches; a hung request leaves the page dimmed.
+  - Firefox and Safari may cache a failed chunk, so "Try again" can jump straight to the Reload message after a plain Wi-Fi drop.
+- **Globe:**
+  - No loading note or retry while the map style loads.
+  - The dots have no keyboard focus; the list beside it is the keyboard path.
+- **Navigation:** Back leaves the page and does not undo a pick; the hash is written with replaceState.
+- **Type checking:** there is no tsconfig or type-check step. The island was checked ad hoc with `tsc --strict` and is clean.
+- **Click map:**
+  - A computer-width map taller than about 13,000px draws blank on iOS (canvas limit; the old page did the same).
+  - The canvas has no keyboard tooltip; the table view is the route.
+- **Layout:**
+  - The When grid is tall at desktop widths (R10), leaving space under Paths beside it.
+  - Stretched compact panels leave holes on wide screens.
+  - The globe is small in its desktop frame.
+  - The trend's axis leaves a lot of headroom above a single peak.
+  - Sankey labels clip early.
+- **Parity with the old page:** the cities count, "Top place", "N of M visits", and "counted since" for cities are gone.
+- **Under a page's badge:**
+  - Speed's "Slowest pages" stays site-wide.
+  - Paths can briefly mix old-period "came from" data during a period change (dimmed meanwhile).
+- **Small:**
+  - `compact` edge cases at 9,999.6 and ≥ 999,999,500.
+  - A single-day label has no year.
+  - Tooltip aria wiring.
+  - No keyboard path to chart zoom.
+  - Flow link bands are not focusable.
+  - Two sparkline elements per phone row.
+  - "Clicks on a tablet" beside "Clicks" is unexplained.
+  - A render error inside a loaded lazy panel is worded "couldn't load".
+- **Needs a real phone:** drag-to-zoom on the trend, scrolling past the chart and globe, the globe on a real GPU (checked only with software WebGL), and reduced motion.
+- **Needs sign-in:** the page was built and checked against generated sample data. Nobody has yet seen it on the live counters.

@@ -3,8 +3,8 @@
  * It picks the data source once, then lays out the filter row and every panel.
  * Each panel lives in its lane's folder and only ever replaces its own file.
  */
-import { useEffect, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { pickSource } from './data.ts';
 import type { Source } from './data.ts';
 import { vizVars } from './palette.ts';
@@ -18,18 +18,39 @@ import Insights from './insights/Insights.tsx';
 import Globe from './globe/Globe.tsx';
 import NarrowedPages from './pages/NarrowedPages.tsx';
 import Pages from './pages/Pages.tsx';
-import PageDetail from './pages/PageDetail.tsx';
 import Paths from './paths/Paths.tsx';
 import When from './when/When.tsx';
 import Sources from './more/Sources.tsx';
-import People from './more/People.tsx';
-import Search from './more/Search.tsx';
 import Speed from './speed/Speed.tsx';
-import Vercel from './more/Vercel.tsx';
+
+// Kept out of the first download (the island's 100 KB budget): the page detail and its click map,
+// needed only after a pick, and the compact panels at the foot of the page. The filter row,
+// headline numbers, trend and insights stay in the first chunk.
+const PageDetail = lazy(() => import('./pages/PageDetail.tsx'));
+const People = lazy(() => import('./more/People.tsx'));
+const Search = lazy(() => import('./more/Search.tsx'));
+const Vercel = lazy(() => import('./more/Vercel.tsx'));
+
+/** While a lazy panel's code loads: its own empty frame, under its own title, so nothing jumps. */
+function Frame({ id, title }: { id: string; title: string }) {
+  return (
+    <section className="an-panel an-panel--waiting" data-panel={id} aria-busy="true">
+      <header className="an-panel__head"><h2 className="an-panel__title ui">{title}</h2></header>
+      <p className="an-empty">Reading the numbers…</p>
+    </section>
+  );
+}
+function Lazy({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return <Suspense fallback={<Frame id={id} title={title} />}>{children}</Suspense>;
+}
 
 function Layout() {
   const { data, loading, error, retry, sel, view, label } = useAnalytics();
-  const busy = loading || sel.loading;
+  const pagePicked = view.sel?.kind === 'page';
+  // Numbers for another period than the one picked (its load failed) stay dimmed too.
+  const shownDays = data?.days?.length ?? 0;
+  const stale = shownDays > 0 && shownDays !== view.days;
+  const busy = loading || sel.loading || stale;
   return (
     <div className={busy ? 'an-app is-loading' : 'an-app'} aria-busy={busy}>
       <FilterRow />
@@ -70,7 +91,7 @@ function Layout() {
           <NarrowedPages />
           <div className="an-pages-grid">
             <Pages />
-            <PageDetail />
+            {pagePicked && view.sel ? <Lazy id="detail" title={label(view.sel)}><PageDetail /></Lazy> : null}
           </div>
           <div className="an-two">
             <Paths />
@@ -78,10 +99,10 @@ function Layout() {
           </div>
           <div className="an-compact">
             <Sources />
-            <People />
-            <Search />
+            <Lazy id="people" title="Readers and their devices"><People /></Lazy>
+            <Lazy id="search" title="What they search for"><Search /></Lazy>
             <Speed />
-            <Vercel />
+            <Lazy id="vercel" title="Vercel's numbers"><Vercel /></Lazy>
           </div>
         </>
       ) : null}

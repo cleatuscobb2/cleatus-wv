@@ -106,7 +106,8 @@ if (bundle.length) console.error(`verify-build: the public bundle check failed:\
 if (problems.length || bundle.length) process.exit(1);
 console.log(`verify-build: React reaches none of the ${htmlFiles.length} public pages (${checked.size} scripts checked) ✓`);
 
-// Not a failure, just a number to watch: what the analytics island costs before the globe loads.
+// The analytics island's initial JS (everything its entry imports statically, so not the
+// lazy panels or MapLibre) must stay within 100,000 bytes gzip.
 const entries = [...assets].filter((n) => /^(AnalyticsApp|client)\.[\w-]+\.m?js$/.test(n));
 if (entries.length) {
   const island = new Set<string>();
@@ -118,8 +119,15 @@ if (entries.length) {
     todo.push(...staticImports(read(n), assets));
   }
   const bytes = [...island].reduce((sum, n) => sum + gzipSync(read(n)).length, 0);
-  console.log(`verify-build: analytics island ${Math.round(bytes / 1024)} KB gzip before the globe loads`);
+  const LIMIT = 100_000;
+  const line = `analytics island ${bytes.toLocaleString('en-US')} bytes (${Math.round(bytes / 1024)} KB) gzip initial JS, limit ${LIMIT.toLocaleString('en-US')}`;
+  if (bytes > LIMIT) {
+    console.error(`verify-build: ${line} ✗ — lazy-load more of the page (React.lazy in AnalyticsApp.tsx)`);
+    process.exit(1);
+  }
+  console.log(`verify-build: ${line} ✓`);
 } else {
-  console.log("verify-build: couldn't find the analytics island's chunks to measure");
+  console.error("verify-build: couldn't find the analytics island's chunks to measure");
+  process.exit(1);
 }
 console.log('verify-build: admin is server-only, nothing of it in the static files ✓');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { published, storyExcerpt, updateHtml, pictureHref, type Picture } from './pictures.ts';
+import { published, storyExcerpt, updateHtml, pictureHref, mapPhoto, type Picture } from './pictures.ts';
 
 const pic = (id: string, date: string, draft = false) =>
   ({ id, body: '', data: { title: id, date: new Date(`${date}T00:00:00Z`), draft, photos: [{ src: '/photos/pictures/x/01-a.jpg', w: 1, h: 1, caption: '' }], tags: [], authors: ['andy'], updates: [] } }) as unknown as Picture;
@@ -28,4 +28,27 @@ test('updateHtml renders paragraphs and emphasis', () => {
   const html = updateHtml('One *two*\n\nThree');
   assert.ok(html.includes('<p>One <em>two</em></p>'), html);
   assert.ok(html.includes('<p>Three</p>'));
+});
+
+const placed = (data: Record<string, unknown>, body = 'The story.') => {
+  const base = pic('hanoi', '2024-03-05') as unknown as { id: string; body: string; data: Record<string, unknown> };
+  return { ...base, body, data: { ...base.data, ...data } } as unknown as Picture;
+};
+
+test('mapPhoto returns null without a position', () => {
+  assert.equal(mapPhoto(placed({}), () => undefined), null);
+  assert.equal(mapPhoto(placed({ location: { name: 'Hanoi' } }), () => undefined), null);
+});
+
+test('mapPhoto links to the picture page and joins two authors as "Andy & Beth"', () => {
+  const m = mapPhoto(placed({ authors: ['andy', 'beth'], location: { name: 'Hanoi', lat: 21.03, lng: 105.85 } }), () => undefined)!;
+  assert.equal(m.author, 'Andy & Beth');
+  assert.deepEqual(m.link, { href: '/pictures/hanoi/', title: 'hanoi' });
+  assert.equal(m.caption, 'The story.');
+  assert.equal(m.when, '5 Mar 2024');
+  assert.equal(m.place, 'Hanoi, Vietnam');
+  assert.equal(m.lat, 21.03);
+  assert.equal(m.media[0].src, '/photos/pictures/x/01-a.jpg');
+  assert.equal(mapPhoto(placed({ authors: ['beth'], location: { name: 'Vietnam', lat: 21.03, lng: 105.85 } }), () => undefined)!.place, 'Vietnam');
+  assert.equal(mapPhoto(placed({ location: { name: 'Open sea', lat: 0, lng: -30 } }), () => undefined)!.place, 'Open sea');
 });

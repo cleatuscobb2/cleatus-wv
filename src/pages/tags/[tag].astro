@@ -10,16 +10,26 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import { TAGS, TAG_LABELS, type Tag } from '../../data/tags.ts';
 import { chronological, tripIdOf, entrySlug, fmtDate, excerpt } from '../../lib/entries.ts';
+import { published, pictureHref, pictureCover } from '../../lib/pictures.ts';
 
 export async function getStaticPaths() {
   const all = await getCollection('entries', ({ data }) => !data.draft);
+  const pics = published(await getCollection('pictures'));
   return TAGS.map((tag) => ({
     params: { tag },
-    props: { tag, entries: chronological(all.filter((e) => e.data.tags.includes(tag))) },
+    props: {
+      tag,
+      entries: chronological(all.filter((e) => e.data.tags.includes(tag))),
+      pictures: pics.filter((p) => p.data.tags.includes(tag)),
+    },
   }));
 }
 
-const { tag, entries } = Astro.props as { tag: Tag; entries: Awaited<ReturnType<typeof getCollection<'entries'>>> };
+const { tag, entries, pictures } = Astro.props as {
+  tag: Tag;
+  entries: Awaited<ReturnType<typeof getCollection<'entries'>>>;
+  pictures: Awaited<ReturnType<typeof getCollection<'pictures'>>>;
+};
 const trips = await getCollection('trips');
 const tripTitle = (id: string) => trips.find((t) => t.id === id)?.data.shortTitle ?? id;
 const label = TAG_LABELS[tag];
@@ -28,10 +38,13 @@ const spanned = new Set(entries.map((e) => tripIdOf(e))).size;
 
 <Base
   title={label}
-  description={entries.length
-    ? `${entries.length} entries tagged ${label}, across ${spanned} trips.`
+  description={entries.length + pictures.length
+    ? [
+        entries.length ? `${entries.length} entries tagged ${label}, across ${spanned} trips` : '',
+        pictures.length ? `${pictures.length} ${pictures.length === 1 ? 'picture' : 'pictures'}` : '',
+      ].filter(Boolean).join(', plus ') + '.'
     : `Entries tagged ${label} — nothing tagged yet.`}
-  noIndex={entries.length === 0}
+  noIndex={entries.length + pictures.length === 0}
 >
   <header class="head">
     <p class="ui head__kicker"><a href="/tags/">Tags</a></p>
@@ -39,9 +52,12 @@ const spanned = new Set(entries.map((e) => tripIdOf(e))).size;
     {entries.length > 0 && (
       <p class="mono head__meta">{entries.length} entries across {spanned} trips</p>
     )}
+    {pictures.length > 0 && (
+      <p class="mono head__meta">{pictures.length} {pictures.length === 1 ? 'picture' : 'pictures'}</p>
+    )}
   </header>
 
-  {entries.length > 0 ? (
+  {entries.length > 0 && (
     <ol class="list">
       {entries.map((e) => (
         <li>
@@ -53,7 +69,26 @@ const spanned = new Set(entries.map((e) => tripIdOf(e))).size;
         </li>
       ))}
     </ol>
-  ) : (
+  )}
+
+  {pictures.length > 0 && (
+    <section class="pics" aria-label="Pictures">
+      <h2 class="ui pics__head">Pictures</h2>
+      <ul class="pics__grid">
+        {pictures.map((p) => (
+          <li>
+            <a href={pictureHref(p)}>
+              <img src={pictureCover(p)} alt="" width={p.data.photos[0].w} height={p.data.photos[0].h} loading="lazy" decoding="async" />
+              <span class="list__title">{p.data.title}</span>
+              <span class="mono pics__when">{fmtDate(p.data.date)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+
+  {entries.length + pictures.length === 0 && (
     <p class="empty">
       Nothing carries this tag yet. Add <code class="mono">tags: ["{tag}"]</code> to an
       entry's frontmatter and it will appear here.
@@ -88,6 +123,16 @@ const spanned = new Set(entries.map((e) => tripIdOf(e))).size;
     display: block; margin-top: 0.2rem; color: var(--color-stone);
     font-size: 0.9375rem; line-height: 1.45;
   }
+  .pics { max-width: 52rem; margin: 2.25rem auto 0; padding: 0 clamp(1rem, 4vw, 3rem); }
+  .pics__head { font-size: var(--text-step-0); margin: 0 0 0.9rem; color: var(--color-stone); }
+  .pics__grid {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
+  .pics__grid a { display: block; text-decoration: none; }
+  .pics__grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--color-rule); }
+  .pics__grid a:hover .list__title { text-decoration: underline; }
+  .pics__when { display: block; color: var(--color-stone); font-size: var(--text-step--1); }
   .empty {
     max-width: 52rem; margin: 1.75rem auto 0;
     padding: 0 clamp(1rem, 4vw, 3rem); color: var(--color-stone);

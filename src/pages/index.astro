@@ -21,6 +21,7 @@ import mosaicOg from '../assets/home-og.png';
 import { fmtRange, chronological, tripIdOf, entrySlug, routeNodes } from '../lib/entries.ts';
 import { firstPhoto } from '../lib/journey.ts';
 import { cover } from '../lib/covers.ts';
+import { published } from '../lib/pictures.ts';
 import { travelMetrics } from '../lib/travel.ts';
 import { beenTo } from '../data/been-to.ts';
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
@@ -66,22 +67,33 @@ const film = trips.map((t) => ({
 
 // The map: how far it reaches, and a reel of what is pinned to it.
 const travel = travelMetrics(taken.map((t) => t.data), beenTo(now), now);
-const pinned = (await getCollection('instagram'))
-  .filter((p) => p.data.lat != null && p.data.lng != null)
-  .sort((a, b) => a.data.date.localeCompare(b.data.date));
+const pinned = [
+  ...(await getCollection('instagram'))
+    .filter((p) => p.data.lat != null && p.data.lng != null)
+    .map((p) => ({
+      day: p.data.date, key: p.data.place ?? p.id,
+      src: cover(p.data.media[0].thumb), label: [p.data.place, p.data.date.slice(0, 4)].filter(Boolean).join(', '),
+    })),
+  // Pictures with a place join the reel.
+  ...published(await getCollection('pictures'))
+    .filter((p) => p.data.location?.lat != null && p.data.location?.lng != null)
+    .map((p) => ({
+      day: p.data.date.toISOString().slice(0, 10), key: p.data.location!.name,
+      src: cover(p.data.photos[0].src), label: `${p.data.location!.name}, ${p.data.date.getUTCFullYear()}`,
+    })),
+].sort((a, b) => a.day.localeCompare(b.day));
 const reel = (() => {
   // One picture a place, then an even spread across the years.
   const seen = new Set<string>();
   const one = pinned.filter((p) => {
-    const key = p.data.place ?? p.id;
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (seen.has(p.key)) return false;
+    seen.add(p.key);
     return true;
   });
   const want = Math.min(24, one.length);
   return Array.from({ length: want }, (_, i) => one[Math.round((i * (one.length - 1)) / Math.max(1, want - 1))]).map((p) => ({
-    src: cover(p.data.media[0].thumb),
-    label: [p.data.place, p.data.date.slice(0, 4)].filter(Boolean).join(', '),
+    src: p.src,
+    label: p.label,
   }));
 })();
 

@@ -6,6 +6,8 @@
 import type { CollectionEntry } from 'astro:content';
 import { checkBody, renderPreview } from '../admin/mdx.ts';
 import { cover } from './covers.ts';
+import { countryOf } from './country-at.ts';
+import { COUNTRY_NAMES } from '../data/trip-meta.ts';
 
 export type Picture = CollectionEntry<'pictures'>;
 
@@ -42,4 +44,36 @@ export function updateHtml(text: string): string {
   const { problems, tree } = checkBody(text);
   if (tree && !problems.length) return renderPreview(tree);
   return text.split(/\n{2,}/).filter((s) => s.trim()).map((s) => `<p>${escapeHtml(s.trim())}</p>`).join('\n');
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Hanoi, Vietnam": the place's name and the country its coordinates fall in (never the name twice). */
+export function placeLine(p: Picture): string {
+  const loc = p.data.location;
+  if (!loc) return '';
+  const cc = loc.lat != null && loc.lng != null ? countryOf(loc.lng, loc.lat) : null;
+  const country = cc ? COUNTRY_NAMES[cc] : undefined;
+  return country && country !== loc.name ? `${loc.name}, ${country}` : loc.name;
+}
+
+/**
+ * A picture as one record of the map's "photos" layer, the shape map-data.json
+ * builds for Instagram posts. Null when the picture has no position.
+ */
+export function mapPhoto(p: Picture, _tripTitle: (id: string) => string | undefined) {
+  const loc = p.data.location;
+  if (loc?.lat == null || loc.lng == null) return null;
+  const d = p.data.date;
+  const names = { andy: 'Andy', beth: 'Beth' } as const;
+  return {
+    lat: loc.lat,
+    lng: loc.lng,
+    author: p.data.authors.map((a) => names[a]).join(' & '),
+    caption: storyExcerpt(p.body ?? ''),
+    when: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
+    place: placeLine(p),
+    link: { href: pictureHref(p), title: p.data.title },
+    media: p.data.photos.map((x) => ({ src: x.src, thumb: cover(x.src) })),
+  };
 }

@@ -22,6 +22,7 @@ import { COUNTRY_NAMES, COUNTRY_NUMERIC, POINT_MARKERS } from '../data/trip-meta
 import { beenTo, yearSpans, FLAGS } from '../data/been-to.ts';
 import { kindsOf, type Kind } from '../lib/journey.ts';
 import { buildPlaces } from '../lib/places.ts';
+import { published, mapPhoto } from '../lib/pictures.ts';
 import { entrySlug, fmtDateShort, tripIdOf, chronological } from '../lib/entries.ts';
 
 export async function GET() {
@@ -203,7 +204,7 @@ export async function GET() {
     });
 
   // --- Instagram posts: only the pinned ones go on the map ----------------------------
-  const photos = (await getCollection('instagram'))
+  const instagramPhotos = (await getCollection('instagram'))
     .filter((p) => p.data.lat != null && p.data.lng != null)
     .sort((a, b) => a.data.date.localeCompare(b.data.date))
     .map((p) => {
@@ -213,6 +214,7 @@ export async function GET() {
         ? located.find((e) => tripIdOf(e) === p.data.trip && entrySlug(e) === p.data.entry)?.data.title
         : undefined;
       return {
+        day: p.data.date,
         lat: p.data.lat, lng: p.data.lng, author: p.data.author, caption: p.data.caption,
         when: p.data.dateLabel ?? `${fmtDateShort(d)} ${d.getUTCFullYear()}`,
         place: [p.data.place, p.data.country ? COUNTRY_NAMES[p.data.country] ?? '' : ''].filter(Boolean).join(', '),
@@ -224,6 +226,14 @@ export async function GET() {
         ...(p.data.icon ? { icon: p.data.icon } : {}),
       };
     });
+  // Pictures with a place join the same layer, then the whole list is put in date order again.
+  const picturePhotos = published(await getCollection('pictures')).flatMap((p) => {
+    const m = mapPhoto(p, tripShort);
+    return m ? [{ day: p.data.date.toISOString().slice(0, 10), ...m }] : [];
+  });
+  const photos = [...instagramPhotos, ...picturePhotos]
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map(({ day: _day, ...rest }) => rest);
 
   // --- US states they've been to (home isn't among the countries) --------------------
   const states = (feature(usStates as never, (usStates as never as { objects: { states: unknown } }).objects.states) as unknown as {

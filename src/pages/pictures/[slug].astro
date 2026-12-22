@@ -7,7 +7,7 @@ import { getCollection, render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import { fmtDate, AUTHOR_NAMES } from '../../lib/entries.ts';
 import { TAG_ICONS, TAG_LABELS } from '../../data/tags.ts';
-import { published, storyExcerpt, updateHtml } from '../../lib/pictures.ts';
+import { published, storyExcerpt, updateHtml, placeLine } from '../../lib/pictures.ts';
 
 export async function getStaticPaths() {
   const all = published(await getCollection('pictures'));
@@ -52,7 +52,7 @@ const jsonLd = {
     <p class={`byline byline--${d.authors[0]}`}>
       <span class="ui byline__who">{d.authors.map((a) => AUTHOR_NAMES[a]).join(' & ')}</span>
       <span class="mono byline__when">{fmtDate(d.date)}</span>
-      {d.location && <span class="ui byline__where">📍 {d.location.name}</span>}
+      {d.location && <span class="ui byline__where">📍 {placeLine(picture)}</span>}
     </p>
 
     <div class="shots">

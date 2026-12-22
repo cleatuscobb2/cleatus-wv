@@ -11,7 +11,7 @@
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
-import { checkPicture, pictureEdits, picturePath, readPicture, PictureError } from '../picture.ts';
+import { checkPicture, pictureEdits, picturePath, PictureError } from '../picture.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
@@ -55,11 +55,6 @@ export const POST: APIRoute = async ({ request }) => {
   try { current = await store.read(picturePath(slug)); } catch { current = null; }
   if (isNew && current) return json({ error: 'a picture already has that web address' }, 409);
   if (!isNew && !current) return json({ error: 'not a picture' }, 404);
-  if (current) {
-    try { readPicture(current.text); } catch (e) {
-      return json({ error: `the saved picture can't be read: ${(e as Error).message}` }, 500);
-    }
-  }
 
   let plan;
   try {

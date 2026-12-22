@@ -14,14 +14,19 @@ import { makeGate } from './data.ts';
 import type { Source } from './data.ts';
 import type { AnalyticsData, PageDetail, Series } from './types.ts';
 
-export interface SelData { series: Series | null; page: PageDetail | null; loading: boolean; error: string | null }
+/**
+ * The selection's own numbers. `for` names the selection `series` and `page`
+ * belong to (null when there are none): while a new pick loads, the previous
+ * pick's data stays on screen, so check `for` before drawing it under a badge.
+ */
+export interface SelData { series: Series | null; page: PageDetail | null; loading: boolean; error: string | null; for: Sel | null }
 export interface Store {
   view: View; dispatch(a: Action): void; data: AnalyticsData | null; loading: boolean; error: string | null; retry(): void;
   sel: SelData; source: Source; titleOf(path: string): string; label(sel: Sel): string;
 }
 
 const Ctx = createContext<Store | null>(null);
-const NO_SEL: SelData = { series: null, page: null, loading: false, error: null };
+const NO_SEL: SelData = { series: null, page: null, loading: false, error: null, for: null };
 const message = (e: unknown) => (e instanceof Error && e.message) || "Couldn't read the numbers.";
 
 export function AnalyticsProvider({ source, children }: { source: Source; children: ReactNode }) {
@@ -71,8 +76,9 @@ export function AnalyticsProvider({ source, children }: { source: Source; childr
     const s: Sel = { kind: selKind, key: selKey };
     setSel((prev) => ({ ...prev, page: selKind === 'page' ? prev.page : null, loading: true, error: null }));
     Promise.all([source.series(s, view.days), selKind === 'page' ? source.page(selKey, view.days) : Promise.resolve(null)]).then(
-      ([series, page]) => { if (selGate.current(id)) setSel({ series, page, loading: false, error: null }); },
-      (e) => { if (selGate.current(id)) setSel((prev) => ({ ...prev, loading: false, error: message(e) })); },
+      ([series, page]) => { if (selGate.current(id)) setSel({ series, page, loading: false, error: null, for: s }); },
+      // A failed pick must not leave the previous pick's numbers under the new badge.
+      (e) => { if (selGate.current(id)) setSel({ series: null, page: null, loading: false, error: message(e), for: s }); },
     );
   }, [source, selKind, selKey, view.days, tick, selGate]);
 

@@ -7,7 +7,7 @@ export interface Column { key: SortKey; label: string; title?: string; phone: bo
 
 const num = (n: number | undefined) => (Number.isFinite(n) ? (n as number) : 0);
 
-// Wording from analytics-client.ts. `phone` columns stay on screen under 900px.
+// Wording from the old analytics page. `phone` columns stay on screen under 900px.
 export const COLUMNS: Column[] = [
   { key: 'views', label: 'Views', phone: true, value: (p) => num(p.views), show: (p) => fmt(num(p.views)) },
   { key: 'time', label: 'Avg time', title: 'Average time actively reading', phone: true, value: (p) => num(p.avgSecs), show: (p) => dur(num(p.avgSecs)) },

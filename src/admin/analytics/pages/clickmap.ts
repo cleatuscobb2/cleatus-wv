@@ -5,7 +5,7 @@ export const VIEWPORTS = { phone: 390, tablet: 820, desktop: 1280 } as const;
 export type Device = keyof typeof VIEWPORTS;
 export const DEVICES: Device[] = ['phone', 'tablet', 'desktop'];
 
-// Copied from analytics-client.ts.
+// Copied from the old hand-built analytics script (retired in the rework).
 export const KIND_LABEL: Record<string, string> = {
   link: 'Link', out: 'Outside link', ui: 'Button', photo: 'Photo', instagram: 'Instagram photo', map: 'Map', dead: 'Nothing there', 'dead-photo': "Photo that doesn't open",
 };

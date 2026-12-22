@@ -247,3 +247,13 @@ on it at their ends.
 A near-black page with one bright accent is a stock look; here it is the headlamp idea §1
 set out before any of this, so it stays. The tracked-caps mono labels, middle-dot strings
 and trailing arrows were defaults rather than choices, and those are what this pass removes.
+
+## 8. Admin analytics
+
+The admin analytics page is the one dark, data-dense page; it breaks §6.4's counter ban on purpose.
+
+- **Surfaces.** Page ground `#12161c`, panels `#171c23` with a 1px `#2a323c` border. Text `#edf1f3`, secondary text `#7b8592`, clickable text rime `#7fd8e8`.
+- **Colour roles** (`VIZ` in `src/admin/analytics/palette.ts`, exposed as `--an-*`): `series` teal for the one thing plotted, `context` grey for comparison and de-emphasis, a five-step `heat` ramp for intensity, and `good`/`warn`/`poor` for status (always with an icon and a label).
+- **Headlamp.** Gold `#ffc24b` marks only the current selection: the chip, the selected row, bar, node or globe dots. Never decoration.
+- **Count-up.** The KPI numbers count up over 700ms with an ease-out, once per change of value. This overrides §6.4's counter ban for this page only; `prefers-reduced-motion` turns it off.
+- **Changing colours.** Edit `palette.ts` only, then re-check with the dataviz skill's `scripts/validate_palette.js` (dark mode, surface `#171c23`).

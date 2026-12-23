@@ -86,6 +86,8 @@ const shownTeasers = teasers.slice(0, 4);
 
 // --- the mood strip: one column per entry ------------------------------------------------
 const rated = entries.some((e) => METERS.some((m) => e.data.meters[m] != null)) || cried.length > 0;
+/** A meter gets a row only if this trip rated it somewhere: "fun" is newer than most trips. */
+const moodMeters = METERS.filter((m) => entries.some((e) => e.data.meters[m] != null));
 const label = (e: Entry) => (e.data.day != null ? `Day ${e.data.day}` : fmtDateShort(e.data.date));
 const columnLabel = (e: Entry) => [
   `${label(e)}: ${e.data.title}.`,
@@ -191,14 +193,14 @@ const jsonLd = {
     {rated && (
       <div class="mood">
         <h2 class="ui panel__sub">How it felt, entry by entry</h2>
-        <div class="mood__grid" style={`--n:${entries.length}`}>
+        <div class="mood__grid" style={`--n:${entries.length};--rows:${moodMeters.length + 1}`}>
           <span class="ui mood__row-label" aria-hidden="true">{KIND_ICONS.cried} Beth cried</span>
-          {METERS.map((m) => <span class="ui mood__row-label" style={`grid-row:${METERS.indexOf(m) + 2}`} aria-hidden="true">{METER_ICONS[m]} {METER_LABELS[m]}</span>)}
+          {moodMeters.map((m, row) => <span class="ui mood__row-label" style={`grid-row:${row + 2}`} aria-hidden="true">{METER_ICONS[m]} {METER_LABELS[m]}</span>)}
           {entries.map((e, i) => (
             <a href={href(e)} class="mood__col" style={`grid-column:${i + 2}`} title={columnLabel(e)}>
               <span class="sr-only">{columnLabel(e)}</span>
               <span class="mood__cell mood__cell--cried" aria-hidden="true">{e.data.bethCried ? KIND_ICONS.cried : ''}</span>
-              {METERS.map((m) => (
+              {moodMeters.map((m) => (
                 <span class="mood__cell" data-level={e.data.meters[m] ?? ''} aria-hidden="true"></span>
               ))}
             </a>
@@ -483,12 +485,12 @@ const jsonLd = {
   .mood__grid {
     display: grid;
     grid-template-columns: 6.5rem repeat(var(--n), minmax(0, 1fr));
-    grid-template-rows: repeat(5, 1.05rem);
+    grid-template-rows: repeat(var(--rows, 5), 1.05rem);
     gap: 3px 2px;
   }
   .mood__row-label { grid-column: 1; font-size: var(--text-step--2); color: var(--color-stone-on-dark); align-self: center; white-space: nowrap; }
   .mood__col {
-    grid-row: 1 / span 5;
+    grid-row: 1 / -1;
     display: grid;
     grid-template-rows: subgrid;
     text-decoration: none;

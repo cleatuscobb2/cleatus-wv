@@ -48,8 +48,8 @@ export interface Seg {
   m: number;
   /** Character for character the same in both, so positions carry straight across. */
   x: boolean;
-  /** Inside a quoted attribute (a photo caption), where a " would end it. */
-  q?: boolean;
+  /** Inside a quoted attribute (a photo caption): the quote mark that would end it. */
+  q?: string;
 }
 
 /** A mistake placed in a box's own text. */
@@ -74,8 +74,20 @@ export interface Issue {
 /** A line break inside a paragraph reads as a space. */
 const flat = (s: string) => s.replace(/\n/g, ' ');
 
-/** Would break the page (or the caption's quotes) if dropped into the text. */
-const unsafe = (r: string, quoted: boolean) => /[<>{}\\\n\r]/.test(r) || (quoted && r.includes('"'));
+/** Characters Markdown gives a meaning to. A fix may not bring in one the flagged text didn't have. */
+const MARKUP = /[`*_[\]|~]/;
+
+/** Would break the page (or the caption's quotes), or turn words into markup, if dropped into the text. */
+const unsafe = (r: string, flagged: string, quote: string) =>
+  /[<>{}\\\n\r]/.test(r)
+  || (!!quote && r.includes(quote))
+  || [...r].some((ch) => MARKUP.test(ch) && !flagged.includes(ch));
+
+/**
+ * What stops being words when a line starts with it: `import` and `export`
+ * (the page would try to run them and fail to build), a heading, a list, a quote.
+ */
+const LINE_START = /^(?:(?:import|export)(?=\s|$)|#{1,6}(?=\s|$)|[-+*>](?=\s|$)|\d{1,9}[.)](?=\s|$))/;
 
 const CONTEXT = 48;
 
@@ -109,10 +121,14 @@ export function locate(matches: Match[], text: string, segs: Seg[], sources: Rec
     if (source == null || start < 0 || end > source.length || end <= start) continue;
 
     const here = source.slice(start, end);
-    const fixable = here.length === flagged.length && flat(here) === flat(flagged);
-    const quoted = over.some((g) => g.q);
+    // A backslash just before it is escaping its first character: taking that away would leave the backslash showing.
+    const fixable = here.length === flagged.length && flat(here) === flat(flagged) && source[start - 1] !== '\\';
+    const q = over.find((g) => g.q)?.q;
+    const quote = typeof q === 'string' ? q : q ? '"' : '';
+    const lineStart = /^[ \t>]*$/.test(source.slice(source.lastIndexOf('\n', start - 1) + 1, start));
+    const rest = source.slice(end, end + 12);
     const replacements = [...new Set(m.replacements.filter((r) => typeof r === 'string'))]
-      .filter((r) => r !== flagged && !unsafe(r, quoted))
+      .filter((r) => r !== flagged && !unsafe(r, flagged, quote) && !(lineStart && LINE_START.test(r + rest)))
       .slice(0, 3);
 
     // Context stops at the block's edges, which are the blank lines in the reading text.

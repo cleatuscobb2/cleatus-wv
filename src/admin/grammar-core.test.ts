@@ -90,9 +90,58 @@ test('locate drops replacements that could break the page', () => {
   const risky = ['the', '<b>', '{x}', 'a\\b', 'two\nlines', 'teh', 'the', 'say "the"', '', 'fourth'];
   const [plain] = locate([match(text, 'teh', { replacements: risky })], text, whole(text), { body: text });
   assert.deepEqual(plain.replacements, ['the', 'say "the"', '']);
-  const quoted: Seg[] = [{ ...whole(text)[0], q: true }];
+  const quoted: Seg[] = [{ ...whole(text)[0], q: '"' }];
   const [caption] = locate([match(text, 'teh', { replacements: risky })], text, quoted, { body: text });
   assert.deepEqual(caption.replacements, ['the', '', 'fourth']);
+});
+
+test('in a caption, the quote mark that would end it is the one that is kept out', () => {
+  const text = 'Beths hat';
+  const fixes = { replacements: ["Beth's", 'Beth’s', 'the "Beth"'] };
+  const inside = (q: string): Seg[] => [{ ...whole(text)[0], q }];
+  const [single] = locate([match(text, 'Beths', fixes)], text, inside("'"), { body: text });
+  assert.deepEqual(single.replacements, ['Beth’s', 'the "Beth"']);
+  const [double] = locate([match(text, 'Beths', fixes)], text, inside('"'), { body: text });
+  assert.deepEqual(double.replacements, ["Beth's", 'Beth’s']);
+});
+
+test('a fix may not turn the start of a line into something the page would run or lay out', () => {
+  const fixesFor = (source: string, flagged: string, replacements: string[]) =>
+    locate([match(source, flagged, { replacements })], source, whole(source), { body: source })[0].replacements;
+  // `export …` or `import …` at the start of a line is code to MDX, and the build fails on it.
+  assert.deepEqual(fixesFor('exprot prices rose', 'exprot', ['export', 'Export', 'expert']), ['Export', 'expert']);
+  assert.deepEqual(fixesFor('Intro.\n\nimprot duty rose', 'improt', ['import', 'imports']), ['imports']);
+  assert.deepEqual(fixesFor('We export tea', 'We ', ['', 'They ']), ['They ']);
+  // …but only there.
+  assert.deepEqual(fixesFor('We exprot tea', 'exprot', ['export']), ['export']);
+  // A heading, a list and a numbered list.
+  assert.deepEqual(fixesFor('No 1 on the list', 'No', ['#', 'Number']), ['Number']);
+  assert.deepEqual(fixesFor('– a dash to begin', '–', ['-', '—']), ['—']);
+  assert.deepEqual(fixesFor('1, then two', '1,', ['1.', 'One,']), ['One,']);
+  // Inside a quote too: the marker is not what the line starts with.
+  assert.deepEqual(fixesFor('> exprot prices', 'exprot', ['export', 'expert']), ['expert']);
+});
+
+test('a fix may not bring in markup the flagged words did not have', () => {
+  const text = 'so good, 5 * stars';
+  const [plain] = locate([match(text, 'good', { replacements: ['*good*', '_good_', '`good`', '[good]', 'go|od', '~good~', 'great'] })], text, whole(text), { body: text });
+  assert.deepEqual(plain.replacements, ['great']);
+  const [kept] = locate([match(text, '5 * stars', { replacements: ['5 * star', '5 ** stars'] })], text, whole(text), { body: text });
+  assert.deepEqual(kept.replacements, ['5 * star', '5 ** stars']);
+});
+
+test('text that starts on an escaped character is shown but not fixed with one tap', () => {
+  // Box: "five \\*stars"  →  read as "five *stars"
+  const source = 'five \\*stars';
+  const text = 'five *stars';
+  const segs: Seg[] = [
+    { p: 0, n: 5, f: 'body', s: 0, m: 5, x: true },
+    { p: 5, n: 6, f: 'body', s: 6, m: 6, x: true },
+  ];
+  const [escaped] = locate([match(text, '*stars', { replacements: ['stars'] })], text, segs, { body: source });
+  assert.equal(escaped.fixable, false);
+  const [after] = locate([match(text, 'stars', { replacements: ['star'] })], text, segs, { body: source });
+  assert.equal(after.fixable, true);
 });
 
 test('context stops at the edges of the block', () => {

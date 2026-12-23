@@ -107,7 +107,7 @@ type Node = {
 type Pos = { start: { offset?: number }; end: { offset?: number } };
 
 /** Pieces of one passage as they are gathered: text, and where it came from (null: not checked). */
-type Piece = { text: string; runs: Run[] | null; quoted?: boolean };
+type Piece = { text: string; runs: Run[] | null; quote?: string };
 
 /** The runs for one text node, falling back to "somewhere in here" when it can't be lined up. */
 export function runsOf(value: string, source: string, at: number, end: number): Run[] {
@@ -143,20 +143,20 @@ function inline(node: Node, source: string, out: Piece[]) {
   }
 }
 
-/** A string attribute's text and where it sits between its quotes (null runs: can't tell). */
-export function attributeRuns(node: unknown, name: string, source: string): { value: string; runs: Run[] | null } | null {
+/** A string attribute's text, where it sits between its quotes (null runs: can't tell), and which quote mark it uses. */
+export function attributeRuns(node: unknown, name: string, source: string): { value: string; runs: Run[] | null; quote: string } | null {
   const a = (node as Node).attributes?.find((x) => x.type === 'mdxJsxAttribute' && x.name === name);
   const from = a?.position?.start.offset;
   const to = a?.position?.end.offset;
   if (!a || typeof a.value !== 'string' || !a.value.trim()) return null;
-  if (from == null || to == null) return { value: a.value, runs: null };
+  if (from == null || to == null) return { value: a.value, runs: null, quote: '"' };
   const head = /^[^\s=]+\s*=\s*["']/.exec(source.slice(from, to))?.[0];
-  return { value: a.value, runs: head ? runsOf(a.value, source, from + head.length, to - 1) : null };
+  return { value: a.value, runs: head ? runsOf(a.value, source, from + head.length, to - 1) : null, quote: head?.slice(-1) ?? '"' };
 }
 
 function attribute(node: Node, name: string, source: string): Piece | null {
   const a = attributeRuns(node, name, source);
-  return a && { text: a.value, runs: a.runs, quoted: true };
+  return a && { text: a.value, runs: a.runs, quote: a.quote };
 }
 
 function blocks(node: Node, source: string, out: Piece[][]) {
@@ -229,7 +229,7 @@ export function extract(fields: Field[], trees: Record<string, Root | undefined>
       let at = offset;
       for (const piece of pieces) {
         for (const r of piece.runs ?? []) {
-          segs.push({ p: at + r.v, n: r.n, f: field.id, s: r.s, m: r.m, x: r.x, ...(piece.quoted ? { q: true } : {}) });
+          segs.push({ p: at + r.v, n: r.n, f: field.id, s: r.s, m: r.m, x: r.x, ...(piece.quote ? { q: piece.quote } : {}) });
         }
         at += piece.text.length;
       }

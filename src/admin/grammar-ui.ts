@@ -55,9 +55,10 @@ type Item = Issue & {
   state: 'open' | 'fixed' | 'kept';
   order: number;
   label: string;
-  /** While fixed: what was there, and what replaced it. */
+  /** While fixed: what was there, what replaced it, and the characters either side of it. */
   was?: string;
   used?: string;
+  around?: string;
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -100,25 +101,42 @@ export function grammar(opts: Options): Grammar {
   };
   const sort = () => items.sort((a, b) => a.order - b.order || a.start - b.start);
 
-  // ---- keeping up with typing -------------------------------------------------
+  // ---- keeping up with the boxes ---------------------------------------------
+
+  /**
+   * Carry every spot across whatever has changed in a box since it was last
+   * looked at. Typing is caught as it happens, but a page also writes to its
+   * own boxes without saying so (a photo dropped into the text, photo paths
+   * following a new title) — so this also runs before anything acts on a
+   * position. True when the list needs drawing again.
+   */
+  function sync(id: string): boolean {
+    const t = targets.get(id);
+    const before = snap.get(id);
+    if (!t || before == null || !t.el.isConnected) return false;
+    const now = t.el.value;
+    if (before === now) return false;
+    const had = items.length;
+    items = shift(items, id, before, now);
+    snap.set(id, now);
+    const wasFresh = checked === 'fresh';
+    if (wasFresh) checked = 'stale';
+    return wasFresh || items.length !== had;
+  }
+
+  const syncAll = () => [...targets.keys()].map(sync).some(Boolean);
 
   function watch(t: Target) {
     if (listening.has(t.el)) return;
     listening.add(t.el);
     t.el.addEventListener('input', () => {
       const id = [...targets].find(([, x]) => x.el === t.el)?.[0];
-      if (id == null) return;
-      const before = snap.get(id);
-      const now = t.el.value;
-      if (before == null || before === now) return;
-      const had = items.length;
-      items = shift(items, id, before, now);
-      snap.set(id, now);
-      const wasFresh = checked === 'fresh';
-      if (wasFresh) checked = 'stale';
-      if (wasFresh || items.length !== had) draw();
+      if (id != null && sync(id)) draw();
     });
   }
+
+  /** The few characters either side of a range: enough to tell whether it is still the same place. */
+  const around = (value: string, start: number, end: number) => `${value.slice(Math.max(0, start - 6), start)}\u0000${value.slice(end, end + 6)}`;
 
   /** Change a box's text ourselves, carry every other spot across, and let the page know. */
   function replace(item: Item, el: HTMLInputElement | HTMLTextAreaElement, text: string) {
@@ -180,7 +198,7 @@ export function grammar(opts: Options): Grammar {
         return;
       }
 
-      const res = await post({ fields: now.map((t) => ({ id: t.id, text: sent[t.id], mdx: !!t.mdx })) });
+      const res = await post({ fields: now.filter((t) => sent[t.id].trim()).map((t) => ({ id: t.id, text: sent[t.id], mdx: !!t.mdx })) });
       if (!res.ok) throw new Error('The check couldn’t run just now. Try again in a moment.');
       const out = (await res.json()) as { engine: string; text: string; segs: Seg[]; kept: string[]; unread: string[]; matches?: Match[]; note?: string };
 
@@ -194,7 +212,9 @@ export function grammar(opts: Options): Grammar {
       ].filter(Boolean).join(' ');
       const matches = out.matches ?? await languageTool(out.text);
 
-      const found = withoutKept(locate(matches, out.text, out.segs, sent), kept).filter((i) => !dismissed.includes(keyOf(i)));
+      // A remembered word is dropped before anything is placed, so it can't crowd out a real mistake it overlaps.
+      const known = (m: Match) => isDictionary(m.rule) && kept.has(keepable(out.text.slice(m.offset, m.offset + m.length)) ?? '');
+      const found = withoutKept(locate(matches.filter((m) => !known(m)), out.text, out.segs, sent), kept).filter((i) => !dismissed.includes(keyOf(i)));
       finish(found, now, sent);
     } catch (e) {
       opts.status.textContent = (e as Error).message || 'The check couldn’t run just now.';
@@ -237,6 +257,7 @@ export function grammar(opts: Options): Grammar {
     item.used = replacement;
     item.state = 'fixed';
     replace(item, el, replacement);
+    item.around = around(el.value, item.start, item.end);
   }
 
   function undo(item: Item) {
@@ -253,9 +274,11 @@ export function grammar(opts: Options): Grammar {
     }
     const el = boxOf(item);
     if (!el || item.was == null || el.value.slice(item.start, item.end) !== item.used) return gone(item);
+    // Where something was taken out there is nothing left to recognise the place by, so go by its neighbours.
+    if (!item.used && around(el.value, item.start, item.end) !== item.around) return gone(item);
     const was = item.was;
     item.state = 'open';
-    item.was = item.used = undefined;
+    item.was = item.used = item.around = undefined;
     replace(item, el, was);
   }
 
@@ -304,22 +327,51 @@ export function grammar(opts: Options): Grammar {
     }
   }
 
+  /**
+   * How far down a text box a position is. Measured on a hidden copy of the box,
+   * so the box itself — and what Ctrl+Z remembers of it — is left alone.
+   */
+  function topOf(el: HTMLTextAreaElement, at: number): number {
+    const style = getComputedStyle(el);
+    const copy = document.createElement('div');
+    for (const p of [
+      'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'letter-spacing', 'word-spacing', 'line-height',
+      'text-transform', 'text-indent', 'tab-size', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+    ]) copy.style.setProperty(p, style.getPropertyValue(p));
+    Object.assign(copy.style, {
+      position: 'absolute', left: '-9999px', top: '0', visibility: 'hidden', boxSizing: 'border-box', border: '0',
+      width: `${el.clientWidth}px`, whiteSpace: 'pre-wrap', overflowWrap: 'break-word',
+    });
+    copy.textContent = el.value.slice(0, at);
+    const here = document.createElement('span');
+    here.textContent = '\u200b';
+    copy.append(here);
+    document.body.append(copy);
+    const y = here.offsetTop;
+    copy.remove();
+    return y;
+  }
+
   /** Put the cursor on it in its box, scrolled into view. */
   function goTo(item: Item) {
     const el = boxOf(item);
     if (!el) return gone(item);
-    if (el instanceof HTMLTextAreaElement) {
-      // How far down the box this text is: measure the box with only what comes before it.
-      const whole = el.value;
-      const keepScroll = el.scrollTop;
-      el.value = whole.slice(0, item.start);
-      const y = el.scrollHeight;
-      el.value = whole;
-      el.scrollTop = y > el.clientHeight ? Math.max(0, y - el.clientHeight / 2) : keepScroll;
-    }
     el.focus({ preventScroll: true });
     el.setSelectionRange(item.start, item.end);
-    el.scrollIntoView({ block: 'nearest' });
+    if (el instanceof HTMLTextAreaElement) {
+      const y = topOf(el, item.start);
+      // Inside the box, if the box scrolls…
+      if (y < el.scrollTop || y > el.scrollTop + el.clientHeight - 48) el.scrollTop = Math.max(0, y - el.clientHeight / 2);
+      // …and on the page, if the box is taller than the screen.
+      const line = el.getBoundingClientRect().top + el.clientTop + y - el.scrollTop;
+      if (line < 80 || line > window.innerHeight - 120) {
+        el.scrollIntoView({ block: 'nearest' });
+        const after = el.getBoundingClientRect().top + el.clientTop + y - el.scrollTop;
+        if (after < 80 || after > window.innerHeight - 120) window.scrollBy({ top: after - window.innerHeight / 2 });
+      }
+    } else {
+      el.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   /** Show where it is without bringing up the keyboard: in the preview if it's there. */
@@ -471,16 +523,25 @@ export function grammar(opts: Options): Grammar {
       const words = [...new Set(items.filter((i) => i.kind === 'name' && i.state === 'open').map((i) => keepable(i.text)).filter((w): w is string => !!w))];
       return void (words.length && remember(words));
     }
-    const item = byId(Number(btn.closest<HTMLElement>('[data-g]')?.dataset.g));
-    if (!item) return;
-    if (btn.dataset.show != null) return show(item);
-    if (btn.dataset.goto != null) { closePop(); return goTo(item); }
-    if (btn.dataset.fix != null) fix(item, item.replacements[Number(btn.dataset.fix)] ?? '');
-    else if (btn.dataset.undo != null) undo(item);
-    else if (btn.dataset.keep != null) keep(item);
-    else return;
-    draw();
-    opts.preview?.refresh();
+    // Which one, read before the list can be drawn again; then catch up with the boxes before acting on a position.
+    const id = Number(btn.closest<HTMLElement>('[data-g]')?.dataset.g);
+    const what = btn.dataset;
+    const moved = syncAll();
+    const redraw = () => { draw(); opts.preview?.refresh(); };
+    const item = byId(id);
+    if (!item) return void (moved && redraw());
+    if (what.show != null || what.goto != null) {
+      if (moved) redraw();
+      if (what.goto != null) closePop();
+      return what.goto != null ? goTo(item) : show(item);
+    }
+    if (what.fix != null) fix(item, item.replacements[Number(what.fix)] ?? '');
+    else if (what.undo != null) undo(item);
+    else if (what.keep != null) keep(item);
+    else return void (moved && redraw());
+    // A fix to one box can make the page rewrite another (a new title moves the photo paths).
+    syncAll();
+    redraw();
   }
 
   opts.list.addEventListener('click', onClick);
@@ -506,9 +567,15 @@ export function grammar(opts: Options): Grammar {
   }
 
   return {
-    marks: (field) => items.filter((i) => i.field === field && i.state === 'open' && i.end > i.start).map((i) => [i.start, i.end, i.id, i.kind]),
+    marks(field) {
+      if (sync(field)) draw();
+      return items.filter((i) => i.field === field && i.state === 'open' && i.end > i.start).map((i) => [i.start, i.end, i.id, i.kind]);
+    },
     rendered() { labelMarks(); syncPop(); },
-    state: () => ({ checked, open: open().length }),
+    state() {
+      if (syncAll()) draw();
+      return { checked, open: open().length };
+    },
     run,
   };
 }

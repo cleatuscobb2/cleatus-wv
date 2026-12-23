@@ -31,11 +31,14 @@ import { countHit, kvPipeline } from '../kv.ts';
 export const prerender = false;
 
 const KEEP = 'grammar:keep';
-const MAX_FIELDS = 80;
+/** A picture can have 60 photos and 50 updates, each its own box. */
+const MAX_FIELDS = 160;
 const MAX_FIELD = 200_000;
 const MAX_TOTAL = 400_000;
 const MAX_KEPT = 5_000;
 const CLAUDE_PER_HOUR = 60;
+/** Far past any entry. More than this would be dozens of paid requests at once, so the free checker takes it. */
+const CLAUDE_MAX_CHARS = 96_000;
 
 /** The remembered words. A store that's down mustn't stop a check. */
 async function keptWords(): Promise<string[]> {
@@ -108,7 +111,13 @@ export const POST: APIRoute = async ({ request }) => {
   let note: string | undefined;
   if (passages.length && claudeConfigured()) {
     const who = HOSTED ? userOf(request)?.email ?? 'someone' : 'local';
-    if ((await countHit(`rl:grammar:${who}`, 3600)) > CLAUDE_PER_HOUR) {
+    // If the count can't be read, don't spend: but a store that's down mustn't stop a check either.
+    const used = await countHit(`rl:grammar:${who}`, 3600).catch(() => null);
+    if (text.length > CLAUDE_MAX_CHARS) {
+      note = 'This is too long for Claude to check in one go, so the free checker was used.';
+    } else if (used == null) {
+      note = 'Claude’s hourly count couldn’t be read, so the free checker was used this time.';
+    } else if (used > CLAUDE_PER_HOUR) {
       note = 'Claude has checked a lot in the last hour, so the free checker was used this time.';
     } else {
       try {

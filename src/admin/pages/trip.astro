@@ -102,7 +102,7 @@ const payload = JSON.stringify({
         <div class="gr-list" id="gr-list" hidden></div>
         <p class="gr-about">
           Looks over the summary and the title. It only suggests: nothing changes unless you tap a fix, and nothing is saved until you save.
-          The words are read by {claudeConfigured() ? 'Claude (Anthropic)' : 'LanguageTool (languagetool.org)'}.
+          The words are read by {claudeConfigured() ? 'Claude (Anthropic), or by LanguageTool (languagetool.org) when Claude can’t be reached' : 'LanguageTool (languagetool.org)'}.
         </p>
       </div>
     </section>

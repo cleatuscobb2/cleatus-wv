@@ -125,14 +125,20 @@ author taps the fixes they want, and nothing is rewritten. The server
 plain reading text plus a map back to the exact source characters, so a fix can
 only ever replace the characters that were flagged; where the map isn't
 character-for-character (an escape, an entity) the issue is shown but fixed by
-hand. Code and inline code are not read. Two engines:
+hand. A fix is also withheld where it would bring in Markdown (a `*`, a line
+that would start with `export` or `#`). Code blocks are not read; inline code
+goes along with its sentence so the sentence reads whole, but is never flagged.
+The page tracks its own boxes by comparing them before every action, because a
+page writes to them without an `input` event (a photo dropped into the text).
+Two engines:
 
 - **LanguageTool's free service**, called from the author's own browser
   (`src/admin/grammar-ui.ts`), so its per-person limits apply to the person and
   no key is needed. Style, typography and register rules are filtered out
   (`src/admin/grammar-core.ts`).
 - **Claude**, when `ANTHROPIC_API_KEY` is set in Vercel (`src/admin/grammar-claude.ts`,
-  the official SDK, 60 checks an hour per author). It is asked only to point at
+  the official SDK, 60 checks an hour per author, text up to 96,000 characters).
+  It is asked only to point at
   clear mistakes and copy the flagged text back; the server places that text
   itself and drops anything it can't place exactly. `GRAMMAR_MODEL` picks the
   model (default `claude-haiku-5-5`, well under a cent a check;

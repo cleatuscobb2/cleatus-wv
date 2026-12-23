@@ -13,6 +13,7 @@ import Base from '../../layouts/Base.astro';
 import RouteLine from '../../components/RouteLine.astro';
 import InstagramPosts from '../../components/InstagramPosts.astro';
 import { published, pictureHref, pictureCover } from '../../lib/pictures.ts';
+import { editTrip } from '../../lib/edit-link.ts';
 import {
   entriesForTrip, entrySlug, routeNodes, fmtRange, fmtDateShort,
   AUTHOR_NAMES, excerpt, type Entry,
@@ -119,7 +120,7 @@ const jsonLd = {
 };
 ---
 
-<Base title={d.title} description={d.summary} ogImage={`/og/trip-${trip.id}.png`} jsonLd={jsonLd}>
+<Base title={d.title} description={d.summary} ogImage={`/og/trip-${trip.id}.png`} jsonLd={jsonLd} edit={editTrip(trip.id)}>
   {d.hero && (
     <div class="hero">
       <img src={d.hero} alt="" loading="eager" fetchpriority="high" decoding="async" />

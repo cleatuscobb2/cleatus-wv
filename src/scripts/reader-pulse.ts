@@ -116,6 +116,8 @@ function start() {
     if (e.button !== 0 || clicks.length >= 25) return;
     const el = e.target as Element | null;
     if (!el?.closest) return;
+    // The owners' own "Edit" button (Base.astro): not something a reader did.
+    if (el.closest('[data-edit]')) return;
     const x = Math.max(0, Math.min(49, Math.floor((e.clientX / innerWidth) * 50)));
     const y = Math.max(0, Math.min(199, Math.floor(((e.clientY + scrollY) / docHeight()) * 200)));
 

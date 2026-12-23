@@ -13,6 +13,7 @@ import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { LINK_MINUTES } from '../session.ts';
 import { pending } from '../comments.ts';
+import { fmtDay, newestFirst, type EntryRow } from '../entries-list.ts';
 
 export const prerender = false;
 
@@ -31,6 +32,9 @@ const message = MESSAGES[Astro.url.searchParams.get('m') ?? ''];
 
 let rows: { label: string; done: number; of: number | null; href: string | null; action: string }[] = [];
 let ahead: number | null = null;
+/** The newest few entries, so the one just written is one tap from its editor. */
+let latest: EntryRow[] = [];
+let entryCount = 0;
 
 if (!signIn) {
   const blocked = guard(Astro.request);
@@ -39,6 +43,17 @@ if (!signIn) {
   const store = getStore();
   const entryPaths = await store.list('src/content/entries', '.mdx');
   const metas = await Promise.all(entryPaths.map(async (p) => readMeta((await store.read(p)).text)));
+  entryCount = metas.length;
+  latest = metas
+    .map((m, i): EntryRow => {
+      const [, , , trip, file] = entryPaths[i].split('/');
+      return {
+        trip, slug: file.replace(/\.mdx$/, ''), title: m.title || '(no title)', date: m.date, day: m.day,
+        authors: m.authors, draft: m.draft, excerpt: '',
+      };
+    })
+    .sort(newestFirst)
+    .slice(0, 5);
   const tripPaths = await store.list('src/content/trips', '.mdx');
   const tripTexts = await Promise.all(tripPaths.map(async (p) => (await store.read(p)).text));
   const people = await store.list('src/content/people', '.mdx').catch(() => []);
@@ -85,9 +100,28 @@ if (!signIn) {
 
     <p class="start">
       <a href="/admin/new" class="mono start__new">Write a new entry →</a>
+      <a href="/admin/entries" class="mono start__new">Edit an entry →</a>
       <a href="/admin/pictures/new" class="mono start__new">Add a picture →</a>
     </p>
     <p class="mono muted start__hint">A picture: one or a few photos with their story, for the map. No trip needed.</p>
+
+    {latest.length > 0 && (
+      <section class="latest" aria-labelledby="latest-h">
+        <h2 class="mono latest__h" id="latest-h">Latest entries</h2>
+        <ul class="latest__list">
+          {latest.map((e) => (
+            <li>
+              <a href={`/admin/entry/${e.trip}/${e.slug}`} class="latest__link">
+                <span class="mono latest__date">{fmtDay(e.date)}</span>
+                <span class="latest__title">{e.title}{e.draft && <span class="mono latest__draft"> Draft</span>}</span>
+                <span class="mono latest__go">Edit →</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p class="mono latest__all"><a href="/admin/entries">All {entryCount} entries →</a></p>
+      </section>
+    )}
 
     {ahead ? (
       <p class="mono pending">
@@ -145,13 +179,27 @@ if (!signIn) {
     cursor: pointer;
   }
   .signin__form button:hover { background: var(--color-rime-on-light); }
-  .start { margin: 1.5rem 0 0; }
+  .start { margin: 1.5rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
   .start__new {
     display: inline-block; padding: 0.7rem 1.1rem; font-size: 0.8125rem; text-decoration: none;
     background: var(--color-ink); color: var(--color-snow);
   }
   .start__new:hover { background: var(--color-rime-on-light); }
-  .start__new + .start__new { margin-left: 0.5rem; }
+  .latest { margin: 1.75rem 0 0; max-width: 52rem; }
+  .latest__h { margin: 0; font-size: 0.6875rem; font-weight: 400; color: var(--color-stone); }
+  .latest__list { list-style: none; margin: 0.5rem 0 0; padding: 0; border-top: 1px solid var(--color-rule); }
+  .latest__list li { border-bottom: 1px solid var(--color-rule); }
+  .latest__link {
+    display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 1rem; align-items: center;
+    min-height: 2.75rem; padding: 0.5rem 0.25rem; color: inherit; text-decoration: none;
+  }
+  .latest__link:hover { background: var(--color-paper); }
+  .latest__link:hover .latest__title { text-decoration: underline; }
+  .latest__date { font-size: 0.75rem; color: var(--color-stone); }
+  .latest__title { min-width: 0; overflow-wrap: anywhere; }
+  .latest__draft { font-size: 0.625rem; color: var(--color-ember); }
+  .latest__go { font-size: 0.6875rem; color: var(--color-rime-on-light); }
+  .latest__all { margin: 0.6rem 0 0; font-size: 0.6875rem; }
   .start__hint { margin: 0.6rem 0 0; }
   .pending {
     margin: 1.25rem 0 0;
@@ -181,6 +229,8 @@ if (!signIn) {
   .progress a { font-size: 0.6875rem; }
   .muted { color: var(--color-stone); font-size: 0.6875rem; }
   @media (max-width: 640px) {
+    .latest__link { grid-template-columns: 1fr auto; gap: 0.1rem 0.75rem; }
+    .latest__date { grid-column: 1 / -1; }
     .progress li { grid-template-columns: 1fr auto; }
     .progress__bar { grid-column: 1 / -1; }
   }

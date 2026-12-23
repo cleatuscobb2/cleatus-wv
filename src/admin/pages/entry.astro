@@ -87,11 +87,14 @@ const payload = JSON.stringify({
 }).replace(/</g, '\\u003c');
 ---
 
-<AdminLayout title={isNew ? 'New entry' : `${meta.title} — Edit`} current={isNew ? 'new' : 'curate'} user={user}>
+<AdminLayout title={isNew ? 'New entry' : `${meta.title} — Edit`} current={isNew ? 'new' : 'entries'} user={user}>
   {isNew ? (
     <h1 class="ad-h1 ee-h1">New entry</h1>
   ) : (
-    <p class="mono ee-back"><a href="/admin/curate">← Tags &amp; bylines</a> · {tripShort} · {meta.date}{meta.day != null && ` · Day ${meta.day}`}</p>
+    <p class="mono ee-back">
+      <a href={`/admin/entries#trip-${tripParam}`}>← All entries</a> · {tripShort} · {meta.date}{meta.day != null && ` · Day ${meta.day}`}
+      {!meta.draft && <> · <a href={`/${tripParam}/${slugParam}/`} target="_blank" rel="noopener">See it on the site ↗</a></>}
+    </p>
   )}
 
   <label class="ee-title">

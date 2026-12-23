@@ -8,6 +8,7 @@ import Base from '../../layouts/Base.astro';
 import { fmtDate, AUTHOR_NAMES } from '../../lib/entries.ts';
 import { TAG_ICONS, TAG_LABELS } from '../../data/tags.ts';
 import { published, storyExcerpt, updateHtml, placeLine } from '../../lib/pictures.ts';
+import { editPicture } from '../../lib/edit-link.ts';
 
 export async function getStaticPaths() {
   const all = published(await getCollection('pictures'));
@@ -36,7 +37,7 @@ const jsonLd = {
 };
 ---
 
-<Base title={d.title} description={description} ogImage={d.photos[0].src} jsonLd={jsonLd}>
+<Base title={d.title} description={description} ogImage={d.photos[0].src} jsonLd={jsonLd} edit={editPicture(picture.id)}>
   <article
     class="picture"
     data-pagefind-body

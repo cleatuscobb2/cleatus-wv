@@ -10,6 +10,8 @@
  *   - a sitemap lists /admin or /api
  *   - an admin or API path is not routed to the server function
  *   - a static HTML page carries the admin's request header (i.e. admin markup)
+ *   - a static HTML page links to /admin (the owners' Edit button must build its
+ *     address in the browser, so no crawler is ever pointed at the admin)
  *   - a public page loads React, inline or through any /_astro chunk it reaches
  *     (React belongs to /admin/analytics only), or the check can no longer see React
  *   - the analytics dev fixture reaches /_astro
@@ -42,7 +44,7 @@ for (const f of readdirSync(STATIC).filter((f) => /^sitemap.*\.xml$/.test(f))) {
 const routes: { src?: string; dest?: string; has?: unknown[] }[] = JSON.parse(readFileSync(join(OUT, 'config.json'), 'utf8')).routes;
 const expected = [
   '/admin', '/admin/curate', '/admin/verify', '/admin/trips', '/admin/trips/japan-2022',
-  '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/entry',
+  '/admin/entries', '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/entry',
   '/admin/new', '/api/admin/new', '/api/admin/photo', '/admin/places', '/api/admin/places', '/admin/analytics', '/api/admin/analytics', '/api/pulse', '/admin/readers', '/api/hit', '/admin/comments', '/api/admin/comments', '/api/comment',
   '/api/admin/curate', '/api/admin/trip', '/api/auth/request', '/api/auth/verify', '/api/auth/signout',
 ];
@@ -60,7 +62,11 @@ function walk(dir: string): string[] {
 }
 const htmlFiles = walk(STATIC).filter((f) => f.endsWith('.html'));
 for (const f of htmlFiles) {
-  if (readFileSync(f, 'utf8').includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
+  const html = readFileSync(f, 'utf8');
+  if (html.includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
+  // Attributes only: the Edit button's own script names /admin, and is meant to.
+  const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  if (/<[a-z][^<>]*\s(?:href|action|src)\s*=\s*["']?\/admin\b/i.test(markup)) problems.push(`${f} links to /admin`);
 }
 
 // React is for /admin/analytics only (a server route, so none of its HTML is in

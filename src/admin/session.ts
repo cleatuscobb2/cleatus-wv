@@ -133,3 +133,9 @@ export function currentUser(request: Request): User | null {
   const c = verify(readCookie(request, SESSION_COOKIE), 'session');
   return c ? userFor(c.e) : null;
 }
+
+/** Whole seconds until this request's session ends; 0 when it has none. */
+export function sessionSecondsLeft(request: Request): number {
+  const c = verify(readCookie(request, SESSION_COOKIE), 'session');
+  return c ? Math.max(0, Math.floor((c.x - Date.now()) / 1000)) : 0;
+}

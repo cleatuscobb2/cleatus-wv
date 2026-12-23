@@ -13,6 +13,7 @@ import { HOSTED } from '../mode.ts';
 import { loadTrips, outstanding, SUSPICIOUS_DAYS } from '../trips-data.ts';
 import { isShowableImage } from '../trip-edit.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
+import { fmtDay } from '../entries-list.ts';
 
 export const prerender = false;
 
@@ -30,6 +31,8 @@ const todo = outstanding(trip);
 const countries = Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1]));
 const saveLabel = HOSTED ? 'Review & publish' : 'Review & save';
 const photoCount = trip.entries.reduce((n, e) => n + e.photos.length, 0);
+// Newest first, as on /admin/entries. A long trip starts folded so the form stays in reach.
+const entryList = [...trip.entries].reverse();
 
 // `<` escaped so nothing in the content can close the script tag early.
 const payload = JSON.stringify({
@@ -57,6 +60,26 @@ const payload = JSON.stringify({
 
   {todo.length > 0 && (
     <ul class="te-todo">{todo.map((x) => <li class="mono">{x}</li>)}</ul>
+  )}
+
+  {entryList.length > 0 && (
+    <details class="te-entries" open={entryList.length <= 6}>
+      <summary>
+        <span class="te-entries__h">Entries in this trip</span>
+        <span class="mono te-entries__n">{entryList.length} — open one to change its words or photos</span>
+      </summary>
+      <ul class="te-entries__list">
+        {entryList.map((e) => (
+          <li>
+            <a href={`/admin/entry/${trip.id}/${e.slug}`} class="te-entries__link">
+              <span class="mono te-entries__date">{fmtDay(e.date)}</span>
+              <span class="te-entries__title">{e.title}{e.draft && <span class="mono te-entries__draft"> Draft</span>}</span>
+              <span class="mono te-entries__go">Edit →</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
   )}
 
   <form id="te" class="te" novalidate>
@@ -350,6 +373,29 @@ const payload = JSON.stringify({
   .te-todo li {
     font-size: 0.6875rem; text-transform: none; letter-spacing: 0;
     padding-left: 0.6rem; border-left: 2px solid var(--color-ember);
+  }
+  .te-entries { max-width: 60rem; margin: 1.25rem 0 0; border: 1px solid var(--color-rule); background: var(--color-paper); }
+  .te-entries summary {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem;
+    min-height: 2.75rem; padding: 0.7rem 0.9rem; cursor: pointer;
+  }
+  .te-entries__h { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; }
+  .te-entries__n { font-size: 0.6875rem; color: var(--color-stone); text-transform: none; letter-spacing: 0; }
+  .te-entries__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-rule); }
+  .te-entries__list li + li { border-top: 1px solid var(--color-rule); }
+  .te-entries__link {
+    display: grid; grid-template-columns: 7.5rem 1fr auto; gap: 1rem; align-items: center;
+    min-height: 2.75rem; padding: 0.5rem 0.9rem; color: inherit; text-decoration: none;
+  }
+  .te-entries__link:hover { background: var(--color-snow); }
+  .te-entries__link:hover .te-entries__title { text-decoration: underline; }
+  .te-entries__date { font-size: 0.75rem; color: var(--color-stone); }
+  .te-entries__title { min-width: 0; overflow-wrap: anywhere; }
+  .te-entries__draft { font-size: 0.625rem; color: var(--color-ember); }
+  .te-entries__go { font-size: 0.6875rem; color: var(--color-rime-on-light); }
+  @media (max-width: 640px) {
+    .te-entries__link { grid-template-columns: 1fr auto; gap: 0.1rem 0.75rem; }
+    .te-entries__date { grid-column: 1 / -1; }
   }
   .te { max-width: 60rem; padding-bottom: 5rem; }
   .te-sec { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); }

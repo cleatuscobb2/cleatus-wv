@@ -5,11 +5,12 @@
  */
 import '../styles/tokens.css';
 import { HOSTED } from './mode.ts';
-import type { User } from './session.ts';
+import { sessionSecondsLeft, type User } from './session.ts';
+import { editorMark } from '../lib/edit-link.ts';
 
 interface Props {
   title: string;
-  current?: 'home' | 'curate' | 'trips' | 'pictures' | 'new' | 'places' | 'readers' | 'comments';
+  current?: 'home' | 'entries' | 'curate' | 'trips' | 'pictures' | 'new' | 'places' | 'analytics' | 'readers' | 'comments';
   /** Hosted only: who is signed in. Absent on the sign-in screens. */
   user?: User | null;
 }
@@ -18,8 +19,20 @@ const { title, current, user } = Astro.props;
 Astro.response.headers.set('cache-control', 'no-store');
 Astro.response.headers.set('x-robots-tag', 'noindex, nofollow');
 const showNav = !HOSTED || !!user;
+
+// Hosted only. While someone is signed in, leave the mark that lets the site's own
+// pages show them an Edit button (src/lib/edit-link.ts), for exactly as long as
+// the session has left; on the sign-in screens, take it away again. Locally the
+// button always shows, so no mark is needed.
+let mark: string | null = null;
+if (HOSTED) {
+  let left = 0;
+  try { left = sessionSecondsLeft(Astro.request); } catch { /* sign-in isn't configured: no session, no mark */ }
+  mark = editorMark(left);
+}
 const nav = [
   { href: '/admin', label: 'Overview', id: 'home' },
+  { href: '/admin/entries', label: 'Entries', id: 'entries' },
   { href: '/admin/curate', label: 'Tags & bylines', id: 'curate' },
   { href: '/admin/trips', label: 'Trips', id: 'trips' },
   { href: '/admin/pictures', label: 'Pictures', id: 'pictures' },
@@ -65,6 +78,7 @@ const nav = [
     <main class="ad-main">
       <slot />
     </main>
+    {mark && <script is:inline define:vars={{ mark }}>document.cookie = mark;</script>}
   </body>
 </html>
 
@@ -124,6 +138,11 @@ const nav = [
     cursor: pointer;
   }
   .ad-out button:hover { color: var(--color-rime); border-bottom-color: var(--color-rime); }
+  /* On a phone the bar wraps to several lines; stuck to the top it would take
+     a third of the screen from whatever is being read or written below. */
+  @media (max-width: 899.98px) {
+    .ad-bar { position: static; }
+  }
   .ad-main { padding: clamp(1.25rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem) 4rem; }
   .ad-h1 {
     font-family: var(--font-display);

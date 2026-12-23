@@ -12,6 +12,7 @@ export interface TripEntry {
   slug: string;
   title: string;
   date: string;
+  draft: boolean;
   photos: string[];
 }
 
@@ -40,7 +41,7 @@ export async function loadTrips(store: ContentStore, only?: string): Promise<Tri
       entryPaths.filter((p) => p.startsWith(`src/content/entries/${id}/`)).map(async (p) => {
         const t = (await store.read(p)).text;
         const m = readMeta(t);
-        return { slug: p.split('/').pop()!.replace(/\.mdx$/, ''), title: m.title, date: m.date, photos: photosIn(t) };
+        return { slug: p.split('/').pop()!.replace(/\.mdx$/, ''), title: m.title, date: m.date, draft: m.draft, photos: photosIn(t) };
       }),
     );
     entries.sort((a, b) => a.date.localeCompare(b.date) || a.slug.localeCompare(b.slug));

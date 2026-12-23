@@ -19,6 +19,7 @@ import {
   AUTHOR_NAMES, excerpt,
 } from '../../lib/entries.ts';
 import { TAG_ICONS, TAG_LABELS, METERS, METER_ICONS, METER_LABELS, METER_LEVELS } from '../../data/tags.ts';
+import { editEntry } from '../../lib/edit-link.ts';
 
 export async function getStaticPaths() {
   const all = await getCollection('entries', ({ data }) => !data.draft);
@@ -75,7 +76,7 @@ const jsonLd = {
 const ogImage = `/og/entry-${trip?.id}--${me}.png`;
 ---
 
-<Base title={d.title} description={description} ogImage={ogImage} jsonLd={jsonLd}>
+<Base title={d.title} description={description} ogImage={ogImage} jsonLd={jsonLd} edit={editEntry(tripIdOf(entry), me)}>
   <!-- Mobile: the rail collapses to a progress bar. -->
   <div class="progress" aria-hidden="true">
     <span style={`width: ${(position / Math.max(1, siblings.length)) * 100}%`}></span>

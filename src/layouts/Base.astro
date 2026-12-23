@@ -4,6 +4,7 @@ import SiteNav from '../components/SiteNav.astro';
 import Analytics from '@vercel/analytics/astro';
 import { getCollection } from 'astro:content';
 import { published } from '../lib/pictures.ts';
+import { EDITOR_MARK, type EditTarget } from '../lib/edit-link.ts';
 
 interface Props {
   title: string;
@@ -13,9 +14,13 @@ interface Props {
   /** JSON-LD, stringified by the caller. */
   jsonLd?: Record<string, unknown> | null;
   noIndex?: boolean;
+  /** Entry, trip and picture pages: what the signed-in "Edit" button opens (src/lib/edit-link.ts). */
+  edit?: EditTarget | null;
 }
 
-const { title, description, ogImage = null, jsonLd = null, noIndex = false } = Astro.props;
+const { title, description, ogImage = null, jsonLd = null, noIndex = false, edit = null } = Astro.props;
+// Under `npm run dev` the admin has no sign-in, so the button is simply always there.
+const editAlways = import.meta.env.DEV;
 const canonical = new URL(Astro.url.pathname, Astro.site ?? 'https://cleatusandthewestvirginian.com');
 const fullTitle = title === 'Cleatus and the West Virginian'
   ? title
@@ -82,6 +87,26 @@ const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
     -->
     {import.meta.env.PROD && <Analytics />}
 
+    {/*
+      For Andy and Beth only: a button into the editor for the page being read.
+      It ships empty and hidden, with no address in it, and stays that way for
+      every reader. Only a browser carrying the admin's mark (set while signed
+      in — see src/lib/edit-link.ts) fills it in. No request is made to find out.
+    */}
+    {edit && (
+      <Fragment>
+        <a class="ui edit-pill" data-edit={edit.to} data-label={edit.label} hidden></a>
+        <script is:inline define:vars={{ mark: EDITOR_MARK, always: editAlways }}>
+          const pill = document.querySelector('a[data-edit]');
+          if (pill && (always || document.cookie.split(/;\s*/).includes(mark))) {
+            pill.href = '/admin/' + pill.dataset.edit;
+            pill.textContent = pill.dataset.label;
+            pill.hidden = false;
+          }
+        </script>
+      </Fragment>
+    )}
+
     <!--
       The site's own count, for /admin/readers and /admin/analytics: page, referrer,
       time, depth, clicks and speed (src/scripts/reader-pulse.ts). Same terms as above
@@ -118,6 +143,32 @@ const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
       }
       .skip:focus {
         left: 0;
+      }
+      .edit-pill {
+        position: fixed;
+        right: max(1rem, env(safe-area-inset-right));
+        bottom: max(1rem, env(safe-area-inset-bottom));
+        z-index: 40;
+        padding: 0.75rem 1.15rem;
+        background: var(--color-headlamp);
+        color: var(--color-ink);
+        font-size: 0.9375rem;
+        font-weight: 600;
+        text-decoration: none;
+        box-shadow: 0 2px 12px rgb(18 22 28 / 0.35);
+      }
+      .edit-pill:hover,
+      .edit-pill:focus-visible {
+        background: var(--color-ink);
+        color: var(--color-snow);
+      }
+      .edit-pill[hidden] {
+        display: none;
+      }
+      @media print {
+        .edit-pill {
+          display: none;
+        }
       }
       .foot {
         margin-top: 5rem;

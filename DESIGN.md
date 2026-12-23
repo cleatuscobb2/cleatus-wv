@@ -171,8 +171,11 @@ with the trip they are on, or between trips the latest one: where they are, a Fu
 and a Stress meter, and the newest entry. It is an instrument panel on ink, and it
 keeps the rules above. The day of the trip is a real count that the reader's own
 clock moves on; each needle swings up to its reading once and then holds; the one
-gold mark is the place they are now, with a slow ring around it, and once the trip
-is over that mark is an ordinary stop and nothing on the panel is gold. A meter
+gold mark is the place they are now, with a ring that opens twice and then holds
+still, and once the trip is over that mark is an ordinary stop and nothing on the
+panel is gold (the panel is plain ink, and "On the road now" is in rime). The
+dials are drawings for the eye only: the heading and the word under each one say
+the same thing to a screen reader, once. A meter
 with no reading says "Not rated yet" and has no needle; a trip with no place says
 "No pin yet". Nothing is estimated: the place is the one the newest entry carries, and a needle is the latest rating (the trip's average once they
 are home). The map is drawn when the site is built (`src/lib/locator.ts`), so it

@@ -392,14 +392,22 @@ the mood strip), on the globe at /map/, and on the front page.
   - **Find on map**: type the place, press the button, pick the right match.
   - **Latitude, longitude**: type or paste the two numbers into the box under the
     place name. Press and hold a spot in a maps app to see them. It reads
-    `21.0285, 105.8542`, compass letters (`21.0285° N, 105.8542° E`), degrees,
-    minutes and seconds, and a pasted Google Maps or OpenStreetMap link. Empty
-    the box to take the position off again.
+    `21.0285, 105.8542`, compass letters (`21.0285° N, 105.8542° E`), and
+    degrees, minutes and seconds. A pasted maps link works when it marks one
+    exact spot (a dropped pin or a place opened in Google Maps, Apple Maps or
+    OpenStreetMap, in the long form the address bar shows). A short share link,
+    directions, or a search does not say exactly where, so it is refused and
+    the numbers are wanted instead: a wrong pin is worse than none. Empty the
+    box to take the position off again.
   - **Use where I am now**: the phone's own position, rounded to about a
     kilometre so the hotel's front door isn't on the map. It is only accepted
     in one of the trip's countries.
   - A photo whose camera recorded where it was taken fills it in by itself,
     under the same rule.
+
+  Whichever way it arrives, the position is checked before it is used (the
+  line under the box says "Checking that position…"), and Review waits for the
+  answer.
 
   **check it on a map** opens the position on OpenStreetMap. On the **Entries**
   list, a pin marks the entries that are on the map and **Not on the map** shows
@@ -413,13 +421,23 @@ it), and the latest entry. So on the road, give each entry a place and rate
 Fun and Stress, and the front page keeps up by itself. Between trips the same
 panel shows the latest trip: where you went and its average on both meters.
 
-**Home never goes on the map.** A position near home is refused when the entry
-is saved, whatever way it was given, and a photo's position near home is left
-off (the photo is kept). For this to work, set `HOME_ZONES` in Vercel yourself:
-one or more `latitude,longitude,kilometres` circles separated by `;`, for
-example two homes as `lat,lng,25; lat,lng,25`. It lives only in Vercel, never
-in this repository. Until it is set, the phone's position and photo positions
-are left off anywhere in the US.
+**Home never goes on the map.** A position near home is refused, whatever way
+it was given: before the page uses it, before any outside service (the
+place-name lookup) is told about it, and again when the entry, picture or map
+place is saved. A photo's position near home is left off and the photo kept.
+For this to work, set `HOME_ZONES` in Vercel yourself: one or more
+`latitude,longitude,kilometres` circles separated by `;`, for example two
+homes as `lat,lng,25; lat,lng,25` (leave the kilometres off for 25). Each
+circle has to be in the US; one that isn't is taken for latitude and longitude
+the wrong way round, and nothing is saved until it is fixed. The setting lives
+only in Vercel, never in this repository.
+
+**Until `HOME_ZONES` is set, no new position anywhere in the US is saved**, not
+even one typed in or found by name, because there is nothing to measure it
+against. Positions abroad work as usual, a place name can always be saved
+without a position, and pins already on the site are left alone. On the laptop
+the same check reads the homes from the private Instagram folder beside the
+repository, so nothing needs setting there.
 
 In the file they're one line each:
 

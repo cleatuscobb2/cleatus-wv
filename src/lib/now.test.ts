@@ -94,3 +94,20 @@ test('the little map copes with a stop outside the trip, a date-line country and
   const city = locator(['HK'], [[114.1694, 22.3193]]);
   assert.ok(city.land.length > 100, 'a city is shown with the coast around it, not as a blank square');
 });
+
+test('a map with nothing to fit still comes out as a drawing', () => {
+  // A country too small for the outlines, with one pin: there is no shape and no spread to frame.
+  for (const countries of [['GI'], ['TV'], [], ['ZZ']]) {
+    const one = locator(countries, [[-5.35, 36.14]]);
+    assert.ok(!/NaN|Infinity/.test(one.land + one.trip + one.route), `${countries} drew NaN`);
+    assert.equal(one.dots.length, 1);
+    const [x, y] = one.dots[0];
+    assert.ok(Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - one.w / 2) < 1 && Math.abs(y - one.h / 2) < 1, `${countries}: ${x},${y}`);
+    assert.ok(one.land.length > 100 && one.land.length < 200_000, `${countries}: ${one.land.length}`);
+  }
+  // The same pin twice over, and no pin at all.
+  const twice = locator([], [[105.85, 21.03], [105.85, 21.03]]);
+  assert.ok(!/NaN|Infinity/.test(twice.land + twice.route) && twice.dots.every((d) => d.every(Number.isFinite)));
+  const none = locator(['GI'], []);
+  assert.ok(!/NaN|Infinity/.test(none.land + none.trip));
+});

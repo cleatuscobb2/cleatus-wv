@@ -157,7 +157,7 @@ const payload = JSON.stringify({
       </div>
       <ul class="ee-found" id="f-found" hidden></ul>
       <div class="ee-where__row ee-where__row--ll">
-        <input id="f-latlng" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="400"
+        <input id="f-latlng" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4000"
           placeholder="Latitude, longitude — e.g. 21.0285, 105.8542" aria-label="Latitude and longitude" aria-describedby="f-coords" />
         <button type="button" class="btn ee-find" id="f-here">Use where I am now</button>
       </div>
@@ -168,7 +168,7 @@ const payload = JSON.stringify({
       </p>
       <p class="ee-hint">
         Puts the entry on the trip's map, and on the front page as where we are now. Find the place by name, type or paste its two numbers
-        (press and hold a spot in a maps app to see them; a maps link works too), or use the phone's own position, which is rounded to
+        (press and hold a spot in a maps app to see them; a link to a pinned spot works too), or use the phone's own position, which is rounded to
         about a kilometre. Uploading a photo that knows where it was taken fills this in.
       </p>
     </fieldset>
@@ -282,6 +282,7 @@ const payload = JSON.stringify({
   import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
   import { grammar } from '../grammar-ui.ts';
   import { parseLatLng } from '../../lib/latlng.ts';
+  import { looksLikePosition, refusal, type Source } from '../position-client.ts';
 
   interface Problem { line: number | null; message: string }
   const data = JSON.parse(document.getElementById('entry-data')!.textContent!) as {
@@ -289,6 +290,7 @@ const payload = JSON.stringify({
     tags: string[]; bethCried: boolean;
     meters: Record<string, number>; location: { name: string; lat?: number; lng?: number } | null;
     trip: string; slug: string; existingPhotos: string[]; takenSlugs: Record<string, string[]>; tripIds: string[];
+    tripCountries: Record<string, string[]>;
   };
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const esc = (s: string) =>
@@ -310,25 +312,42 @@ const payload = JSON.stringify({
   const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
   let pos: { lat: number; lng: number } | null =
     data.location?.lat != null && data.location?.lng != null ? { lat: data.location.lat, lng: data.location.lng } : null;
+  /** How the position in force got here; null while it is the one the file came with. The server checks every other by this. */
+  let posSource: Source | null = null;
   const placeNow = () => (placeEl.value.trim() ? { name: placeEl.value.trim(), ...(pos ?? {}) } : null);
+  /** What a save sends: the place, and where its position came from. */
+  const placeSent = () => { const p = placeNow(); return p && pos && posSource ? { ...p, source: posSource } : p; };
   const llEl = $<HTMLInputElement>('f-latlng');
   /** Something to say about the position instead of the usual line: a check under way, or why it was refused. */
   let posNote: { text: string; bad: boolean } | null = null;
+  /** A check, or the phone's own fix, still to come. Review waits for it. */
+  let posBusy = false;
+  /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
+  let posTurn = 0;
   const showPos = () => {
     const say = $('f-coords');
     say.textContent = posNote?.text ?? (pos
       ? `📍 ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)} — ${placeEl.value.trim() ? 'on the map' : 'name the place above to keep it'}`
       : placeEl.value.trim() ? 'No position yet — find it on the map, or type its latitude and longitude.' : '');
     say.classList.toggle('is-bad', !!posNote?.bad);
-    $('f-clearpos').hidden = !pos;
+    $('f-clearpos').hidden = !pos && !posBusy;
     const see = $<HTMLAnchorElement>('f-seemap');
     see.hidden = !pos;
     if (pos) see.href = `https://www.openstreetmap.org/?mlat=${pos.lat}&mlon=${pos.lng}#map=12/${pos.lat}/${pos.lng}`;
-    // The box shows the position in force, unless they are typing in it or it holds something unread.
-    if (document.activeElement !== llEl && !posNote?.bad) llEl.value = pos ? `${pos.lat}, ${pos.lng}` : '';
+    // The box shows the position in force — never over what they are typing, nor over text still being checked or just refused.
+    if (document.activeElement !== llEl && !posNote) llEl.value = pos ? `${pos.lat}, ${pos.lng}` : '';
   };
-  const setPos = (lat: number, lng: number) => { pos = { lat: round4(lat), lng: round4(lng) }; posNote = null; showPos(); refresh(); };
+  const setPos = (lat: number, lng: number, source: Source) => {
+    pos = { lat: round4(lat), lng: round4(lng) };
+    posSource = source;
+    posNote = null;
+    showPos();
+    refresh();
+  };
   const posSay = (text: string, bad = true) => { posNote = { text, bad }; showPos(); };
+  /** Takes back whatever is still on its way to becoming a position, and anything said about it. */
+  const posSettle = () => { posTurn++; posBusy = false; posNote = null; };
+  const dropPos = () => { posSettle(); pos = null; posSource = null; showPos(); refresh(); };
 
   let orig = {
     title: data.title, body: data.body, draft: data.draft, tags: data.tags, bethCried: data.bethCried,
@@ -340,14 +359,28 @@ const payload = JSON.stringify({
 
   /*
    * Place search: OpenStreetMap's Nominatim, called from this browser only when
-   * someone presses Find (their usage policy: occasional, user-initiated).
+   * someone presses Find (their usage policy: occasional, user-initiated). It is
+   * sent names only: anything that is or hides a position stays here.
    */
   const NOMINATIM = 'https://nominatim.openstreetmap.org';
   const found = $<HTMLUListElement>('f-found');
   const shortName = (r: { name?: string; display_name: string }) => r.name || r.display_name.split(',')[0];
+  const UNREAD = 'Couldn\'t read that — two numbers, latitude first, like 21.0285, 105.8542.';
+  const UNREAD_LINK = 'That link doesn\'t say exactly where. Press and hold the spot in the maps app, and paste the two numbers it shows instead.';
+  const unread = (text: string) => (/^\s*(https?:|geo:)/i.test(text) ? UNREAD_LINK : UNREAD);
   async function findPlace() {
     const q = placeEl.value.trim();
     if (!q) { placeEl.focus(); return; }
+    if (looksLikePosition(q)) {
+      // Numbers in the name box are a position, not a name: they get the same check as the box below, and no search.
+      found.hidden = true;
+      const typed = parseLatLng(q);
+      if (!typed) { posSettle(); posSay(unread(q)); refresh(); return; }
+      placeEl.value = '';
+      llEl.value = q;
+      void usePosition(typed.lat, typed.lng, 'typed');
+      return;
+    }
     found.hidden = false;
     found.innerHTML = '<li class="mono">Searching…</li>';
     try {
@@ -358,87 +391,106 @@ const payload = JSON.stringify({
         `<li><button type="button" data-hit="${i}"><b>${esc(shortName(h))}</b> <span>${esc(h.display_name)}</span></button></li>`).join('');
       found.querySelectorAll<HTMLButtonElement>('[data-hit]').forEach((b) => b.addEventListener('click', () => {
         const h = hits[Number(b.dataset.hit)];
-        setPos(Number(h.lat), Number(h.lon));
         found.hidden = true;
+        void usePosition(Number(h.lat), Number(h.lon), 'found');
       }));
     } catch {
       found.innerHTML = '<li class="mono">The place search didn\'t answer — try again in a moment.</li>';
     }
   }
+  /** The name this page filled in by itself. It follows the position when that moves; a name they typed never does. */
+  let autoName = '';
+  const nameIsOurs = () => !placeEl.value.trim() || placeEl.value === autoName;
+  /** Only ever called with a position the server has allowed. */
   async function nameFromPosition(lat: number, lng: number) {
+    const turn = posTurn;
     try {
       const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`);
       const r = (await res.json()) as { name?: string; display_name?: string; address?: Record<string, string> };
       const a = r.address ?? {};
       // The town before the street corner: this is the name the front page shows for where we are.
       const name = a.city || a.town || a.village || a.hamlet || r.name || a.suburb || a.county || a.state || r.display_name?.split(',')[0];
-      if (name && !placeEl.value.trim()) { placeEl.value = name; showPos(); refresh(); }
+      if (name && turn === posTurn && nameIsOurs()) { placeEl.value = autoName = name.slice(0, 80); showPos(); refresh(); }
     } catch { /* the position alone is still saved */ }
   }
   /*
    * Home never goes on the map. Before a position is used — and before any
-   * outside service hears of it — this site's own server is asked. `auto` marks
-   * one nobody chose by hand (the phone's fix, a photo's GPS), which must also
-   * be in one of the trip's countries. The same check runs again on save.
+   * outside service hears of it — this site's own server is asked
+   * (../position-client.ts). The source says who chose it: the phone's fix and a
+   * photo's GPS were chosen by nobody, and must also be in one of the trip's
+   * countries. The save checks again.
    */
-  async function refusal(lat: number, lng: number, auto: boolean): Promise<string | null> {
-    try {
-      const res = await fetch('/api/admin/position', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-        body: JSON.stringify({ lat, lng, auto, countries: data.tripCountries[tripNow()] }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) return out.error ?? `The position couldn't be checked (HTTP ${res.status}).`;
-      return out.ok ? null : String(out.message);
-    } catch {
-      return 'The position couldn\'t be checked just now — try again in a moment.';
-    }
-  }
-  let vetting = false;
-  async function usePosition(lat: number, lng: number, auto: boolean) {
-    vetting = true;
+  async function usePosition(lat: number, lng: number, source: Source): Promise<boolean> {
+    const turn = ++posTurn;
+    posBusy = true;
     posSay('Checking that position…', false);
-    const no = await refusal(lat, lng, auto);
-    vetting = false;
-    if (no) { posSay(no); return; }
-    setPos(lat, lng);
-    if (!placeEl.value.trim()) nameFromPosition(round4(lat), round4(lng));
+    refresh();
+    const no = await refusal(lat, lng, source, newTripInUse()?.countries ?? data.tripCountries[tripNow()]);
+    if (turn !== posTurn) return false; // overtaken by a newer position, or taken back
+    posBusy = false;
+    if (no) { posSay(no); refresh(); return false; }
+    setPos(lat, lng, source);
+    if (source !== 'found' && nameIsOurs()) void nameFromPosition(round4(lat), round4(lng));
+    return true;
   }
   function typedPosition() {
     const raw = llEl.value.trim();
     if (!raw) {
-      // Emptied on purpose: the position goes with it.
-      posNote = null;
-      if (pos) { pos = null; refresh(); }
-      showPos();
+      // Emptied while it showed the position: the position goes with it. Emptied after a refusal, or
+      // mid-check: they gave up on what they typed, and the position in force stands.
+      if (posNote) { posSettle(); showPos(); refresh(); } else dropPos();
       return;
     }
     const p = parseLatLng(raw);
-    if (!p) { posSay('Couldn\'t read that — two numbers, latitude first, like 21.0285, 105.8542.'); return; }
-    if (pos && round4(p.lat) === pos.lat && round4(p.lng) === pos.lng) { posNote = null; showPos(); return; }
-    usePosition(p.lat, p.lng, false);
+    if (!p) { posSettle(); posSay(unread(raw)); refresh(); return; }
+    if (pos && round4(p.lat) === pos.lat && round4(p.lng) === pos.lng) { posSettle(); showPos(); refresh(); return; }
+    void usePosition(p.lat, p.lng, 'typed');
   }
   llEl.addEventListener('change', typedPosition);
   llEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); llEl.blur(); } });
   // A pasted position is used at once: on a phone there is no Enter worth hunting for.
   llEl.addEventListener('paste', () => setTimeout(() => { if (parseLatLng(llEl.value)) llEl.blur(); }));
+  // Left without a change: show the position in force again (a photo may have set one meanwhile).
+  llEl.addEventListener('blur', () => setTimeout(showPos));
   $('f-here').addEventListener('click', () => {
-    if (!navigator.geolocation) { posSay('This browser can\'t give its position — type the numbers instead.'); return; }
+    if (!navigator.geolocation) { posSettle(); posSay('This browser can\'t give its position — type the numbers instead.'); refresh(); return; }
+    const turn = ++posTurn;
+    posBusy = true;
     posSay('Asking the phone where it is…', false);
+    refresh();
     navigator.geolocation.getCurrentPosition(
       // About a kilometre is plenty for "where we are", and it keeps the hotel's door off the map.
-      (g) => usePosition(Math.round(g.coords.latitude * 100) / 100, Math.round(g.coords.longitude * 100) / 100, true),
-      (e) => posSay(e.code === e.PERMISSION_DENIED
-        ? 'The browser wasn\'t allowed to share its position. Allow it for this site, or type the numbers.'
-        : 'The phone couldn\'t find its position — try again outdoors, or type the numbers.'),
+      (g) => { if (turn === posTurn) void usePosition(Math.round(g.coords.latitude * 100) / 100, Math.round(g.coords.longitude * 100) / 100, 'device'); },
+      (e) => {
+        if (turn !== posTurn) return;
+        posBusy = false;
+        posSay(e.code === e.PERMISSION_DENIED
+          ? 'The browser wasn\'t allowed to share its position. Allow it for this site, or type the numbers.'
+          : 'The phone couldn\'t find its position — try again outdoors, or type the numbers.');
+        refresh();
+      },
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 600_000 },
     );
   });
+  /**
+   * Positions from uploaded photographs, waiting their turn: the first one the
+   * server allows places the entry, if nothing else has by then.
+   */
+  const photoFixes: { lat: number; lng: number }[] = [];
+  const photoTried = new Set<string>();
+  async function tryPhotoFix() {
+    while (!pos && !posBusy && photoFixes.length) {
+      const fix = photoFixes.shift()!;
+      const key = `${fix.lat.toFixed(3)},${fix.lng.toFixed(3)}`;
+      if (photoTried.has(key)) continue; // a burst from one spot is asked about once
+      photoTried.add(key);
+      if (await usePosition(fix.lat, fix.lng, 'photo')) return;
+    }
+  }
   $('f-find').addEventListener('click', findPlace);
   placeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } });
   placeEl.addEventListener('input', () => { showPos(); refresh(); });
-  $('f-clearpos').addEventListener('click', () => { pos = null; posNote = null; showPos(); refresh(); });
+  $('f-clearpos').addEventListener('click', dropPos);
   meterEls.forEach((s) => s.addEventListener('change', () => refresh()));
   showPos();
   let problems: Problem[] = [];
@@ -626,8 +678,9 @@ const payload = JSON.stringify({
     const blocker = problems.length
       ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to fix before saving`
       : slugProblem();
-    $('ee-dirty').textContent = blocker ?? (d ? 'Unsaved changes' : 'No unsaved changes');
-    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
+    $('ee-dirty').textContent = blocker ?? (posBusy ? 'Checking the position…' : d ? 'Unsaved changes' : 'No unsaved changes');
+    // A position still being checked would be lost, or saved unchecked: Review waits for the answer.
+    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || posBusy || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
   }
 
   function showProblems() {
@@ -773,7 +826,7 @@ const payload = JSON.stringify({
         li.innerHTML = `<img src="${url}" alt="" /> <span class="ee-up__name">${esc(file.name)}</span> <span class="mono ee-up__state is-ok">added · ${Math.round(out.bytes / 1024)} KB${facts.lat != null ? ' · position saved for the map' : ''}</span>`;
         // The first photo that knows where it was taken places the entry, if nothing has yet.
         // A photograph's position is used only once it has passed the same check as the phone's own.
-        if (facts.lat != null && facts.lng != null && !pos && !vetting) usePosition(facts.lat, facts.lng, true);
+        if (facts.lat != null && facts.lng != null) { photoFixes.push({ lat: facts.lat, lng: facts.lng }); void tryPhotoFix(); }
       } catch (e) {
         li.classList.add('is-bad');
         state.textContent = (e as Error).message;
@@ -921,7 +974,7 @@ const payload = JSON.stringify({
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
             body: JSON.stringify({
-              ...sent, photos, trip: tripNow(), slug: slugNow(), date: f!.date.value, day: f!.day.value || null,
+              ...sent, location: placeSent(), photos, trip: tripNow(), slug: slugNow(), date: f!.date.value, day: f!.day.value || null,
               ...(newTripInUse() ? { newTrip: newTripInUse() } : {}),
               authors: f!.by.value === 'both' ? ['andy', 'beth'] : [f!.by.value],
             }),
@@ -929,7 +982,7 @@ const payload = JSON.stringify({
         : await fetch('/api/admin/entry', {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-            body: JSON.stringify({ path: data.path, version: data.version, ...sent, photos }),
+            body: JSON.stringify({ path: data.path, version: data.version, ...sent, location: placeSent(), photos }),
           });
       const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
       if (res.status === 409) {
@@ -957,7 +1010,7 @@ const payload = JSON.stringify({
             ? `Published as ${out.commit}. The live site updates in a minute or two.`
             : `Saved on this laptop as ${out.commit}. Publish from the Tags page.`;
       const kept = out.positionsLeftOff
-        ? ` ${out.positionsLeftOff === 1 ? 'One photo\'s position was' : `${out.positionsLeftOff} photos' positions were`} left off the map: outside this trip's countries, or too close to home.`
+        ? ` ${out.positionsLeftOff === 1 ? 'One photo\'s position was' : `${out.positionsLeftOff} photos' positions were`} left off the map: ${out.positionsLeftOffWhy === 'config' ? 'the HOME_ZONES setting can\'t be read, so nothing could be checked against it' : 'outside this trip\'s countries, or too close to home'}.`
         : '';
 
       if (data.isNew) {

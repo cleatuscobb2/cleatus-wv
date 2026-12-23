@@ -69,6 +69,8 @@ const htmlFiles = walk(STATIC).filter((f) => f.endsWith('.html'));
 for (const f of htmlFiles) {
   const html = readFileSync(f, 'utf8');
   if (html.includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
+  // A drawing worked out from no data is megabytes of "NaN" that every reader downloads and nobody sees.
+  if (/\b(?:d|points|cx|cy|x|y|transform)="[^"]*NaN/.test(html)) problems.push(`${f} has a drawing with NaN in it`);
   // Attributes only: the Edit button's own script names /admin, and is meant to.
   const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
   // The path alone or on the site's own address; `/admin` exactly, so a page called /administration is fine.

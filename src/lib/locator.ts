@@ -61,13 +61,14 @@ export function locator(countries: string[], stops: [number, number][], w = 640,
     // Turn the globe to face the frame first, so a country that crosses the date line stays in one piece.
     const [lng] = geoCentroid(frame as never);
     projection.rotate([-lng, 0]).fitExtent([[pad, pad], [w - pad, h - pad]], frame as never);
-    // One city is no frame at all: never closer than about a third of a country.
+    // One city is no frame at all: never closer than about a third of a country. A single point has no
+    // size to fit either — the fit comes back infinite or not a number — so this is asked the other
+    // way round: anything that isn't a sound, wide-enough view starts again from the widest allowed.
     const widest = w / (2 * Math.PI) * 60;
-    if (projection.scale() > widest) {
-      projection.scale(widest);
+    if (!(projection.scale() <= widest) || !projection.translate().every(Number.isFinite)) {
+      projection.scale(widest).translate([w / 2, h / 2]);
       const [x, y] = geoPath(projection).centroid(frame as never);
-      const [tx, ty] = projection.translate();
-      projection.translate([tx + w / 2 - x, ty + h / 2 - y]);
+      if (Number.isFinite(x) && Number.isFinite(y)) projection.translate([w - x, h - y]);
     }
   } else {
     projection.fitSize([w, h], { type: 'Sphere' } as never);

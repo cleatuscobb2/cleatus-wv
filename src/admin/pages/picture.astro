@@ -41,7 +41,7 @@ if (!isNew && (slug.length > 80 || !PICTURE_SLUG.test(slug))) return notFound();
 const tripPaths = await store.list('src/content/trips', '.mdx');
 const trips = (await Promise.all(tripPaths.map(async (p) => {
   const m = readTrip((await store.read(p)).text);
-  return { id: p.split('/').pop()!.replace(/\.mdx$/, ''), short: m.shortTitle, start: m.dateStart };
+  return { id: p.split('/').pop()!.replace(/\.mdx$/, ''), short: m.shortTitle, start: m.dateStart, countries: m.countries ?? [] };
 }))).sort((a, b) => b.start.localeCompare(a.start));
 
 // Who wrote it, on a new picture: whoever is signed in; on this laptop, Andy.
@@ -90,6 +90,7 @@ const payload = JSON.stringify({
   hosted: HOSTED, isNew, slug, version, slugPattern: PICTURE_SLUG.source, taken,
   nextNumber: nextPhotoNumber(meta.photos, filesOnDisk), noComponents: NO_COMPONENTS,
   meta, body, problems: { story: problemsOf(body), updates: meta.updates.map((u) => problemsOf(u.text)) },
+  tripCountries: Object.fromEntries(trips.map((t) => [t.id, t.countries])),
 }).replace(/</g, '\\u003c');
 ---
 
@@ -152,7 +153,7 @@ const payload = JSON.stringify({
         <button type="button" class="btn ui pe-btn" id="f-find">Find on map</button>
       </div>
       <ul class="pe-found" id="f-found" hidden></ul>
-      <p class="pe-where__coords"><span id="f-coords"></span> <button type="button" class="pe-linkbtn" id="f-clearpos" hidden>remove position</button></p>
+      <p class="pe-where__coords"><span id="f-coords" role="status"></span> <button type="button" class="pe-linkbtn" id="f-clearpos" hidden>remove position</button></p>
       <p id="f-usegps-row" hidden><button type="button" class="btn ui pe-btn" id="f-usegps">Use where this was taken</button></p>
       <p class="pe-hint">Optional. Puts the picture on the map — leave it empty for pictures taken at home. Never set a place at home — not even on a draft.</p>
     </fieldset>
@@ -228,6 +229,8 @@ const payload = JSON.stringify({
   import { prepare, readExif, stemOf } from '../photo-client.ts';
   import { grammar } from '../grammar-ui.ts';
   import { searchPlaces, nameAt } from '../place-search.ts';
+  import { looksLikePosition, refusal, type Source } from '../position-client.ts';
+  import { parseLatLng } from '../../lib/latlng.ts';
 
   interface Problem { line: number | null; message: string }
   interface Place { name: string; lat?: number; lng?: number }
@@ -239,6 +242,7 @@ const payload = JSON.stringify({
       photos: { src: string; w: number; h: number; caption: string }[]; updates: { date: string; text: string }[]; draft: boolean;
     };
     problems: { story: Problem[]; updates: Problem[][] };
+    tripCountries: Record<string, string[]>;
   };
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const esc = (s: string) =>
@@ -294,6 +298,12 @@ const payload = JSON.stringify({
 
   const saved = data.meta.location;
   let pos: { lat: number; lng: number } | null = saved?.lat != null && saved.lng != null ? { lat: saved.lat, lng: saved.lng } : null;
+  /** How the position in force got here; null while it is the one the file came with. The server checks every other by this. */
+  let posSource: Source | null = null;
+  /** A position still being checked. Saving waits for the answer. */
+  let posBusy = false;
+  /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
+  let posTurn = 0;
   const placeNow = (): Place | null => (placeEl.value.trim() ? { name: placeEl.value.trim(), ...(pos ?? {}) } : null);
 
   let uploading = 0;
@@ -366,7 +376,7 @@ const payload = JSON.stringify({
     $('pe-status').textContent = uploading
       ? `Adding ${uploading} ${uploading === 1 ? 'photo' : 'photos'}…`
       : b ?? (dirty() ? 'Unsaved changes' : 'No unsaved changes');
-    saveBtn.disabled = saving || uploading > 0 || checking > 0 || waiting.size > 0 || !!b || !dirty();
+    saveBtn.disabled = saving || posBusy || uploading > 0 || checking > 0 || waiting.size > 0 || !!b || !dirty();
     if (slugEl) $('pe-slugmsg').textContent = titleNow() || slugTouched ? slugProblem() ?? '' : '';
     $<HTMLButtonElement>('f-addupdate').disabled = updates.length >= MAX_UPDATES;
   }
@@ -401,23 +411,77 @@ const payload = JSON.stringify({
   tripEl.addEventListener('change', refresh);
 
   // ---- where --------------------------------------------------------------------
+  /*
+   * Home never goes on the map. Every position — a search result picked, numbers
+   * typed into the place box, a photograph's GPS — is put to this site's own
+   * server first (../position-client.ts), and only then used or named. The save
+   * checks again.
+   */
   const found = $<HTMLUListElement>('f-found');
   const gpsBtn = $<HTMLButtonElement>('f-usegps');
   const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
+  /** Said in place of the usual line: a check under way, or why a position was refused. */
+  let posNote: { text: string; bad: boolean } | null = null;
   function showPos() {
     const named = !!placeEl.value.trim();
     const at = pos ? `📍 ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}` : '';
-    $('f-coords').textContent = pos
+    const say = $('f-coords');
+    say.textContent = posNote?.text ?? (pos
       ? named ? `${at} — on the map` : `${at} — give the place a name to keep it`
-      : named ? 'No position yet — Find on map to pin it.' : '';
-    $('f-coords').classList.toggle('mono', !!pos); // a measurement only when it shows one
-    $('f-clearpos').hidden = !pos;
+      : named ? 'No position yet — Find on map to pin it.' : '');
+    say.classList.toggle('mono', !!pos && !posNote); // a measurement only when it shows one
+    say.classList.toggle('is-bad', !!posNote?.bad);
+    $('f-clearpos').hidden = !pos && !posBusy;
   }
-  const setPos = (lat: number, lng: number) => { pos = { lat: round4(lat), lng: round4(lng) }; showPos(); refresh(); };
+  const setPos = (lat: number, lng: number, source: Source) => {
+    pos = { lat: round4(lat), lng: round4(lng) };
+    posSource = source;
+    posNote = null;
+    showPos();
+    refresh();
+  };
+  const posSay = (text: string, bad = true) => { posNote = { text, bad }; showPos(); };
+  const dropPos = () => { posTurn++; posBusy = false; pos = null; posSource = null; posNote = null; showPos(); refresh(); };
+
+  /** Asks the server, then uses the position. False when it was refused, or overtaken by a newer one. */
+  async function usePosition(lat: number, lng: number, source: Source): Promise<boolean> {
+    const turn = ++posTurn;
+    posBusy = true;
+    posSay('Checking that position…', false);
+    refresh();
+    const no = await refusal(lat, lng, source, tripEl.value ? data.tripCountries[tripEl.value] : undefined);
+    if (turn !== posTurn) return false;
+    posBusy = false;
+    if (no) { posSay(no); refresh(); return false; }
+    setPos(lat, lng, source);
+    return true;
+  }
+  /** Only ever called with a position the server has allowed. */
+  async function nameIfEmpty(lat: number, lng: number) {
+    if (placeEl.value.trim()) return;
+    const turn = posTurn;
+    const name = await nameAt(lat, lng);
+    if (name && turn === posTurn && !placeEl.value.trim()) { placeEl.value = name.slice(0, 80); showPos(); refresh(); }
+  }
 
   async function findPlace() {
     const q = placeEl.value.trim();
     if (!q) { placeEl.focus(); return; }
+    if (looksLikePosition(q)) {
+      // Numbers in the name box are a position, not a name: they are checked like any other, and never searched for.
+      found.hidden = true;
+      const typed = parseLatLng(q);
+      if (!typed) {
+        posTurn++;
+        posBusy = false;
+        posSay('Couldn’t read that as a position — two numbers, latitude first, like 38.7223, -9.1393.');
+        refresh();
+        return;
+      }
+      placeEl.value = '';
+      if (await usePosition(typed.lat, typed.lng, 'typed')) void nameIfEmpty(round4(typed.lat), round4(typed.lng));
+      return;
+    }
     found.hidden = false;
     found.innerHTML = '<li>Searching…</li>';
     try {
@@ -427,9 +491,9 @@ const payload = JSON.stringify({
         `<li><button type="button" data-hit="${i}"><b>${esc(h.name)}</b> <span>${esc(h.label)}</span></button></li>`).join('');
       found.querySelectorAll<HTMLButtonElement>('[data-hit]').forEach((b) => b.addEventListener('click', () => {
         const h = hits[Number(b.dataset.hit)];
-        setPos(h.lat, h.lng);
         found.hidden = true;
         placeEl.focus();
+        void usePosition(h.lat, h.lng, 'found');
       }));
     } catch {
       found.innerHTML = '<li>The place search didn’t answer — try again in a moment.</li>';
@@ -438,7 +502,7 @@ const payload = JSON.stringify({
   $('f-find').addEventListener('click', findPlace);
   placeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } });
   placeEl.addEventListener('input', () => { showPos(); refresh(); });
-  $('f-clearpos').addEventListener('click', () => { pos = null; showPos(); refresh(); });
+  $('f-clearpos').addEventListener('click', dropPos);
 
   /** The first listed photo whose camera recorded where it was. Used only when the button is pressed. */
   const gpsPhoto = () => photos.find((p) => p.gps);
@@ -446,12 +510,10 @@ const payload = JSON.stringify({
   gpsBtn.addEventListener('click', async () => {
     const g = gpsPhoto()?.gps;
     if (!g) return;
-    setPos(g.lat, g.lng);
-    if (placeEl.value.trim()) return;
     gpsBtn.disabled = true;
-    const name = await nameAt(g.lat, g.lng);
+    const ok = await usePosition(g.lat, g.lng, 'photo');
     gpsBtn.disabled = false;
-    if (name && !placeEl.value.trim()) { placeEl.value = name.slice(0, 80); showPos(); refresh(); }
+    if (ok) void nameIfEmpty(round4(g.lat), round4(g.lng));
   });
 
   // ---- photographs --------------------------------------------------------------
@@ -731,7 +793,11 @@ const payload = JSON.stringify({
       const res = await fetch('/api/admin/picture', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-        body: JSON.stringify({ slug: slugNow(), isNew: data.isNew, version: data.version, picture, staged }),
+        body: JSON.stringify({
+          slug: slugNow(), isNew: data.isNew, version: data.version, staged,
+          // Where the position came from goes along, so the server knows how strictly to check it.
+          picture: picture.location?.lat != null && posSource ? { ...picture, location: { ...picture.location, source: posSource } } : picture,
+        }),
       });
       const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
       if (res.status === 409) {
@@ -896,6 +962,7 @@ const payload = JSON.stringify({
   .pe-btn { white-space: nowrap; }
   .pe-where__coords #f-coords { font-size: 0.8125rem; color: var(--color-rime-on-light); }
   .pe-where__coords #f-coords.mono { font-size: 0.75rem; }
+  .pe-where__coords #f-coords.is-bad { color: #a12a1c; }
   .pe-linkbtn { font: inherit; font-size: 0.8125rem; background: none; border: 0; padding: 0; color: var(--color-stone); text-decoration: underline; cursor: pointer; }
   .pe-linkbtn[hidden] { display: none; }
   .pe-found { list-style: none; margin: 0.4rem 0 0; padding: 0; border: 1px solid var(--color-rule); max-height: 14rem; overflow: auto; background: var(--color-paper); }

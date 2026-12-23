@@ -156,19 +156,34 @@ decimal places, about a kilometre), or the GPS of an uploaded photograph.
 `/admin/entries` marks which entries are pinned and filters to the ones that
 aren't.
 
-Every position passes `src/admin/home-zones.ts` before it is used and again
-when it is saved:
+Every position is judged by the rules in `src/admin/home-zones.ts` before it is
+used and again when it is saved. `src/admin/home-guard.ts` applies them on the
+server, for every route that writes a position: the entry and picture saves,
+the photo positions that go to `_coords.json`, the hand-added map places, and
+`scripts/import-photos.ts`.
 
 - `HOME_ZONES` (Vercel only, never in the repository) lists circles as
   `lat,lng,km; lat,lng,km`. A position inside one is refused, whatever its
   source; a photograph's is dropped from `_coords.json` and the photograph
-  kept. A value that can't be read refuses every position rather than guess.
-- A position nobody chose by hand (the phone's fix, a photo's GPS) must also be
-  in one of the trip's countries, and while `HOME_ZONES` is unset it is refused
-  anywhere in the home country.
-- `POST /api/admin/position` gives the editor the answer before any outside
-  service (the place-name lookup) hears of the position. It stores and logs
-  nothing and returns no coordinate.
+  kept. A value that can't be read, or a circle outside the home country
+  (almost always latitude and longitude swapped), refuses every position
+  rather than guess.
+- While `HOME_ZONES` is unset there is nothing to measure against, so every
+  position in the home country is refused, typed and found ones included.
+- A position nobody chose by hand must also be in one of the trip's countries.
+  The page says where each position came from (`photo`, `device`, `typed`,
+  `found`); one that doesn't say, as from a tab left open across a deploy, is
+  treated as nobody's choice.
+- A position the file already holds is not rechecked, or one old pin would
+  block every later edit to its entry.
+- `POST /api/admin/position` gives the editors the answer before they use a
+  position and before any outside service (the place-name lookup) hears of it
+  (`src/admin/position-client.ts`). It stores and logs nothing and returns no
+  coordinate. The place search is sent names only: text that is, or hides, a
+  position is checked here instead and never searched for.
+- On the laptop, where there are no Vercel settings, the homes come from the
+  private Instagram folder beside the repository (the list
+  `scripts/instagram.ts` already keeps there).
 
 Deliberately **not** `contenteditable` on the rendered page. Saving edited HTML
 means converting it back to MDX on every save, and that direction is lossy — the
@@ -232,7 +247,7 @@ Nothing here can be done from code; each is a few minutes in a dashboard.
 | 4 | **Vercel Marketplace** | Upstash Redis (free), connected to the project — it adds its own env vars. |
 | 5 | **Vercel env vars** | `RESEND_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET` (I generate it), `ADMIN_EMAILS` (both your sign-in addresses), `BETH_EMAIL` (Beth's sign-in address, so her saves are credited to her — anyone the admin doesn't recognise is credited to "Site admin"). |
 | 6 | **Anthropic Console** (optional) | An API key, added in Vercel as `ANTHROPIC_API_KEY`, switches **Check grammar** from the free checker to Claude. Without it the free checker is used. Optional `GRAMMAR_MODEL` picks the model. |
-| 7 | **Vercel env var `HOME_ZONES`** | Where home is, as `lat,lng,km; lat,lng,km`, so no position near it can be published. Set it yourselves; it is never written anywhere else. Until it is set, automatic positions (the phone's, a photo's) are left off anywhere in the US. |
+| 7 | **Vercel env var `HOME_ZONES`** | Where home is, as `lat,lng,km; lat,lng,km` (each circle in the US), so no position near it can be published. Set it yourselves; it is never written anywhere else. Until it is set, no new position anywhere in the US is saved. |
 
 ### Rails, because this writes to an irreplaceable archive
 

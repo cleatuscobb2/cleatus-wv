@@ -52,3 +52,44 @@ test('anything it cannot be sure of is refused, not guessed', () => {
   }
   assert.equal(parseLatLng('x'.repeat(500)), null);
 });
+
+test('a link is read only where it marks one exact spot', () => {
+  // Directions: two ends and a view, and none of them is "the place".
+  assert.equal(parseLatLng('https://www.google.com/maps/dir/21.0285,105.8542/10.8231,106.6297/@15.93,106.24,6z/data=!4m2!4m1!3e0'), null);
+  assert.equal(parseLatLng('https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=21.02%2C105.85%3B10.82%2C106.62#map=6/15.9/106.2'), null);
+  // A place link whose pin is missing says only where the map was.
+  assert.equal(parseLatLng('https://www.google.com/maps/place/Hanoi/@21.0287,105.8497,14z'), null);
+  assert.equal(parseLatLng('https://www.google.com/maps/search/coffee/@21.0287,105.8497,14z'), null);
+  // Words that happen to hold a comma and digits.
+  assert.equal(parseLatLng('https://www.google.com/maps/search/?api=1&query=1,000+Islands'), null);
+  assert.equal(parseLatLng('https://maps.google.com/?q=10,000+Lakes+Brewing'), null);
+  assert.equal(parseLatLng('https://maps.google.com/?q=12,5+rue+de+la+Paix'), null);
+  assert.equal(parseLatLng('https://maps.google.com/?q=10,000'), null);
+  // A search with a view beside it: the view is not the place.
+  assert.equal(parseLatLng('https://maps.google.com/maps?q=Hanoi&ll=21.02,105.85'), null);
+  // Somebody else's site.
+  assert.equal(parseLatLng('https://example.com/@12.5,34.5/profile'), null);
+  assert.equal(parseLatLng('https://example.com/?q=12.5,34.5'), null);
+  // Cut short: a number that has lost its decimals is not that number.
+  assert.equal(parseLatLng('https://www.google.com/maps/place/X/@21.02,105.80,12z/data=!8m2!3d21.0286669!4d10'), null);
+  assert.equal(parseLatLng('https://www.openstreetmap.org/#map=12/21.0285/105'), null);
+  assert.equal(parseLatLng(`https://www.google.com/maps/@21.0285,105.8542,15z?x=${'y'.repeat(4000)}`), null);
+});
+
+test('the other shapes a maps link takes', () => {
+  near(parseLatLng('https://www.google.com/maps/search/?api=1&query=21.0285%2C105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('https://www.google.com/maps?q=loc:21.0285,105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('https://maps.google.com/maps?ll=21.0285,105.8542&z=15'), 21.0285, 105.8542);
+  near(parseLatLng('https://maps.apple.com/?ll=21.0285,105.8542&q=Dropped%20Pin'), 21.0285, 105.8542);
+  near(parseLatLng('https://maps.apple.com/place?coordinate=21.0285,105.8542&name=Somewhere'), 21.0285, 105.8542);
+  assert.equal(parseLatLng('https://maps.apple.com/?q=coffee&ll=21.0285,105.8542'), null);
+  assert.equal(parseLatLng('https://maps.apple.com/?daddr=21.0285,105.8542'), null);
+});
+
+test('one coordinate is never read as two', () => {
+  for (const bad of [`21° 1' 42.6"`, '35° 52.5', `35° 52.5'`, `21° 1' 105° 51'`.slice(0, 6), '21° 105', `21°01'42.6" 105`]) {
+    assert.equal(parseLatLng(bad), null, bad);
+  }
+  // Marked the same way on both sides, it is a pair.
+  near(parseLatLng('21° 105°'), 21, 105);
+});

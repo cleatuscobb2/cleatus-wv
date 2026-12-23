@@ -8,11 +8,15 @@
  *
  * Unlike the archived images, photographs straight off a camera or phone still
  * carry EXIF — so this is also what finally puts real coordinates into the site.
- * Any GPS it finds is written to a sidecar the map can consume.
+ * Any GPS it finds is written to a sidecar the map can consume — unless it is
+ * near home or outside the trip's countries (src/admin/home-guard.ts), in which
+ * case the photograph is copied and its position left off.
  */
 import { readdir, mkdir, copyFile, readFile, writeFile, stat } from 'node:fs/promises';
 import { join, resolve, dirname, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPosition } from '../src/admin/home-guard.ts';
+import { readTrip } from '../src/admin/trip-edit.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n: string) => {
@@ -128,6 +132,10 @@ if (!DRY) await mkdir(destDir, { recursive: true });
 
 const blocks: string[] = [];
 const coords: { file: string; lat: number; lng: number; taken: string }[] = [];
+// A photograph's position is nobody's deliberate choice: it has to be in one of the trip's countries and away from home.
+const tripCountries: string[] = await readFile(join(ROOT, `src/content/trips/${trip}.mdx`), 'utf8')
+  .then((text) => readTrip(text).countries ?? [], () => []);
+let leftOff = 0;
 
 for (const [i, s] of shots.entries()) {
   const n = String(i + 1).padStart(2, '0');
@@ -136,6 +144,7 @@ for (const [i, s] of shots.entries()) {
   if (!DRY) await copyFile(join(srcDir, s.name), join(destDir, outName));
   blocks.push(`<Photo src="/photos/${trip}/${entry}/${outName}" caption="" />`);
   if (s.exif.lat != null && s.exif.lng != null && (s.exif.lat || s.exif.lng)) {
+    if (!checkPosition(s.exif.lat, s.exif.lng, { source: 'photo', countries: tripCountries }).ok) { leftOff++; continue; }
     coords.push({
       file: outName,
       lat: +s.exif.lat.toFixed(6),
@@ -149,6 +158,7 @@ const withTime = shots.filter((s) => s.hasExifTime).length;
 console.log(`\n${DRY ? 'would import' : 'imported'} ${shots.length} photographs`);
 console.log(`  capture time from EXIF : ${withTime}/${shots.length}${withTime < shots.length ? ' (rest ordered by file date)' : ''}`);
 console.log(`  GPS coordinates        : ${coords.length}/${shots.length}`);
+if (leftOff) console.log(`  positions left off     : ${leftOff} (outside this trip's countries, or too close to home)`);
 console.log(`  destination            : ${destRel}/\n`);
 
 if (coords.length && !DRY) {

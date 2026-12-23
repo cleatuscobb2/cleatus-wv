@@ -10,7 +10,6 @@
  */
 import { checkBody, type Problem } from './mdx.ts';
 import { line, jsonOr, list, locationLine, splitFrontmatter, type AuthorId, type Place } from './frontmatter.ts';
-import { homeSafe } from './home-zones.ts';
 import { TAGS } from '../data/tags.ts';
 import { PHOTO_PATH, STAGE_TOKEN, type Edit } from './store/types.ts';
 
@@ -150,7 +149,7 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
 
   let location: Place | null = null;
   try {
-    const l = locationLine(homeSafe(r.location));
+    const l = locationLine(r.location); // the home check needs the stored file and the trip: api/picture.ts does it
     location = l ? (JSON.parse(l) as Place) : null;
   } catch (e) { fail((e as Error).message); }
 

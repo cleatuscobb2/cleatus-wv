@@ -24,11 +24,14 @@ const showNav = !HOSTED || !!user;
 // pages show them an Edit button (src/lib/edit-link.ts), for exactly as long as
 // the session has left; on the sign-in screens, take it away again. Locally the
 // button always shows, so no mark is needed.
-let mark: string | null = null;
+//
+// Sent as a response header, never written from script: Safari, and so every
+// browser on an iPhone, cuts a cookie set by script to seven days, and the
+// button would vanish three weeks before the session did.
 if (HOSTED) {
   let left = 0;
   try { left = sessionSecondsLeft(Astro.request); } catch { /* sign-in isn't configured: no session, no mark */ }
-  mark = editorMark(left);
+  Astro.response.headers.append('set-cookie', editorMark(left));
 }
 const nav = [
   { href: '/admin', label: 'Overview', id: 'home' },
@@ -78,7 +81,6 @@ const nav = [
     <main class="ad-main">
       <slot />
     </main>
-    {mark && <script is:inline define:vars={{ mark }}>document.cookie = mark;</script>}
   </body>
 </html>
 

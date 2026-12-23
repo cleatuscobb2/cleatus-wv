@@ -107,11 +107,12 @@ Japan 2022, countries, `startHere`. Clears `TRIPS-TODO.md` directly.
 **`/admin/entries` — the way in to anything already written.**
 Every entry, drafts included, grouped by trip and newest first, each row opening
 its editor. Signed in, the public entry, trip and picture pages also show an
-"Edit this …" button (`src/lib/edit-link.ts`): the admin leaves a plain marker
-cookie for the length of the session, and the static page reveals the button when
+"Edit this …" button (`src/lib/edit-link.ts`): the admin sends a plain marker
+cookie for the rest of the session, and the static page reveals the button when
 it finds it. The marker opens nothing — the session is still checked on every
-request — and no `/admin` address is ever written into the static HTML
-(`scripts/verify-build.ts` fails the build if one is).
+request — and no static page ever carries a link to `/admin`: the button ships
+empty and its address is put together in the browser (`scripts/verify-build.ts`
+fails the build if a link appears).
 
 **`/admin/entry/[trip]/[slug]` — prose editing.**
 Raw MDX in a plain textarea (monospace, no rich-text), rendered preview beside it,

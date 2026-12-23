@@ -66,7 +66,10 @@ for (const f of htmlFiles) {
   if (html.includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
   // Attributes only: the Edit button's own script names /admin, and is meant to.
   const markup = html.replace(/<script\b[\s\S]*?<\/script>/gi, '');
-  if (/<[a-z][^<>]*\s(?:href|action|src)\s*=\s*["']?\/admin\b/i.test(markup)) problems.push(`${f} links to /admin`);
+  // The path alone or on the site's own address; `/admin` exactly, so a page called /administration is fine.
+  if (/<[a-z][^<>]*\s(?:href|action|formaction|src|srcset|poster)\s*=\s*["']?(?:(?:https?:)?\/\/(?:www\.)?cleatusandthewestvirginian\.com)?\/admin(?=[\/"'?#\s>]|$)/i.test(markup)) {
+    problems.push(`${f} links to /admin`);
+  }
 }
 
 // React is for /admin/analytics only (a server route, so none of its HTML is in

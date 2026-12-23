@@ -178,8 +178,8 @@ There are three ways in, and they all open the same editor:
   Overview). Everything you've written is there, newest first, drafts included —
   a draft has no page on the site, so this is the way to reach one. **Find**
   searches titles and opening lines; **Trip** narrows the list to one trip.
-- **The last few you wrote** are listed on the Overview, under **Latest
-  entries**, each with its own Edit.
+- **The newest few, by their date,** are listed on the Overview, under
+  **Latest entries**, each with its own Edit.
 
 A trip's editor also lists that trip's entries, and each row on **Tags &
 bylines** has an **Edit** button.
@@ -188,7 +188,7 @@ In the editor, the text is on the left and how the page will look is on the
 right, updated as you type.
 
 The button on the site shows up once you've opened any admin page after signing
-in, and goes away when you sign out. If it sends you to "Not found", your sign-in
+in, and goes away when you sign out or your sign-in runs out. If it sends you to "Not found", your sign-in
 has run out: go to `/admin` and sign in again.
 
 The text is checked as you go. If something would break the site — a curly brace,

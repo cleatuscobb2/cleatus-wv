@@ -379,6 +379,11 @@ const payload = JSON.stringify({
     display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.9rem;
     min-height: 2.75rem; padding: 0.7rem 0.9rem; cursor: pointer;
   }
+  /* `display: flex` drops the browser's own triangle, so draw one. */
+  .te-entries summary { list-style: none; }
+  .te-entries summary::-webkit-details-marker { display: none; }
+  .te-entries summary::before { content: '▸'; color: var(--color-rime-on-light); }
+  .te-entries[open] > summary::before { content: '▾'; }
   .te-entries__h { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; }
   .te-entries__n { font-size: 0.6875rem; color: var(--color-stone); text-transform: none; letter-spacing: 0; }
   .te-entries__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-rule); }

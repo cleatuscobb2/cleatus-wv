@@ -261,6 +261,9 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
     color: var(--color-ink);
   }
   .en__link:hover .en__go, .en__link:focus-visible .en__go { background: var(--color-ink); color: var(--color-snow); }
+  @media (max-width: 899.98px) {
+    .en-group { scroll-margin-top: 1rem; }
+  }
   @media (max-width: 640px) {
     .en-top { align-items: flex-start; }
     .en-shown { margin-left: 0; }

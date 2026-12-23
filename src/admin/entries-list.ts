@@ -63,12 +63,15 @@ export function groupEntries(rows: EntryRow[], trips: Omit<TripHead, 'known'>[])
   return groups;
 }
 
-/** What the search box looks through, lower-cased once on the server. */
-export const haystack = (r: Pick<EntryRow, 'title' | 'excerpt'>) => `${r.title} ${r.excerpt}`.toLowerCase();
+/** Lower case, with a phone's curly quotes made straight, so `haven’t` finds `haven't` and the reverse. */
+const plain = (s: string) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').toLowerCase();
 
-/** Every word typed must appear somewhere; order and case don't matter. */
+/** What the search box looks through, made plain once on the server. */
+export const haystack = (r: Pick<EntryRow, 'title' | 'excerpt'>) => plain(`${r.title} ${r.excerpt}`);
+
+/** Every word typed must appear somewhere; order, case and the style of quote marks don't matter. */
 export function matches(hay: string, query: string): boolean {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = plain(query).split(/\s+/).filter(Boolean);
   return words.every((w) => hay.includes(w));
 }
 

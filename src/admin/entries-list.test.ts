@@ -65,6 +65,15 @@ test('search finds words in the title or the opening, in any order and any case'
   assert.equal(matches(hay, 'osaka kyoto'), false);
 });
 
+test('a phone’s curly quotes find a title typed with straight ones, and the reverse', () => {
+  const straight = haystack({ title: "Vaca vibes haven't taken effect yet", excerpt: 'She said "go".' });
+  assert.equal(matches(straight, 'haven\u2019t'), true);
+  assert.equal(matches(straight, '\u201Cgo\u201D'), true);
+  const curly = haystack({ title: 'Beth\u2019s birthday', excerpt: '' });
+  assert.equal(matches(curly, "beth's"), true);
+  assert.equal(matches(curly, 'Beth\u2019s'), true);
+});
+
 test('an empty search matches everything', () => {
   assert.equal(matches('anything', ''), true);
   assert.equal(matches('anything', '   '), true);

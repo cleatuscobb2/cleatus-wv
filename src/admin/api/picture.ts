@@ -60,7 +60,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   // Home never goes on the map. A position the file already holds is not this save's doing;
   // a new one is checked whatever the page says about it.
-  if (checked.meta.location?.lat != null) {
+  if (checked.meta.location) {
     let was = null;
     if (current) { try { was = readPicture(current.text).meta.location; } catch { was = null; } }
     try {

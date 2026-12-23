@@ -30,9 +30,11 @@ export async function refusal(lat: number, lng: number, source: Source, countrie
   }
 }
 
-/**
- * Text that is, or hides, a position rather than a place name: two decimal
- * numbers, or a link. It must never be sent to the place search as it stands.
- */
-export const looksLikePosition = (text: string) =>
-  /^\s*(https?:|geo:)/i.test(text) || /[-+]?\d{1,3}[.,]\d{2,}\D+?[-+]?\d{1,3}[.,]\d{2,}/.test(text);
+// Text that is, or hides, a position rather than a place name. It must never be sent to the place search as it stands.
+export { looksLikePosition } from '../lib/latlng.ts';
+
+/** What to say about text that was meant as a position and couldn't be read as one. */
+export const unreadPosition = (text: string) =>
+  /^\s*(https?:|geo:)|:\/\/|^\s*(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\//i.test(text)
+    ? 'That link doesn’t say exactly where. Press and hold the spot in the maps app, and paste the two numbers it shows instead.'
+    : 'Couldn’t read that as a position. It takes two numbers, latitude first, like 21.0285, 105.8542.';

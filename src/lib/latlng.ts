@@ -158,3 +158,24 @@ export function parseLatLng(text: string): LatLng | null {
   if (!raw || raw.length >= 4000) return null;
   return /^(https?:\/\/|geo:)/i.test(raw) ? fromLink(raw) : fromText(raw);
 }
+
+// A link, with or without its "https://": anything with a scheme, or that starts as a web address with a path.
+const LINKISH = /^\s*(?:https?:|geo:)|:\/\/|^\s*(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S/i;
+// Two numbers with two or more decimals each, anywhere in the text.
+const TWO_DECIMALS = /[-+]?\d{1,3}[.,]\d{2,}\D+?[-+]?\d{1,3}[.,]\d{2,}/;
+// Two readings in degrees, anywhere in the text.
+const TWO_DEGREES = /\d\s*[°º][^°º]*\d\s*[°º]/;
+// A map code ("849VCWC8+R9"): a position by another name.
+const PLUS_CODE = /(?:^|[\s,])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}(?:[\s,]|$)/i;
+
+/**
+ * Text that is, or hides, a position rather than the name of a place:
+ * coordinates in any form read above, a link, a map code. Such text is never
+ * a name to publish and never something to hand to a place search. It errs
+ * towards yes: a name wrongly taken for a position costs a retyping, and a
+ * position wrongly taken for a name is published.
+ */
+export function looksLikePosition(text: string): boolean {
+  const raw = String(text ?? '');
+  return LINKISH.test(raw) || TWO_DECIMALS.test(raw) || TWO_DEGREES.test(raw) || PLUS_CODE.test(raw) || parseLatLng(raw) != null;
+}

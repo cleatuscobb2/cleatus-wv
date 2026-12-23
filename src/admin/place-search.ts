@@ -6,6 +6,8 @@
  * pages call these only on a click or Enter — never as someone types, and
  * never on their own after an upload.
  */
+import { looksLikePosition } from '../lib/latlng.ts';
+
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 
 export interface PlaceHit {
@@ -19,6 +21,8 @@ export interface PlaceHit {
 
 /** Up to six places matching `q`. Throws when the search doesn't answer. */
 export async function searchPlaces(q: string): Promise<PlaceHit[]> {
+  // Names only. The pages check this before they call; this is the same check at the door.
+  if (looksLikePosition(q)) return [];
   const res = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=6&accept-language=en&q=${encodeURIComponent(q)}`);
   if (!res.ok) throw new Error(`place search answered ${res.status}`);
   const hits = (await res.json()) as { name?: string; display_name: string; lat: string; lon: string }[];

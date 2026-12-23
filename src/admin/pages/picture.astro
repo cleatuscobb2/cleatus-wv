@@ -229,7 +229,7 @@ const payload = JSON.stringify({
   import { prepare, readExif, stemOf } from '../photo-client.ts';
   import { grammar } from '../grammar-ui.ts';
   import { searchPlaces, nameAt } from '../place-search.ts';
-  import { looksLikePosition, refusal, type Source } from '../position-client.ts';
+  import { looksLikePosition, refusal, unreadPosition, type Source } from '../position-client.ts';
   import { parseLatLng } from '../../lib/latlng.ts';
 
   interface Problem { line: number | null; message: string }
@@ -474,7 +474,7 @@ const payload = JSON.stringify({
       if (!typed) {
         posTurn++;
         posBusy = false;
-        posSay('Couldn’t read that as a position — two numbers, latitude first, like 38.7223, -9.1393.');
+        posSay(unreadPosition(q));
         refresh();
         return;
       }
@@ -482,6 +482,8 @@ const payload = JSON.stringify({
       if (await usePosition(typed.lat, typed.lng, 'typed')) void nameIfEmpty(round4(typed.lat), round4(typed.lng));
       return;
     }
+    // A fresh search: whatever was said about an earlier try no longer applies.
+    if (posNote && !posBusy) { posNote = null; showPos(); }
     found.hidden = false;
     found.innerHTML = '<li>Searching…</li>';
     try {

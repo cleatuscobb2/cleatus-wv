@@ -176,6 +176,10 @@ the photo positions that go to `_coords.json`, the hand-added map places, and
   treated as nobody's choice.
 - A position the file already holds is not rechecked, or one old pin would
   block every later edit to its entry.
+- A place name is published as typed, so a new name that is, or hides, a
+  position (coordinates, a map link, a map code: `looksLikePosition` in
+  `src/lib/latlng.ts`) is refused. The same test keeps such text away from
+  the place search.
 - `POST /api/admin/position` gives the editors the answer before they use a
   position and before any outside service (the place-name lookup) hears of it
   (`src/admin/position-client.ts`). It stores and logs nothing and returns no

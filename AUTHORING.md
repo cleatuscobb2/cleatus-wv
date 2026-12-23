@@ -409,6 +409,11 @@ the mood strip), on the globe at /map/, and on the front page.
   line under the box says "Checking that position…"), and Review waits for the
   answer.
 
+  The place name is published exactly as typed, so it has to be a name:
+  coordinates, a maps link or a map code in the name box are refused when the
+  entry is saved. Typed there and followed by **Find on map**, they are moved
+  to the latitude and longitude box and checked like any other position.
+
   **check it on a map** opens the position on OpenStreetMap. On the **Entries**
   list, a pin marks the entries that are on the map and **Not on the map** shows
   the ones that aren't.
@@ -434,7 +439,8 @@ only in Vercel, never in this repository.
 
 **Until `HOME_ZONES` is set, no new position anywhere in the US is saved**, not
 even one typed in or found by name, because there is nothing to measure it
-against. Positions abroad work as usual, a place name can always be saved
+against. That reaches about 50 km past the border and the coast, since a point
+that close can't be told from one inside. Positions abroad work as usual, a place name can always be saved
 without a position, and pins already on the site are left alone. On the laptop
 the same check reads the homes from the private Instagram folder beside the
 repository, so nothing needs setting there.

@@ -57,7 +57,7 @@ export type Source = 'photo' | 'device' | 'typed' | 'found';
 /** Anything not plainly chosen by hand gets the stricter rules — including a position that doesn't say. */
 export const isAuto = (source: unknown) => source !== 'typed' && source !== 'found';
 
-export type Why = 'invalid' | 'home' | 'config' | 'elsewhere' | 'unguarded';
+export type Why = 'invalid' | 'home' | 'config' | 'elsewhere' | 'unguarded' | 'name';
 export type Verdict = { ok: true } | { ok: false; why: Why };
 
 export type CountryOf = (lng: number, lat: number, prefer?: string[]) => string | null;
@@ -103,4 +103,5 @@ export const WHY: Record<Why, string> = {
   config: 'The HOME_ZONES setting can’t be read, so no position can be checked against it. Each circle is latitude, longitude, kilometres, and has to be in the US. Fix it, then try again.',
   elsewhere: 'That position isn’t in one of this trip’s countries, so it was left off. Find the place by name, or type its latitude and longitude.',
   unguarded: 'Positions in the US stay off the map until the HOME_ZONES setting says where home is. The place name can be saved without a position.',
+  name: 'A place name can’t be a map link or a pair of coordinates. Give the place its name, and put the position in the latitude and longitude box.',
 };

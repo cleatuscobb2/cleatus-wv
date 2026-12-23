@@ -18,6 +18,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env, HOSTED } from './mode.ts';
 import { countryOf } from '../lib/country-at.ts';
+import { looksLikePosition } from '../lib/latlng.ts';
 import { HOME_COUNTRY, WHY, isAuto, vetPosition, zonesFrom, type Verdict, type Zones } from './home-zones.ts';
 
 /** The laptop's own list of homes, as a HOME_ZONES value. Undefined when there isn't one. */
@@ -63,7 +64,7 @@ export function checkPosition(lat: number, lng: number, o: CheckOptions = {}): V
 /** Thrown for a position that may not be saved. The message is safe to show: it never says where home is. */
 export class HomeRefusal extends Error {}
 
-type Loc = { lat?: unknown; lng?: unknown; source?: unknown } | null | undefined;
+type Loc = { name?: unknown; lat?: unknown; lng?: unknown; source?: unknown } | null | undefined;
 const blank = (x: unknown) => x == null || x === '';
 const r4 = (x: unknown) => Math.round(Number(x) * 1e4) / 1e4;
 
@@ -72,11 +73,19 @@ const r4 = (x: unknown) => Math.round(Number(x) * 1e4) / 1e4;
  * with the reason. `was` is the location already in the file; a position this
  * save didn't change is let through, or one old pin would block every later
  * edit to its entry.
+ *
+ * The name is published exactly as typed, so it can't be a position in
+ * disguise: coordinates or a map link saved as the name would put on the page
+ * the very thing the rest of this keeps off it.
  */
 export function homeSafe<T>(location: T, o: CheckOptions & { was?: Loc } = {}): T {
   const v = location as Loc;
-  if (v == null || blank(v.lat) || blank(v.lng)) return location;
+  if (v == null) return location;
   const was = o.was;
+  if (typeof v.name === 'string' && v.name.trim() !== (typeof was?.name === 'string' ? was.name.trim() : null) && looksLikePosition(v.name)) {
+    throw new HomeRefusal(WHY.name);
+  }
+  if (blank(v.lat) || blank(v.lng)) return location;
   if (was && !blank(was.lat) && !blank(was.lng) && r4(was.lat) === r4(v.lat) && r4(was.lng) === r4(v.lng)) return location;
   const verdict = checkPosition(Number(v.lat), Number(v.lng), { source: o.source ?? v.source, countries: o.countries });
   if (!verdict.ok) throw new HomeRefusal(WHY[verdict.why]);

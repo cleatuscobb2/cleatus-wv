@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLatLng } from './latlng.ts';
+import { parseLatLng, looksLikePosition } from './latlng.ts';
 
 const near = (got: { lat: number; lng: number } | null, lat: number, lng: number) => {
   assert.ok(got, 'expected a position');
@@ -92,4 +92,27 @@ test('one coordinate is never read as two', () => {
   }
   // Marked the same way on both sides, it is a pair.
   near(parseLatLng('21° 105°'), 21, 105);
+});
+
+test('text that is, or hides, a position is told from the name of a place', () => {
+  const positions = [
+    '21.0285, 105.8542', '21.0285 105.8542', 'at 21.0285, 105.8542 or so', '21,0285; 105,8542',
+    '21.0285° N, 105.8542° E', 'N 21.0285 E 105.8542', '21°01′42″N 105°51′15″E', 'camp at 21° 1\' N, 105° 51\' E',
+    '21 105', '-33.86, 151.21',
+    'https://www.google.com/maps/place/x/@21.03,105.85,15z', 'https://maps.app.goo.gl/AbCdEf123', 'geo:21.0285,105.8542',
+    'maps.app.goo.gl/AbCdEf123', 'www.google.com/maps?q=21.0285,105.8542', 'osm.org/go/abc', 'see ftp://example.org/x',
+    '7PH7XVH4+8P', '7PH7XVH4+8P Hanoi', 'XVH4+8P, Hanoi',
+  ];
+  for (const t of positions) assert.equal(looksLikePosition(t), true, t);
+  const names = [
+    'Hanoi', 'Hoan Kiem Lake', 'Concordia, Kyoto', 'K2 Base Camp', 'Camp 2', 'Route 66', 'Area 51', 'Highway 1, km 30',
+    'St. John’s', 'Mt. Fuji 5th Station', 'Ha Long Bay (day 3)', 'Café 43', 'Pier 39, San Francisco', '5300 m camp',
+    'Tower 2.5 km north', 'Hut at 40° below', 'C++ Café', 'A+B Hostel', '', '   ',
+  ];
+  for (const t of names) assert.equal(looksLikePosition(t), false, t);
+  // Nothing here is slow, even on the longest text the box takes.
+  const long = ('12.34 ' + 'x'.repeat(40)).repeat(80).slice(0, 3999);
+  const t0 = performance.now();
+  looksLikePosition(long); looksLikePosition('1'.repeat(3999)); looksLikePosition('°'.repeat(3999)); looksLikePosition(('a.' ).repeat(1999));
+  assert.ok(performance.now() - t0 < 200, `took ${performance.now() - t0} ms`);
 });

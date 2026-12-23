@@ -92,3 +92,24 @@ test('what is thrown never carries a number', () => {
     }
   }
 });
+
+test('a place name that is really a position is refused, with or without numbers beside it', () => {
+  set(KANSAS);
+  const hidden = ['38.6001, -98.4001', 'https://maps.app.goo.gl/AbCdEf123', 'maps.app.goo.gl/AbCdEf123', '38°36′N 98°24′W', 'geo:38.6,-98.4', '86C3JH2X+2C'];
+  for (const name of hidden) {
+    assert.throws(() => homeSafe({ name }), new RegExp(WHY.name.slice(0, 30)), name);
+    assert.throws(() => homeSafe({ ...HANOI, name, source: 'typed' }), HomeRefusal, name);
+    assert.throws(() => homeSafe({ name, lat: '', lng: '' }), HomeRefusal, name);
+  }
+  // With no setting at all it is refused just the same: the name needs no measuring.
+  set(undefined);
+  assert.throws(() => homeSafe({ name: hidden[0] }), HomeRefusal);
+  // A name the file already holds is not this save's doing, however odd.
+  set(KANSAS);
+  assert.equal(homeSafe({ name: hidden[0] }, { was: { name: hidden[0] } }).name, hidden[0]);
+  assert.equal(homeSafe({ ...HANOI, name: ` ${hidden[0]} `, source: 'typed' }, { was: { name: hidden[0] } }).lat, HANOI.lat);
+  assert.throws(() => homeSafe({ name: hidden[1] }, { was: { name: hidden[0] } }), HomeRefusal);
+  // Ordinary names pass, and a name that isn't text is nobody's business here (it is never written).
+  for (const name of ['Hanoi', 'Camp 2', 'Route 66', 'Highway 1, km 30']) assert.equal(homeSafe({ name }).name, name);
+  assert.equal(homeSafe({ name: 42 }).name, 42);
+});

@@ -282,7 +282,7 @@ const payload = JSON.stringify({
   import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
   import { grammar } from '../grammar-ui.ts';
   import { parseLatLng } from '../../lib/latlng.ts';
-  import { looksLikePosition, refusal, type Source } from '../position-client.ts';
+  import { looksLikePosition, refusal, unreadPosition, type Source } from '../position-client.ts';
 
   interface Problem { line: number | null; message: string }
   const data = JSON.parse(document.getElementById('entry-data')!.textContent!) as {
@@ -365,9 +365,7 @@ const payload = JSON.stringify({
   const NOMINATIM = 'https://nominatim.openstreetmap.org';
   const found = $<HTMLUListElement>('f-found');
   const shortName = (r: { name?: string; display_name: string }) => r.name || r.display_name.split(',')[0];
-  const UNREAD = 'Couldn\'t read that — two numbers, latitude first, like 21.0285, 105.8542.';
-  const UNREAD_LINK = 'That link doesn\'t say exactly where. Press and hold the spot in the maps app, and paste the two numbers it shows instead.';
-  const unread = (text: string) => (/^\s*(https?:|geo:)/i.test(text) ? UNREAD_LINK : UNREAD);
+  const unread = unreadPosition;
   async function findPlace() {
     const q = placeEl.value.trim();
     if (!q) { placeEl.focus(); return; }
@@ -381,6 +379,8 @@ const payload = JSON.stringify({
       void usePosition(typed.lat, typed.lng, 'typed');
       return;
     }
+    // A fresh search: whatever was said about an earlier try no longer applies.
+    if (posNote && !posBusy) { posNote = null; showPos(); }
     found.hidden = false;
     found.innerHTML = '<li class="mono">Searching…</li>';
     try {

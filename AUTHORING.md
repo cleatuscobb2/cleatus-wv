@@ -167,12 +167,29 @@ placeholder.
 (`--force` overrides all of that and regenerates everything. There is rarely a
 reason to use it.)
 
-### Fixing the words in an entry
+### Changing an entry that's already written
 
-From any browser: sign in at `/admin`, open **Tags & bylines**, find the entry
-(the **Find** box searches titles and opening lines) and click **edit** next to
-its title. The text is on the left, how the page will look on the right, updated
-as you type.
+There are three ways in, and they all open the same editor:
+
+- **From the site itself.** While you're signed in, every entry page has an
+  **Edit this entry** button in the bottom corner. Trip pages and picture pages
+  have the same button for the trip or the picture. Readers never see it.
+- **From the admin:** press **Entries** in the bar (or **Edit an entry** on the
+  Overview). Everything you've written is there, newest first, drafts included —
+  a draft has no page on the site, so this is the way to reach one. **Find**
+  searches titles and opening lines; **Trip** narrows the list to one trip.
+- **The last few you wrote** are listed on the Overview, under **Latest
+  entries**, each with its own Edit.
+
+A trip's editor also lists that trip's entries, and each row on **Tags &
+bylines** has an **Edit** button.
+
+In the editor, the text is on the left and how the page will look is on the
+right, updated as you type.
+
+The button on the site shows up once you've opened any admin page after signing
+in, and goes away when you sign out. If it sends you to "Not found", your sign-in
+has run out: go to `/admin` and sign in again.
 
 The text is checked as you go. If something would break the site — a curly brace,
 a stray `<`, a tag the site doesn't know — it's listed under the text with its
@@ -356,7 +373,7 @@ not a GPS track, and the dials are a stranger's reading of your days — change
 anything that's wrong in the editor.
 
 **One entry at a time:** the row of tags above the text in the entry editor
-(**New entry**, or **edit** next to an entry's title).
+(**New entry**, or open the entry from **Entries**).
 
 **Tagging lots of entries at once — from any browser:**
 

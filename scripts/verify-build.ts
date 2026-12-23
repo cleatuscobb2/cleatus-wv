@@ -32,6 +32,11 @@ if (!existsSync(STATIC)) {
   process.exit(1);
 }
 
+// The position check asks which country a point is in; without the outlines beside
+// the function it would fail on the live site only.
+const ATLAS = join(OUT, 'functions', '_render.func', 'node_modules', 'world-atlas', 'countries-50m.json');
+if (!existsSync(ATLAS)) problems.push(`${ATLAS} is missing — the admin's position check would fail when deployed`);
+
 for (const p of ['admin', 'api']) {
   if (existsSync(join(STATIC, p))) problems.push(`static/${p}/ exists — admin would be public and unauthenticated`);
 }
@@ -44,7 +49,7 @@ for (const f of readdirSync(STATIC).filter((f) => /^sitemap.*\.xml$/.test(f))) {
 const routes: { src?: string; dest?: string; has?: unknown[] }[] = JSON.parse(readFileSync(join(OUT, 'config.json'), 'utf8')).routes;
 const expected = [
   '/admin', '/admin/curate', '/admin/verify', '/admin/trips', '/admin/trips/japan-2022',
-  '/admin/entries', '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/grammar', '/api/admin/entry',
+  '/admin/entries', '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/grammar', '/api/admin/position', '/api/admin/entry',
   '/admin/new', '/api/admin/new', '/api/admin/photo', '/admin/places', '/api/admin/places', '/admin/analytics', '/api/admin/analytics', '/api/pulse', '/admin/readers', '/api/hit', '/admin/comments', '/api/admin/comments', '/api/comment',
   '/api/admin/curate', '/api/admin/trip', '/api/auth/request', '/api/auth/verify', '/api/auth/signout',
 ];

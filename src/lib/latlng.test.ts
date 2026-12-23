@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseLatLng } from './latlng.ts';
+
+const near = (got: { lat: number; lng: number } | null, lat: number, lng: number) => {
+  assert.ok(got, 'expected a position');
+  assert.ok(Math.abs(got.lat - lat) < 1e-4 && Math.abs(got.lng - lng) < 1e-4, JSON.stringify(got));
+};
+
+test('two plain numbers, latitude first, however they are separated', () => {
+  near(parseLatLng('21.0285, 105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('21.0285,105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('  21.0285   105.8542 '), 21.0285, 105.8542);
+  near(parseLatLng('(21.0285, 105.8542)'), 21.0285, 105.8542);
+  near(parseLatLng('-41.1335; -71.3103'), -41.1335, -71.3103);
+  near(parseLatLng('35, 76'), 35, 76);
+});
+
+test('compass letters set the sign, and the order when it is longitude first', () => {
+  near(parseLatLng('21.0285° N, 105.8542° E'), 21.0285, 105.8542);
+  near(parseLatLng('N 21.0285 E 105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('41.1335 S 71.3103 W'), -41.1335, -71.3103);
+  near(parseLatLng('105.8542 E, 21.0285 N'), 21.0285, 105.8542);
+  near(parseLatLng('71.3103°W 41.1335°S'), -41.1335, -71.3103);
+});
+
+test('degrees, minutes and seconds as a phone shows them', () => {
+  near(parseLatLng(`21°01'42.6"N 105°51'15.1"E`), 21.0285, 105.8542);
+  near(parseLatLng('21° 1′ 42.6″ N, 105° 51′ 15.1″ E'), 21.0285, 105.8542);
+  near(parseLatLng(`41°8'0.6"S 71°18'37.1"W`), -41.1335, -71.3103);
+  near(parseLatLng(`35° 52.5' N, 76° 30.8' E`), 35.875, 76.5133);
+});
+
+test('a decimal comma is read when the pair is split by a space', () => {
+  near(parseLatLng('21,0285 105,8542'), 21.0285, 105.8542);
+});
+
+test('a pasted maps link gives up its position', () => {
+  near(parseLatLng('https://www.google.com/maps/@21.0285,105.8542,15z'), 21.0285, 105.8542);
+  near(parseLatLng('https://www.google.com/maps/place/Hanoi/@21.02,105.80,12z/data=!3m1!4b1!4m6!3m5!8m2!3d21.0285!4d105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('https://maps.google.com/?q=-41.1335,-71.3103'), -41.1335, -71.3103);
+  near(parseLatLng('https://www.openstreetmap.org/?mlat=21.0285&mlon=105.8542#map=12/21.0285/105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('https://www.openstreetmap.org/#map=12/21.0285/105.8542'), 21.0285, 105.8542);
+  near(parseLatLng('geo:21.0285,105.8542'), 21.0285, 105.8542);
+  assert.equal(parseLatLng('https://maps.app.goo.gl/AbCdEf123'), null);
+});
+
+test('anything it cannot be sure of is refused, not guessed', () => {
+  for (const bad of ['', 'Hanoi', '21.0285', '21.0285, ', '91, 10', '10, 181', '21.0285, 105.8542, 15', 'N 21 N 105',
+    '21 N, 105 N', '-21 S, 105 E', `21°61'00"N 105°00'00"E`, '21.5°30\'N 105°E', 'abc, def', '1e3, 2', '21..02, 105']) {
+    assert.equal(parseLatLng(bad), null, bad);
+  }
+  assert.equal(parseLatLng('x'.repeat(500)), null);
+});

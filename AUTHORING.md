@@ -381,20 +381,50 @@ To add a new one, put it in `src/data/tags.ts` first (with an icon).
 
 Beside the tags, every entry can say how the day felt and where it happened.
 Both show on the trip page (the story, its map, the "read these first" picks and
-the mood strip) and on the globe at /map/.
+the mood strip), on the globe at /map/, and on the front page.
 
-- **How it felt** — four dials, 0 to 3: **Stress**, **Danger**, **Effort**,
-  **Awe** (0 none · 1 some · 2 a lot · 3 off the charts). Leave one "not rated"
-  if it doesn't apply.
-- **Where** — a place name, plus a position for the map. Type the place and press
-  **Find on map**, then pick the right match. A photo whose camera recorded where
-  it was taken fills this in by itself. While a trip is under way, the newest
-  entry with a position is "where we are now" on the trip page.
+- **How it felt** — five dials, 0 to 3: **Stress**, **Danger**, **Effort**,
+  **Awe** and **Fun** (0 none · 1 some · 2 a lot · 3 off the charts). Leave one
+  "not rated" if it doesn't apply. Fun is newer than most trips, so a trip's mood
+  strip only shows it once an entry on that trip rates it.
+- **Where** — a place name, plus a position for the map. There are four ways to
+  give the position, and any entry can have one:
+  - **Find on map**: type the place, press the button, pick the right match.
+  - **Latitude, longitude**: type or paste the two numbers into the box under the
+    place name. Press and hold a spot in a maps app to see them. It reads
+    `21.0285, 105.8542`, compass letters (`21.0285° N, 105.8542° E`), degrees,
+    minutes and seconds, and a pasted Google Maps or OpenStreetMap link. Empty
+    the box to take the position off again.
+  - **Use where I am now**: the phone's own position, rounded to about a
+    kilometre so the hotel's front door isn't on the map. It is only accepted
+    in one of the trip's countries.
+  - A photo whose camera recorded where it was taken fills it in by itself,
+    under the same rule.
+
+  **check it on a map** opens the position on OpenStreetMap. On the **Entries**
+  list, a pin marks the entries that are on the map and **Not on the map** shows
+  the ones that aren't.
+
+**The front page leads with the trip you're on.** While a trip is under way it
+shows *On the road now*, the day of the trip, **Where are we now** (the place
+of the newest entry that names one, on a small map with the stops so far), a
+**Fun meter** and a **Stress meter** (each reads the newest entry that rated
+it), and the latest entry. So on the road, give each entry a place and rate
+Fun and Stress, and the front page keeps up by itself. Between trips the same
+panel shows the latest trip: where you went and its average on both meters.
+
+**Home never goes on the map.** A position near home is refused when the entry
+is saved, whatever way it was given, and a photo's position near home is left
+off (the photo is kept). For this to work, set `HOME_ZONES` in Vercel yourself:
+one or more `latitude,longitude,kilometres` circles separated by `;`, for
+example two homes as `lat,lng,25; lat,lng,25`. It lives only in Vercel, never
+in this repository. Until it is set, the phone's position and photo positions
+are left off anywhere in the US.
 
 In the file they're one line each:
 
 ```
-meters: {"stress":2,"danger":3,"effort":2,"awe":3}
+meters: {"stress":2,"danger":3,"effort":2,"awe":3,"fun":3}
 location: {"name":"Concordia","lat":35.7436,"lng":76.5133}
 ```
 

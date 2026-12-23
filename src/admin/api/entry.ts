@@ -24,6 +24,9 @@ import { checkBody, joinEntry, renderPreview, splitEntry, type Mark } from '../m
 import { KINDS, type Kind } from '../grammar-core.ts';
 import { line, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine } from '../frontmatter.ts';
 import { newTripFile, validateNewTrip } from '../trip-new.ts';
+import { readTrip } from '../trip-edit.ts';
+import { homeSafe, homeZones, vetPosition } from '../home-zones.ts';
+import { countryOf } from '../../lib/country-at.ts';
 import { TAGS } from '../../data/tags.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -106,7 +109,11 @@ export const save: APIRoute = async ({ request }) => {
   const [, , , trip, file] = path.split('/');
   const slug = file.replace(/\.mdx$/, '');
   let photos;
-  try { photos = await photoEdits(input?.photos, trip, slug, newBody); } catch (e) { return json({ error: (e as Error).message }, 400); }
+  try {
+    // Home never goes on the map: said plainly, before anything is written.
+    if (input && 'location' in input) homeSafe(input.location);
+    photos = await photoEdits(input?.photos, trip, slug, newBody);
+  } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const { head, imported } = splitEntry(current.text);
   const { head: fm, rest } = splitFrontmatter(head);
@@ -124,13 +131,13 @@ export const save: APIRoute = async ({ request }) => {
     return json({ error: (e as Error).message }, 422);
   }
   const text = joinEntry(nextFm + rest, newBody, [...new Set([...checked.components, ...imported])]);
-  if (text === current.text && !photos.length) return json({ commit: null, versions: {} });
+  if (text === current.text && !photos.length) return json({ commit: null, versions: {}, ...leftOff(photos) });
 
   const n = photos.filter((e) => e.staged).length;
   const what = n ? ` (+${n} ${n === 1 ? 'photo' : 'photos'})` : '';
   return commit(
     [...(text === current.text ? [] : [{ path, text, baseVersion: current.version }]), ...photos],
-    `Edit entry ${trip}/${slug}: “${title}”${what}`, user?.author,
+    `Edit entry ${trip}/${slug}: “${title}”${what}`, user?.author, leftOff(photos),
   );
 };
 
@@ -145,7 +152,7 @@ interface Point { file: string; lat: number; lng: number; taken?: string }
  * folder, carry an upload token, and actually appear in the text. Where the
  * camera recorded a position, it comes back as a point for `_coords.json`.
  */
-async function photoEdits(raw: unknown, trip: string, slug: string, body: string): Promise<Edit[]> {
+async function photoEdits(raw: unknown, trip: string, slug: string, body: string, tripCountries?: string[]): Promise<Photos> {
   if (raw == null) return [];
   if (!Array.isArray(raw) || raw.length > MAX_PHOTOS) throw new Error(`at most ${MAX_PHOTOS} new photographs at a time`);
   const seen = new Set<string>();
@@ -168,9 +175,23 @@ async function photoEdits(raw: unknown, trip: string, slug: string, body: string
       points.push({ file: src.slice(prefix.length), lat: +lat.toFixed(6), lng: +lng.toFixed(6), ...(taken ? { taken } : {}) });
     }
   }
-  const coords = points.length ? await coordsEdit(trip, slug, points) : null;
-  return coords ? [...out, coords] : out;
+  // A photograph's position is nobody's deliberate choice, so it gets the stricter check:
+  // in one of the trip's countries, and never near home. The photograph itself is kept.
+  let kept = points;
+  if (points.length) {
+    const zones = homeZones();
+    const countries = tripCountries ?? await getStore().read(`src/content/trips/${trip}.mdx`).then((f) => readTrip(f.text).countries, () => undefined);
+    kept = points.filter((pt) => vetPosition(pt.lat, pt.lng, { zones, auto: true, countries, countryOf }).ok);
+  }
+  const coords = kept.length ? await coordsEdit(trip, slug, kept) : null;
+  const edits: Photos = coords ? [...out, coords] : out;
+  edits.positionsLeftOff = points.length - kept.length;
+  return edits;
 }
+
+/** The edits for a save's photographs, and how many of their positions were kept off the map. */
+type Photos = Edit[] & { positionsLeftOff?: number };
+const leftOff = (photos: Photos) => (photos.positionsLeftOff ? { positionsLeftOff: photos.positionsLeftOff } : {});
 
 /**
  * Adds these points to the folder's `_coords.json` (creating it if needed),
@@ -191,9 +212,9 @@ async function coordsEdit(trip: string, slug: string, points: Point[]): Promise<
   return { path, text: JSON.stringify(merged, null, 2), baseVersion: current?.version ?? null };
 }
 
-async function commit(edits: Edit[], message: string, author?: Author) {
+async function commit(edits: Edit[], message: string, author?: Author, extra: Record<string, unknown> = {}) {
   try {
-    return json(await getStore().write(edits, message, author));
+    return json({ ...(await getStore().write(edits, message, author)), ...extra });
   } catch (e) {
     if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
     const msg = (e as Error).message;
@@ -248,12 +269,14 @@ export const create: APIRoute = async ({ request }) => {
   }
 
   let photos;
-  try { photos = await photoEdits(input?.photos, trip, slug, newBody); } catch (e) { return json({ error: (e as Error).message }, 400); }
+  try {
+    photos = await photoEdits(input?.photos, trip, slug, newBody, tripEdit ? readTrip(tripEdit.text!).countries : undefined);
+  } catch (e) { return json({ error: (e as Error).message }, 400); }
   let meters: string | null;
   let location: string | null;
   try {
     meters = metersLine(input?.meters);
-    location = locationLine(input?.location);
+    location = locationLine(homeSafe(input?.location));
   } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const head = [
@@ -279,7 +302,7 @@ export const create: APIRoute = async ({ request }) => {
   const message = tripEdit
     ? `New trip ${trip}, with its first entry: “${title}”${what}`
     : `New entry ${trip}/${slug}: “${title}”${what}`;
-  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos], message, user?.author);
+  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos], message, user?.author, leftOff(photos));
   if (res.status !== 200) return res;
   return json({ ...(await res.json()), path, href: `/admin/entry/${trip}/${slug}` });
 };

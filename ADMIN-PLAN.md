@@ -148,6 +148,28 @@ Two engines:
 Words marked "remember it" are shared in the KV store (`grammar:keep`);
 "keep as written" is per device. The check is never a publishing gate.
 
+**Positions, and keeping home off the map** (December 2026). An entry's "Where"
+takes a position four ways: a place found by name, a latitude and longitude
+typed or pasted (`src/lib/latlng.ts` reads decimal pairs, compass letters,
+degrees-minutes-seconds and maps links), the phone's own fix (rounded to two
+decimal places, about a kilometre), or the GPS of an uploaded photograph.
+`/admin/entries` marks which entries are pinned and filters to the ones that
+aren't.
+
+Every position passes `src/admin/home-zones.ts` before it is used and again
+when it is saved:
+
+- `HOME_ZONES` (Vercel only, never in the repository) lists circles as
+  `lat,lng,km; lat,lng,km`. A position inside one is refused, whatever its
+  source; a photograph's is dropped from `_coords.json` and the photograph
+  kept. A value that can't be read refuses every position rather than guess.
+- A position nobody chose by hand (the phone's fix, a photo's GPS) must also be
+  in one of the trip's countries, and while `HOME_ZONES` is unset it is refused
+  anywhere in the home country.
+- `POST /api/admin/position` gives the editor the answer before any outside
+  service (the place-name lookup) hears of the position. It stores and logs
+  nothing and returns no coordinate.
+
 Deliberately **not** `contenteditable` on the rendered page. Saving edited HTML
 means converting it back to MDX on every save, and that direction is lossy — the
 one-way conversion in Phase 0 needed a character-level fidelity check across all
@@ -210,6 +232,7 @@ Nothing here can be done from code; each is a few minutes in a dashboard.
 | 4 | **Vercel Marketplace** | Upstash Redis (free), connected to the project — it adds its own env vars. |
 | 5 | **Vercel env vars** | `RESEND_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET` (I generate it), `ADMIN_EMAILS` (both your sign-in addresses), `BETH_EMAIL` (Beth's sign-in address, so her saves are credited to her — anyone the admin doesn't recognise is credited to "Site admin"). |
 | 6 | **Anthropic Console** (optional) | An API key, added in Vercel as `ANTHROPIC_API_KEY`, switches **Check grammar** from the free checker to Claude. Without it the free checker is used. Optional `GRAMMAR_MODEL` picks the model. |
+| 7 | **Vercel env var `HOME_ZONES`** | Where home is, as `lat,lng,km; lat,lng,km`, so no position near it can be published. Set it yourselves; it is never written anywhere else. Until it is set, automatic positions (the phone's, a photo's) are left off anywhere in the US. |
 
 ### Rails, because this writes to an irreplaceable archive
 

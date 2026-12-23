@@ -10,7 +10,12 @@ export default defineConfig({
   site: 'https://cleatusandthewestvirginian.com',
   // Every public page is still prerendered. The adapter exists for the admin's
   // server routes; scripts/vercel-routes.ts carries vercel.json's redirects over.
-  adapter: vercel(),
+  // The country outlines are read at run time by the admin's position check
+  // (src/lib/country-at.ts), through a require the bundler can't follow, so they
+  // are named here. scripts/verify-build.ts fails the build if they go missing.
+  adapter: vercel({
+    includeFiles: ['./node_modules/world-atlas/countries-50m.json', './node_modules/world-atlas/package.json'],
+  }),
   // Without this, server routes see every request as https://localhost/… (Astro
   // ignores the Host header unless the domain is listed), so each same-site POST
   // looks cross-site and is refused. www never reaches the function — it 308s.

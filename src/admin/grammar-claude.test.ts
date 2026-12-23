@@ -137,7 +137,7 @@ async function withFetch<T>(
   const realFetch = globalThis.fetch;
   const was = process.env.ANTHROPIC_API_KEY;
   process.env.ANTHROPIC_API_KEY = 'sk-test-secret';
-  globalThis.fetch = ((u: string, i: RequestInit) => impl(u, i)) as typeof fetch;
+  globalThis.fetch = ((u: string | URL | Request, i: RequestInit) => impl(String(u), i)) as typeof fetch;
   try {
     return await run();
   } finally {
@@ -145,8 +145,20 @@ async function withFetch<T>(
     if (was === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = was;
   }
 }
+const JSON_HEADERS = { 'content-type': 'application/json' };
 const reply = (text: string, extra: Record<string, unknown> = {}) =>
-  new Response(JSON.stringify({ content: [{ type: 'text', text }], stop_reason: 'end_turn', ...extra }), { status: 200 });
+  new Response(
+    JSON.stringify({
+      id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-haiku-5-5',
+      content: [{ type: 'text', text }], stop_reason: 'end_turn', ...extra,
+    }),
+    { status: 200, headers: JSON_HEADERS },
+  );
+/** An error answer that tells the library to try again at once, so the tests don't wait. */
+const refuse = (status: number, type: string) =>
+  new Response(JSON.stringify({ type: 'error', error: { type, message: 'sk-test-secret Sunset' } }), {
+    status, headers: { ...JSON_HEADERS, 'retry-after-ms': '1' },
+  });
 
 test('checkWithClaude: a good reply becomes matches, and the call is shaped right', async () => {
   let seen: { url: string; init: RequestInit } | null = null;
@@ -157,10 +169,14 @@ test('checkWithClaude: a good reply becomes matches, and the call is shaped righ
   assert.equal(out.length, 1);
   assert.equal(out[0].offset, 12);
   assert.equal(seen!.url, 'https://api.anthropic.com/v1/messages');
-  const headers = seen!.init.headers as Record<string, string>;
-  assert.equal(headers['x-api-key'], 'sk-test-secret');
-  assert.ok(headers['anthropic-version']);
-  assert.equal(JSON.parse(seen!.init.body as string).model, 'claude-haiku-5-5');
+  const headers = new Headers(seen!.init.headers as HeadersInit);
+  assert.match(`${headers.get('x-api-key')} ${headers.get('authorization')}`, /sk-test-secret/);
+  assert.equal(headers.get('anthropic-version'), '2026-10-21');
+  const body = JSON.parse(seen!.init.body as string);
+  assert.equal(body.model, 'claude-haiku-5-5');
+  assert.equal(body.output_config.effort, 'low');
+  assert.equal(body.output_config.format.type, 'json_schema');
+  for (const gone of ['temperature', 'top_p', 'top_k', 'thinking', 'stream']) assert.ok(!(gone in body), gone);
 });
 
 test('checkWithClaude: several requests for a long entry, offsets stay document-wide', async () => {
@@ -177,13 +193,24 @@ test('checkWithClaude: several requests for a long entry, offsets stay document-
   assert.deepEqual(out.map((m) => m.offset), [100 + 14000 + 12, 20012]);
 });
 
-test('checkWithClaude: an HTTP error throws a short safe message', async () => {
-  await withFetch(async () => new Response('{"error":{"message":"sk-test-secret"}}', { status: 429 }), async () => {
-    await assert.rejects(checkWithClaude(passages), (e: Error) => {
-      assert.equal(e.message, 'Claude answered 429');
-      return true;
+test('checkWithClaude: an error answer becomes a short reason, after one more try where that can help', async () => {
+  const cases: [number, string, string, number][] = [
+    [429, 'rate_limit_error', 'Claude is busy just now', 2],
+    [529, 'overloaded_error', 'Claude is busy just now', 2],
+    [500, 'api_error', 'Claude answered 500', 2],
+    [401, 'authentication_error', 'Claude did not accept the key', 1],
+    [402, 'billing_error', 'the Anthropic account needs credit', 1],
+    [403, 'permission_error', 'the key may not use this model', 1],
+    [404, 'not_found_error', 'Claude does not know the model that is set', 1],
+    [400, 'invalid_request_error', 'Claude answered 400', 1],
+  ];
+  for (const [status, type, message, tries] of cases) {
+    let calls = 0;
+    await withFetch(async () => { calls++; return refuse(status, type); }, async () => {
+      await assert.rejects(checkWithClaude(passages), { message });
     });
-  });
+    assert.equal(calls, tries, `${status} tries`);
+  }
 });
 
 test('checkWithClaude: bad replies throw, and never echo the writing or the key', async () => {
@@ -191,13 +218,16 @@ test('checkWithClaude: bad replies throw, and never echo the writing or the key'
     () => reply('this is not json'),
     () => reply(''),
     () => new Response('<html>', { status: 200 }),
+    () => new Response('{"content":"Sunset"}', { status: 200, headers: JSON_HEADERS }),
     () => reply('{"mistakes":[]}', { stop_reason: 'max_tokens' }),
     () => reply('{"mistakes":[]}', { stop_reason: 'refusal' }),
+    () => reply('{"mistakes":[]}', { stop_reason: 'schema_enforcement_failed' }),
   ];
   for (const bad of bads) {
     await withFetch(async () => bad(), async () => {
       await assert.rejects(checkWithClaude(passages), (e: Error) => {
-        assert.ok(!e.message.includes('Sunset') && !e.message.includes('sk-test'));
+        assert.ok(!e.message.includes('Sunset') && !e.message.includes('sk-test'), e.message);
+        assert.ok(e.message.length < 60, e.message);
         return true;
       });
     });
@@ -215,6 +245,19 @@ test('checkWithClaude: a network failure and a missing key both throw', async ()
   } finally {
     if (was !== undefined) process.env.ANTHROPIC_API_KEY = was;
   }
+});
+
+test('checkWithClaude: giving up on the caller’s signal reads as taking too long', async () => {
+  const gone = new AbortController();
+  await withFetch(
+    (_url, init) => new Promise<Response>((_ok, fail) => {
+      init.signal?.addEventListener('abort', () => fail(new DOMException('aborted', 'AbortError')));
+      setTimeout(() => gone.abort(), 5);
+    }),
+    async () => {
+      await assert.rejects(checkWithClaude(passages, gone.signal), { message: 'Claude took too long to answer' });
+    },
+  );
 });
 
 test('checkWithClaude: an empty list makes no request', async () => {

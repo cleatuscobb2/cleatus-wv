@@ -118,6 +118,30 @@ fails the build if a link appears).
 Raw MDX in a plain textarea (monospace, no rich-text), rendered preview beside it,
 diff before save.
 
+**Check grammar** (added 2026-12-23) sits above the preview in the entry, picture
+and trip editors. It is suggest-only by design: the checker returns ranges, the
+author taps the fixes they want, and nothing is rewritten. The server
+(`POST /api/admin/grammar`, `src/admin/grammar-extract.ts`) turns the boxes into
+plain reading text plus a map back to the exact source characters, so a fix can
+only ever replace the characters that were flagged; where the map isn't
+character-for-character (an escape, an entity) the issue is shown but fixed by
+hand. Code and inline code are not read. Two engines:
+
+- **LanguageTool's free service**, called from the author's own browser
+  (`src/admin/grammar-ui.ts`), so its per-person limits apply to the person and
+  no key is needed. Style, typography and register rules are filtered out
+  (`src/admin/grammar-core.ts`).
+- **Claude**, when `ANTHROPIC_API_KEY` is set in Vercel (`src/admin/grammar-claude.ts`,
+  the official SDK, 60 checks an hour per author). It is asked only to point at
+  clear mistakes and copy the flagged text back; the server places that text
+  itself and drops anything it can't place exactly. `GRAMMAR_MODEL` picks the
+  model (default `claude-haiku-5-5`, well under a cent a check;
+  `claude-opus-5-5` is more thorough at a few cents and a longer wait). Any
+  failure falls back to LanguageTool with a note saying why.
+
+Words marked "remember it" are shared in the KV store (`grammar:keep`);
+"keep as written" is per device. The check is never a publishing gate.
+
 Deliberately **not** `contenteditable` on the rendered page. Saving edited HTML
 means converting it back to MDX on every save, and that direction is lossy — the
 one-way conversion in Phase 0 needed a character-level fidelity check across all
@@ -179,6 +203,7 @@ Nothing here can be done from code; each is a few minutes in a dashboard.
 | 3 | **GitHub** | A fine-grained token for `cleatuscobb2/cleatus-wv` only, permission *Contents: read and write*. |
 | 4 | **Vercel Marketplace** | Upstash Redis (free), connected to the project — it adds its own env vars. |
 | 5 | **Vercel env vars** | `RESEND_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET` (I generate it), `ADMIN_EMAILS` (both your sign-in addresses), `BETH_EMAIL` (Beth's sign-in address, so her saves are credited to her — anyone the admin doesn't recognise is credited to "Site admin"). |
+| 6 | **Anthropic Console** (optional) | An API key, added in Vercel as `ANTHROPIC_API_KEY`, switches **Check grammar** from the free checker to Claude. Without it the free checker is used. Optional `GRAMMAR_MODEL` picks the model. |
 
 ### Rails, because this writes to an irreplaceable archive
 

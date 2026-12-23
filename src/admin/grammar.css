@@ -1,0 +1,105 @@
+/*
+ * The grammar check (grammar-ui.ts). Global on purpose: the list and the
+ * underlines are written by script, which Astro's scoped styles can't reach.
+ * Used by the entry, picture and trip editors.
+ */
+.gr-tools { display: inline-flex; align-items: baseline; gap: 0.9rem; }
+.gr-btn {
+  font: inherit; font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.04em;
+  padding: 0.3rem 0.7rem; border: 1px solid var(--color-rime-on-light); background: transparent;
+  color: var(--color-rime-on-light); cursor: pointer;
+}
+.gr-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--color-rime) 16%, transparent); }
+.gr-btn:disabled { opacity: 0.55; cursor: default; }
+.gr-status { margin: 0 0 0.4rem; font-size: 0.8125rem; color: var(--color-stone); }
+.gr-status:empty { display: none; }
+.gr-status.is-bad { color: #9b1c1c; }
+.gr-about { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--color-stone); }
+
+/* ---- underlines in the preview ---- */
+mark.gr {
+  background: none; color: inherit; cursor: pointer; border-radius: 2px;
+  text-decoration: underline wavy var(--gr-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+mark.gr, .gr-item { --gr-ink: var(--color-rime-on-light); }
+mark.gr--spelling, mark.gr--name, .gr-item--spelling, .gr-item--name { --gr-ink: #9b1c1c; }
+mark.gr--punctuation, .gr-item--punctuation { --gr-ink: var(--color-ember); }
+mark.gr:hover, mark.gr:focus-visible { background: color-mix(in srgb, var(--gr-ink) 14%, transparent); }
+mark.gr:focus-visible { outline: 2px solid var(--gr-ink); outline-offset: 1px; }
+mark.gr.is-flash { animation: gr-flash 1.4s ease-out; }
+@keyframes gr-flash {
+  0%, 40% { background: color-mix(in srgb, var(--gr-ink) 34%, transparent); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  mark.gr.is-flash { animation: none; background: color-mix(in srgb, var(--gr-ink) 22%, transparent); }
+}
+
+/* ---- the list ---- */
+.gr-list { margin-top: 0.6rem; }
+.gr-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.gr-item {
+  padding: 0.55rem 0.7rem; background: var(--color-paper); border: 1px solid var(--color-rule);
+  border-left: 3px solid var(--gr-ink); font-family: var(--font-body, inherit); font-size: 0.875rem; line-height: 1.45;
+  font-style: normal; color: var(--color-ink);
+}
+.gr-item.is-fixed, .gr-item.is-kept { border-left-color: var(--color-rule); }
+.gr-where {
+  display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer;
+}
+.gr-label { display: block; font-size: 0.625rem; color: var(--color-stone); margin-bottom: 0.15rem; }
+.gr-ctx { display: block; overflow-wrap: anywhere; color: var(--color-stone); }
+.gr-ctx b {
+  color: var(--color-ink); font-weight: 600;
+  text-decoration: underline wavy var(--gr-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+.gr-item.is-fixed .gr-ctx, .gr-item.is-kept .gr-ctx { display: none; }
+.gr-msg { margin: 0.35rem 0 0; }
+.gr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; margin-top: 0.45rem; }
+.gr-fix {
+  font: inherit; font-weight: 600; min-height: 2.25rem; padding: 0.3rem 0.8rem; cursor: pointer;
+  border: 1px solid var(--color-rime-on-light); background: color-mix(in srgb, var(--color-rime) 22%, var(--color-paper));
+  color: var(--color-ink);
+}
+.gr-fix:hover { background: color-mix(in srgb, var(--color-rime) 40%, var(--color-paper)); }
+.gr-quiet {
+  font: inherit; font-size: 0.8125rem; min-height: 2.25rem; padding: 0.3rem 0.2rem; border: 0; background: none;
+  color: var(--color-stone); text-decoration: underline; cursor: pointer;
+}
+.gr-quiet:hover { color: var(--color-ink); }
+.gr-byhand { flex-basis: 100%; color: var(--color-stone); }
+.gr-byhand b { color: var(--color-ink); }
+.gr-done { margin: 0.2rem 0 0; color: var(--color-stone); }
+.gr-done del { background: color-mix(in srgb, #9b1c1c 14%, transparent); }
+.gr-done ins { background: color-mix(in srgb, var(--color-rime-on-light) 18%, transparent); text-decoration: none; }
+.gr-done b { color: var(--color-ink); }
+.gr-where:focus-visible, .gr-fix:focus-visible, .gr-quiet:focus-visible, .gr-btn:focus-visible {
+  outline: 3px solid var(--color-rime-on-light); outline-offset: 2px;
+}
+
+.gr-names, .gr-kept { margin-top: 0.6rem; font-size: 0.875rem; }
+.gr-names summary, .gr-kept summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--color-stone); padding: 0.3rem 0; }
+.gr-hint { margin: 0.2rem 0 0.5rem; font-size: 0.8125rem; color: var(--color-stone); }
+.gr-all { color: var(--color-ink); border-color: var(--color-rule); margin-bottom: 0.5rem; }
+.gr-kept ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.gr-kept li { padding: 0.1rem 0.2rem 0.1rem 0.55rem; background: var(--color-paper); border: 1px solid var(--color-rule); }
+.gr-kept li button { font: inherit; border: 0; background: none; color: var(--color-stone); cursor: pointer; padding: 0.2rem 0.45rem; }
+.gr-kept li button:hover { color: #9b1c1c; }
+
+/* ---- the card under a tapped underline ---- */
+.gr-scroller { position: relative; }
+.gr-pop {
+  position: absolute; z-index: 4; box-sizing: border-box; padding-right: 2rem;
+  box-shadow: 0 8px 24px rgb(18 22 28 / 0.18); text-align: left;
+  /* Clear of the page's fixed bar when it is scrolled into view. */
+  scroll-margin-bottom: 5.5rem;
+}
+/* The words are right above it; the card needn't repeat them. */
+.gr-pop .gr-ctx { display: none; }
+.gr-pop .gr-where { cursor: default; }
+.gr-pop__close {
+  position: absolute; top: 0.1rem; right: 0.1rem; width: 2rem; height: 2rem; border: 0; background: none;
+  font: inherit; font-size: 1.1rem; line-height: 1; color: var(--color-stone); cursor: pointer;
+}

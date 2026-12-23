@@ -8,21 +8,27 @@
  * this file finds that text itself and checks it. Anything that cannot be placed
  * exactly is dropped, so a Match always points at exactly what Claude flagged.
  *
- * Plain `fetch`, no SDK, to keep the dependency list as it is. Everything that
- * does not touch the network (`buildRequest`, `matchesFromReply`, `chunkPassages`)
- * is exported and unit-tested. Errors are short and never contain the key, the
- * request or the writing, because an admin sees them.
+ * Calls go through Anthropic's own library. Everything that does not touch the
+ * network (`buildRequest`, `matchesFromReply`, `chunkPassages`) is exported and
+ * unit-tested. Errors are short and never contain the key, the request or the
+ * writing, because an admin sees them.
  */
+import Anthropic from '@anthropic-ai/sdk';
 import { env } from './mode.ts';
 import type { Match } from './grammar-core.ts';
 
 export interface Passage { text: string; offset: number }
 
-const ENDPOINT = 'https://api.anthropic.com/v1/messages';
-const API_VERSION = '2026-10-21';
-/** Haiku-class: well under a cent for an entry. Override with GRAMMAR_MODEL. */
+/**
+ * The small, quick model: a few seconds and well under a cent for an entry.
+ * GRAMMAR_MODEL names another one (claude-opus-5-5 is the most thorough, at a
+ * few cents and a longer wait for each check).
+ */
 export const DEFAULT_MODEL = 'claude-haiku-5-5';
-const TIMEOUT_MS = 25_000;
+/** One request. */
+const TIMEOUT_MS = 40_000;
+/** The whole check, a second try included. After this the free checker takes over. */
+const DEADLINE_MS = 60_000;
 /** Thinking counts against this, so leave room; typical replies are a few hundred tokens. */
 const MAX_TOKENS = 8000;
 /** Characters of passage text per request (about 3,000 tokens). */
@@ -106,7 +112,7 @@ export function buildRequest(passages: Passage[], model: string = env('GRAMMAR_M
           JSON.stringify({ passages: numbered }),
       },
     ],
-  };
+  } satisfies Anthropic.MessageCreateParamsNonStreaming;
 }
 
 const KINDS = new Set(['spelling', 'grammar', 'punctuation']);
@@ -176,42 +182,48 @@ export function chunkPassages(passages: Passage[], limit = CHUNK_CHARS): Passage
 }
 
 /** The JSON text of the reply, or throws a short safe error. */
-function replyText(body: unknown): string {
-  if (!isObject(body)) throw new Error('Claude sent an unreadable answer');
-  if (body.stop_reason === 'max_tokens') throw new Error('Claude’s answer was cut off');
-  if (body.stop_reason === 'refusal') throw new Error('Claude declined to check this text');
-  const blocks = Array.isArray(body.content) ? body.content : [];
-  const text = blocks
-    .filter((b): b is Record<string, unknown> => isObject(b) && b.type === 'text' && typeof b.text === 'string')
-    .map((b) => b.text as string)
-    .join('');
+function replyText(message: Anthropic.Message): string {
+  if (!isObject(message) || !Array.isArray(message.content)) throw new Error('Claude sent an unreadable answer');
+  if (message.stop_reason === 'max_tokens') throw new Error('Claude’s answer was cut off');
+  if (message.stop_reason === 'refusal') throw new Error('Claude declined to check this text');
+  if (message.stop_reason !== 'end_turn') throw new Error('Claude could not finish its answer');
+  let text = '';
+  for (const block of message.content) if (block.type === 'text') text += block.text;
   if (!text) throw new Error('Claude sent an empty answer');
   return text;
 }
 
-async function askOnce(passages: Passage[], key: string, signal?: AbortSignal): Promise<Match[]> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  let res: Response;
-  try {
-    res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': API_VERSION },
-      body: JSON.stringify(buildRequest(passages)),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-  } catch {
-    throw new Error(timeout.aborted ? 'Claude took too long to answer' : 'Could not reach Claude');
+/**
+ * A short reason an admin can read. The library's own messages are never passed on:
+ * they can quote the request.
+ */
+function failure(e: unknown): Error {
+  if (e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError) {
+    return new Error('Claude took too long to answer');
   }
-  if (!res.ok) throw new Error(`Claude answered ${res.status}`);
-  let body: unknown;
+  if (e instanceof Anthropic.AuthenticationError) return new Error('Claude did not accept the key');
+  if (e instanceof Anthropic.PermissionDeniedError) return new Error('the key may not use this model');
+  if (e instanceof Anthropic.NotFoundError) return new Error('Claude does not know the model that is set');
+  if (e instanceof Anthropic.RateLimitError) return new Error('Claude is busy just now');
+  if (e instanceof Anthropic.APIConnectionError) return new Error('Could not reach Claude');
+  if (e instanceof Anthropic.APIError) {
+    if (e.type === 'billing_error') return new Error('the Anthropic account needs credit');
+    if (e.type === 'overloaded_error') return new Error('Claude is busy just now');
+    return new Error(e.status ? `Claude answered ${e.status}` : 'Could not reach Claude');
+  }
+  return new Error('Could not reach Claude');
+}
+
+async function askOnce(client: Anthropic, passages: Passage[], signal: AbortSignal): Promise<Match[]> {
+  let message: Anthropic.Message;
   try {
-    body = await res.json();
-  } catch {
-    throw new Error('Claude sent an unreadable answer');
+    message = await client.messages.create(buildRequest(passages), { signal });
+  } catch (e) {
+    throw failure(e);
   }
   let reply: unknown;
   try {
-    reply = JSON.parse(replyText(body));
+    reply = JSON.parse(replyText(message));
   } catch (e) {
     throw e instanceof SyntaxError ? new Error('Claude’s answer was not valid JSON') : e;
   }
@@ -226,7 +238,13 @@ async function askOnce(passages: Passage[], key: string, signal?: AbortSignal): 
 export async function checkWithClaude(passages: Passage[], signal?: AbortSignal): Promise<Match[]> {
   const key = env('ANTHROPIC_API_KEY');
   if (!key) throw new Error('No Anthropic key is set');
-  const all: Match[] = [];
-  for (const chunk of chunkPassages(passages)) all.push(...(await askOnce(chunk, key, signal)));
-  return all;
+  const chunks = chunkPassages(passages);
+  if (!chunks.length) return [];
+  // The key set for this site and nothing else: never a sign-in that happens to be on the machine.
+  const client = new Anthropic({ apiKey: key, timeout: TIMEOUT_MS, maxRetries: 1 });
+  const deadline = AbortSignal.timeout(DEADLINE_MS);
+  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  // A long entry is a few requests; side by side, so the wait is one request long.
+  const found = await Promise.all(chunks.map((chunk) => askOnce(client, chunk, stop)));
+  return found.flat();
 }

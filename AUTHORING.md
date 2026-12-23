@@ -197,6 +197,38 @@ line number (click the number to jump there), and saving waits until it's fixed.
 **Formatting**, above the text, lists everything you can use. **Review & publish**
 shows every word you changed before anything is saved.
 
+### Check the grammar
+
+Above the preview there is a **Check grammar** button. It reads the title, the
+text and the photo captions, and underlines what it finds in the preview: red for
+spelling (and for names and foreign words it doesn't know), teal for grammar,
+orange for punctuation.
+
+- **It only suggests.** Nothing changes unless you tap a fix. Tap an underlined
+  word (or use the list under the preview), then tap the word you want. **Undo**
+  puts it back.
+- **Keep as written** leaves a suggestion alone and stops asking about it on
+  this device.
+- **It's right — remember it** is for names and foreign words: Sa Pa, banh mi,
+  Askole. A remembered word is never flagged again, in any entry, for either of
+  you. The list of remembered words is at the bottom, with an **×** to take one
+  back.
+- Keep typing if you like. The underlines follow the text, and **Check again**
+  looks it over afresh.
+- It is not a gate. **Review & publish** tells you if suggestions are still open,
+  and you can publish anyway. The words are yours.
+
+The same button is in the picture editor (title, story, captions and updates)
+and the trip editor (summary and title).
+
+**Who reads the words.** Pressing the button sends that page's text to
+LanguageTool (languagetool.org), a free grammar service, from your browser.
+Nothing is sent until you press it, and nothing is sent while you type. If a
+Claude key is set for the site (see ADMIN-PLAN.md), Claude reads the text
+instead: it understands place names and catches more, and if it can't answer,
+the free checker takes over. The note under the preview always says which one
+read it.
+
 ### Start a new entry
 
 **From any browser:** sign in at `/admin` and press **Write a new entry** (or

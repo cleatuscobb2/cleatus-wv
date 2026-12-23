@@ -1,7 +1,7 @@
 /**
  * The prose editor's two endpoints (see mdx.ts for what is and isn't allowed):
  *
- *   POST /api/admin/preview  { body }                                  → { problems, html }
+ *   POST /api/admin/preview  { body, marks? }                          → { problems, html }
  *   POST /api/admin/entry    { path, version, title, body, draft?, tags?, bethCried?, meters?, location?, photos? } → { commit, versions }
  *   POST /api/admin/new      { trip, slug, title, date, day, authors, draft, body, tags?, bethCried?, photos?, newTrip? }
  *
@@ -11,13 +11,17 @@
  * `photos` are uploads from /api/admin/photo: [{ src, token }], committed with
  * the text in one commit.
  *
+ * `marks` are the grammar check's spots, [start, end, id, kind] in the body's
+ * own characters; the preview underlines them (mdx.ts).
+ *
  * Preview never writes. Save re-checks everything itself — it never trusts that
  * the page showed no problems — and refuses with the list if there are any, so
  * an entry that would break the build can't reach the repository.
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type Author, type Edit } from '../store/index.ts';
-import { checkBody, joinEntry, renderPreview, splitEntry } from '../mdx.ts';
+import { checkBody, joinEntry, renderPreview, splitEntry, type Mark } from '../mdx.ts';
+import { KINDS, type Kind } from '../grammar-core.ts';
 import { line, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine } from '../frontmatter.ts';
 import { newTripFile, validateNewTrip } from '../trip-new.ts';
 import { TAGS } from '../../data/tags.ts';
@@ -42,6 +46,20 @@ async function readJson(request: Request) {
   try { return (await request.json()) as Record<string, unknown>; } catch { return null; }
 }
 
+/** The grammar check's spots, or none if anything about them is off: the preview still renders. */
+function marksOf(raw: unknown, length: number): Mark[] {
+  if (!Array.isArray(raw) || raw.length > 500) return [];
+  const out: Mark[] = [];
+  for (const m of raw) {
+    if (!Array.isArray(m)) return [];
+    const [start, end, id, kind] = m as unknown[];
+    if (![start, end, id].every(Number.isInteger) || !KINDS.includes(kind as Kind)) return [];
+    if ((start as number) < 0 || (end as number) <= (start as number) || (end as number) > length) return [];
+    out.push({ start: start as number, end: end as number, id: id as number, kind: kind as string });
+  }
+  return out;
+}
+
 export const preview: APIRoute = async ({ request }) => {
   const blocked = guard(request);
   if (blocked) return blocked;
@@ -50,7 +68,11 @@ export const preview: APIRoute = async ({ request }) => {
   if (text == null || text.length > MAX_BODY) return json({ error: 'expected a body' }, 400);
 
   const result = checkBody(text);
-  return json({ problems: result.problems, html: result.tree ? renderPreview(result.tree) : null });
+  const marks = marksOf(body?.marks, text.length);
+  return json({
+    problems: result.problems,
+    html: result.tree ? renderPreview(result.tree, marks.length ? { source: text, marks } : undefined) : null,
+  });
 };
 
 export const save: APIRoute = async ({ request }) => {

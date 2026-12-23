@@ -19,6 +19,8 @@ import { guard, notFound, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { readTrip } from '../trip-edit.ts';
 import { checkBody, renderPreview, type Problem } from '../mdx.ts';
+import { claudeConfigured } from '../grammar-claude.ts';
+import '../grammar.css';
 import type { AuthorId } from '../frontmatter.ts';
 import {
   nextPhotoNumber, photoPrefix, picturePath, readPicture, PICTURE_SLUG, PictureError, type PictureMeta,
@@ -185,12 +187,22 @@ const payload = JSON.stringify({
     <section class="pe-pane" aria-labelledby="pe-prev-h">
       <div class="pe-pane__bar">
         <h2 class="ui pe-h2" id="pe-prev-h">Preview</h2>
-        {!isNew && !meta.draft && <a class="ui" href={`/pictures/${slug}/`} target="_blank" rel="noopener">Live page ↗</a>}
+        <span class="gr-tools">
+          {!isNew && !meta.draft && <a class="ui" href={`/pictures/${slug}/`} target="_blank" rel="noopener">Live page ↗</a>}
+          <button type="button" class="gr-btn" id="gr-check">Check grammar</button>
+        </span>
       </div>
+      <p class="gr-status" id="gr-status" role="status"></p>
       <div class="pe-preview" tabindex="0" role="region" aria-label="How the story will look (scrollable)">
         <h1 class="pe-preview__title" id="pe-preview-title">{meta.title || 'Untitled'}</h1>
         <div class="prose-entry" id="pe-preview" set:html={first.tree ? renderPreview(first.tree) : ''}></div>
       </div>
+      <div class="gr-list" id="gr-list" hidden></div>
+      <p class="gr-about">
+        <strong>Check grammar</strong> looks over the title, the story, the captions and the updates, and underlines what it finds in the story here.
+        It only suggests: nothing changes unless you tap a fix, and nothing is saved until you publish.
+        The words are read by {claudeConfigured() ? 'Claude (Anthropic)' : 'LanguageTool (languagetool.org)'}.
+      </p>
     </section>
   </div>
 
@@ -214,6 +226,7 @@ const payload = JSON.stringify({
 
 <script>
   import { prepare, readExif, stemOf } from '../photo-client.ts';
+  import { grammar } from '../grammar-ui.ts';
   import { searchPlaces, nameAt } from '../place-search.ts';
 
   interface Problem { line: number | null; message: string }
@@ -543,11 +556,11 @@ const payload = JSON.stringify({
 
   // ---- checking the text, as you type ------------------------------------------
   /** The entries' check, plus pictures' own rule: no components at all. */
-  async function check(text: string): Promise<{ problems: Problem[]; html: string | null }> {
+  async function check(text: string, marks?: unknown[]): Promise<{ problems: Problem[]; html: string | null }> {
     const res = await fetch('/api/admin/preview', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-      body: JSON.stringify({ body: text }),
+      body: JSON.stringify({ body: text, ...(marks?.length ? { marks } : {}) }),
     });
     const out = await res.json();
     if (!res.ok) throw new Error(out.error ?? `HTTP ${res.status}`);
@@ -582,13 +595,13 @@ const payload = JSON.stringify({
     refresh();
   }
   /** Runs a check; `apply` is skipped if a newer one for the same key has started. */
-  async function runCheck(key: string, text: string, apply: (out: { problems: Problem[]; html: string | null }) => void, failed: () => void) {
+  async function runCheck(key: string, text: string, apply: (out: { problems: Problem[]; html: string | null }) => void, failed: () => void, marks?: unknown[]) {
     const mine = (seqs.get(key) ?? 0) + 1;
     seqs.set(key, mine);
     checking++;
     refresh();
     try {
-      const out = await check(text);
+      const out = await check(text, marks);
       if (seqs.get(key) === mine) apply(out);
     } catch {
       if (seqs.get(key) === mine) failed();
@@ -603,10 +616,31 @@ const payload = JSON.stringify({
   const runStory = () => runCheck('story', bodyEl.value, (out) => {
     storyProblems = out.problems;
     showStoryProblems();
-    if (out.html != null) $('pe-preview').innerHTML = out.html;
+    if (out.html != null) { $('pe-preview').innerHTML = out.html; gr.rendered(); }
     $('pe-preview').classList.toggle('is-stale', out.html == null);
-  }, () => { $('pe-problems').innerHTML = '<li>Couldn’t check the text just now — it will try again as you type.</li>'; });
+  }, () => { $('pe-problems').innerHTML = '<li>Couldn’t check the text just now — it will try again as you type.</li>'; }, gr.marks('body'));
   bodyEl.addEventListener('input', () => schedule('story', runStory));
+
+  // ---- grammar ------------------------------------------------------------------
+  // Suggestions only (grammar-ui.ts): a fix changes the box, like typing would.
+  const gr = grammar({
+    targets: () => [
+      { id: 'title', label: 'Title', el: titleEl },
+      { id: 'body', label: 'Story', el: bodyEl, mdx: true },
+      ...[...document.querySelectorAll<HTMLInputElement>('#pe-photolist input[data-i]')]
+        .map((el, i) => ({ id: `caption-${i + 1}`, label: `Caption ${i + 1}`, el })),
+      ...[...document.querySelectorAll<HTMLTextAreaElement>('#pe-uplist textarea[data-k="text"]')]
+        .map((el, i) => ({ id: `update-${i + 1}`, label: `Update ${i + 1}`, el, mdx: true })),
+    ],
+    button: $<HTMLButtonElement>('gr-check'),
+    status: $('gr-status'),
+    list: $('gr-list'),
+    storageKey: data.isNew ? 'new-picture' : `pictures/${data.slug}`,
+    preview: {
+      field: 'body', content: $('pe-preview'), scroller: $('pe-preview').parentElement!,
+      refresh: () => { clearTimeout(timers.get('story')); waiting.delete('story'); void runStory(); },
+    },
+  });
   $('pe-problems').addEventListener('click', (ev) => {
     const line = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-line]')?.dataset.line;
     if (line) jumpTo(bodyEl, Number(line));

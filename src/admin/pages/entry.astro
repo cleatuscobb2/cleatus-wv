@@ -23,6 +23,8 @@ import { HOSTED } from '../mode.ts';
 import { readMeta, type Meters, type Place } from '../frontmatter.ts';
 import { readTrip } from '../trip-edit.ts';
 import { checkBody, renderPreview, splitEntry } from '../mdx.ts';
+import { claudeConfigured } from '../grammar-claude.ts';
+import '../grammar.css';
 import { TAGS, TAG_LABELS, TAG_ICONS, METERS, METER_LABELS, METER_ICONS, METER_LEVELS } from '../../data/tags.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 
@@ -192,12 +194,22 @@ const payload = JSON.stringify({
     <section class="ee-pane" aria-labelledby="ee-prev-h">
       <div class="ee-pane__bar">
         <h2 class="mono" id="ee-prev-h">Preview</h2>
-        {!isNew && !meta.draft && <a class="mono" href={`/${tripParam}/${slugParam}/`} target="_blank" rel="noopener">Live page ↗</a>}
+        <span class="gr-tools">
+          {!isNew && !meta.draft && <a class="mono" href={`/${tripParam}/${slugParam}/`} target="_blank" rel="noopener">Live page ↗</a>}
+          <button type="button" class="gr-btn" id="gr-check">Check grammar</button>
+        </span>
       </div>
+      <p class="gr-status" id="gr-status" role="status"></p>
       <div class="ee-preview" tabindex="0" role="region" aria-label="How the page will look (scrollable)">
         <h1 class="ee-preview__title" id="ee-preview-title">{meta.title || 'Untitled'}</h1>
         <div class="prose-entry" id="ee-preview" set:html={first.tree ? renderPreview(first.tree) : ''}></div>
       </div>
+      <div class="gr-list" id="gr-list" hidden></div>
+      <p class="gr-about">
+        <strong>Check grammar</strong> looks over the title, the text and the photo captions, and underlines what it finds here.
+        It only suggests: nothing changes unless you tap a fix, and nothing is saved until you publish.
+        The words are read by {claudeConfigured() ? 'Claude (Anthropic)' : 'LanguageTool (languagetool.org)'}.
+      </p>
     </section>
   </div>
 
@@ -213,6 +225,7 @@ const payload = JSON.stringify({
     <h2 id="ee-dialog-h" class="ad-h1 dlg-h">Check your changes</h2>
     <p class="mono ee-legend"><span class="ee-add-l">added</span> <span class="ee-del-l">removed</span></p>
     <div id="ee-diff" class="ee-diff"></div>
+    <p class="ee-grammar" id="ee-grammar"></p>
     <p class="dlg-err" id="ee-error" role="alert"></p>
     <div class="dlg-actions">
       <button type="button" id="ee-cancel" class="btn">Keep editing</button>
@@ -253,6 +266,7 @@ const payload = JSON.stringify({
 <script>
   import { diffLines, diffWordsWithSpace } from 'diff';
   import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
+  import { grammar } from '../grammar-ui.ts';
 
   interface Problem { line: number | null; message: string }
   const data = JSON.parse(document.getElementById('entry-data')!.textContent!) as {
@@ -567,13 +581,13 @@ const payload = JSON.stringify({
       const res = await fetch('/api/admin/preview', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-        body: JSON.stringify({ body: bodyEl.value }),
+        body: JSON.stringify({ body: bodyEl.value, marks: gr.marks('body') }),
       });
       const out = await res.json();
       if (mine !== seq) return; // a newer check is already on its way
       problems = out.problems ?? [];
       showProblems();
-      if (out.html != null) { $('ee-preview').innerHTML = out.html; showStagedPhotos(); }
+      if (out.html != null) { $('ee-preview').innerHTML = out.html; showStagedPhotos(); gr.rendered(); }
       $('ee-preview').classList.toggle('is-stale', out.html == null);
     } catch {
       if (mine === seq) $('ee-problems').innerHTML = '<li>Couldn’t check the text just now — it will try again as you type.</li>';
@@ -588,6 +602,24 @@ const payload = JSON.stringify({
     refresh();
   }
   bodyEl.addEventListener('input', schedulePreview);
+
+  // ---- grammar --------------------------------------------------------------
+  // Suggestions only (grammar-ui.ts): a fix changes the box, like typing would.
+  const gr = grammar({
+    targets: () => [
+      { id: 'title', label: 'Title', el: titleEl },
+      { id: 'body', label: 'Text', el: bodyEl, mdx: true },
+    ],
+    button: $<HTMLButtonElement>('gr-check'),
+    status: $('gr-status'),
+    list: $('gr-list'),
+    storageKey: data.isNew ? 'new-entry' : data.path,
+    preview: {
+      field: 'body', content: $('ee-preview'), scroller: $('ee-preview').parentElement!,
+      refresh: () => { clearTimeout(timer); runPreview(); },
+    },
+  });
+
   titleEl.addEventListener('input', () => {
     $('ee-preview-title').textContent = titleNow() || 'Untitled';
     refresh();
@@ -765,10 +797,24 @@ const payload = JSON.stringify({
     }
     if (norm(bodyEl.value) !== norm(orig.body)) bits.push(diffHtml(orig.body, bodyEl.value));
     $('ee-diff').innerHTML = bits.join('');
+    // A nudge, never a gate: fragments and slang are theirs to keep.
+    const g = gr.state();
+    $('ee-grammar').innerHTML = g.checked === 'fresh' && !g.open
+      ? 'Grammar checked.'
+      : `${g.checked === 'never' ? 'The grammar hasn’t been checked.'
+          : g.checked === 'stale' ? 'The text has changed since the grammar was checked.'
+          : `${g.open} grammar ${g.open === 1 ? 'suggestion is' : 'suggestions are'} still open.`
+        } <button type="button" class="ee-linkbtn" id="ee-grammar-go">${g.checked === 'fresh' ? 'Look at them' : 'Check it first'}</button>`;
     err.textContent = '';
     dialog.showModal();
   });
   $('ee-cancel').addEventListener('click', () => dialog.close());
+  $('ee-grammar').addEventListener('click', (ev) => {
+    if (!(ev.target as HTMLElement).closest('#ee-grammar-go')) return;
+    dialog.close();
+    $('gr-check').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (gr.state().checked !== 'fresh') gr.run();
+  });
 
   commitBtn.addEventListener('click', async () => {
     commitBtn.disabled = true;
@@ -957,6 +1003,8 @@ const payload = JSON.stringify({
   .ee-pane__bar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; }
   .ee-pane__bar h2 { margin: 0; font-size: 0.6875rem; color: var(--color-stone); font-weight: 500; }
   .ee-pane__bar a { font-size: 0.6875rem; }
+  .ee-grammar { margin: 0.7rem 0 0; font-size: 0.875rem; color: var(--color-stone); }
+  .ee-grammar :global(.ee-linkbtn) { color: var(--color-rime-on-light); }
   #f-body {
     height: calc(100vh - 22rem);
     min-height: 22rem;

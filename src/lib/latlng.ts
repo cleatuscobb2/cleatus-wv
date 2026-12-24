@@ -5,9 +5,11 @@
  * names one exact spot. Latitude comes first unless the letters say otherwise.
  *
  * Returns null for anything it can't be sure of — never a guess. A wrong pin
- * is worse than no pin, so a link is read only where it marks a place: a
- * directions link, a search, a view that has merely been panned somewhere and
- * a link that may have been cut short are all refused.
+ * is worse than no pin, so a link is read only where it marks a place: its
+ * pin, or, on a link that is nothing but a view of the map, the middle of
+ * that view. Directions, a search, the view behind a place or a search (it is
+ * only where the map happened to be), and anything that may have been cut
+ * short are all refused.
  */
 export interface LatLng { lat: number; lng: number }
 
@@ -58,6 +60,8 @@ function one(mark: string | undefined, g: (string | undefined)[]): Part | null {
 function fromText(raw: string): LatLng | null {
   // "21,0285 105,8542" is a pair of decimal commas; "21.0285,105.8542" is a comma between two numbers.
   const tidy = raw.replace(/^\(|\)$/g, '').replace(/\s+/g, ' ');
+  // "21,105,85" is either 21.105 and 85 or 21 and 105.85, and nothing in it says which.
+  if (/^[-+]?\d+,[-+]?\d+,[-+]?\d+$/.test(tidy.trim())) return null;
   let a: Part | null = null;
   let b: Part | null = null;
   let m: RegExpMatchArray | null;
@@ -112,7 +116,8 @@ function fromLink(raw: string): LatLng | null {
 
   // Google Maps. A short link (maps.app.goo.gl) carries no position at all, and is refused with the rest.
   if (/^(maps\.)?google\.[a-z.]+$/.test(host) && (host.startsWith('maps.') || path.startsWith('/maps'))) {
-    if (/\/dir(\/|$)/.test(path)) return null; // directions: two ends and a view, none of them "the place"
+    // Directions: two ends and a view, none of them "the place".
+    if (/\/dir(\/|$)/.test(path) || ['saddr', 'daddr', 'origin', 'destination', 'waypoints'].some((k) => url.searchParams.has(k))) return null;
     // The pin itself, when the link has one.
     const pin = [...raw.matchAll(new RegExp(String.raw`!3d(${D})!4d(${D})${END}`, 'g'))];
     if (pin.length) return pin.length === 1 ? pair(pin[0][1], pin[0][2]) : null;
@@ -152,21 +157,35 @@ function fromLink(raw: string): LatLng | null {
   return null; // any other site: its numbers are not ours to interpret
 }
 
-export function parseLatLng(text: string): LatLng | null {
-  const raw = String(text ?? '').trim();
-  // At the length the box cuts off at, the end of a link may be missing — and with it part of a number.
-  if (!raw || raw.length >= 4000) return null;
+/**
+ * @param limit the length the box it was typed into cuts text off at. Text
+ *   that long may have lost its end — and with it part of a number — so it
+ *   is refused, not read.
+ */
+export function parseLatLng(text: string, limit = 4000): LatLng | null {
+  const whole = String(text ?? '');
+  const raw = whole.trim();
+  if (!raw || whole.length >= limit) return null;
   return /^(https?:\/\/|geo:)/i.test(raw) ? fromLink(raw) : fromText(raw);
 }
 
-// A link, with or without its "https://": anything with a scheme, or that starts as a web address with a path.
-const LINKISH = /^\s*(?:https?:|geo:)|:\/\/|^\s*(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S/i;
-// Two numbers with two or more decimals each, anywhere in the text.
-const TWO_DECIMALS = /[-+]?\d{1,3}[.,]\d{2,}\D+?[-+]?\d{1,3}[.,]\d{2,}/;
+// A link anywhere in the text, with or without its "https://": a scheme, a web address with a path,
+// or the name of a maps site.
+const LINKISH = new RegExp([
+  String.raw`\b(?:https?|geo|ftp):`,
+  String.raw`:\/\/`,
+  String.raw`(?:^|[\s(,;])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S`,
+  String.raw`\b(?:goo\.gl|maps\.app|maps\.google|google\.[a-z.]{2,6}\/maps|openstreetmap\.org|osm\.org|maps\.apple|bing\.com\/maps|waze\.com|what3words|w3w\.co)\b`,
+].join('|'), 'i');
+// A number with decimals. A comma followed by exactly three digits is a thousands comma ("5,364 m"), not a decimal one.
+const DEC = String.raw`[-+]?\d{1,3}(?:\.\d+|,\d{1,2}(?!\d)|,\d{4,})`;
+// Two such numbers, anywhere in the text.
+const TWO_DECIMALS = new RegExp(String.raw`${DEC}\D+?${DEC}`);
 // Two readings in degrees, anywhere in the text.
-const TWO_DEGREES = /\d\s*[°º][^°º]*\d\s*[°º]/;
-// A map code ("849VCWC8+R9"): a position by another name.
+const TWO_DEGREES = /\d\s*(?:[°º]|deg\b)[^°º]*?\d\s*(?:[°º]|deg\b)/i;
+// A map code ("849VCWC8+R9") or a three-word address ("///one.two.three"): a position by another name.
 const PLUS_CODE = /(?:^|[\s,])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,}(?:[\s,]|$)/i;
+const THREE_WORDS = /\/{3}[^\s./]+\.[^\s./]+\.[^\s./]+/;
 
 /**
  * Text that is, or hides, a position rather than the name of a place:
@@ -177,5 +196,5 @@ const PLUS_CODE = /(?:^|[\s,])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX
  */
 export function looksLikePosition(text: string): boolean {
   const raw = String(text ?? '');
-  return LINKISH.test(raw) || TWO_DECIMALS.test(raw) || TWO_DEGREES.test(raw) || PLUS_CODE.test(raw) || parseLatLng(raw) != null;
+  return LINKISH.test(raw) || TWO_DECIMALS.test(raw) || TWO_DEGREES.test(raw) || PLUS_CODE.test(raw) || THREE_WORDS.test(raw) || parseLatLng(raw) != null;
 }

@@ -282,7 +282,7 @@ const payload = JSON.stringify({
   import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
   import { grammar } from '../grammar-ui.ts';
   import { parseLatLng } from '../../lib/latlng.ts';
-  import { looksLikePosition, refusal, unreadPosition, type Source } from '../position-client.ts';
+  import { looksLikePosition, refusal, timeoutSignal, unreadPosition, type Source } from '../position-client.ts';
 
   interface Problem { line: number | null; message: string }
   const data = JSON.parse(document.getElementById('entry-data')!.textContent!) as {
@@ -322,6 +322,8 @@ const payload = JSON.stringify({
   let posNote: { text: string; bad: boolean } | null = null;
   /** A check, or the phone's own fix, still to come. Review waits for it. */
   let posBusy = false;
+  /** How many name lookups are out. Review waits for them: what it shows is what gets saved. */
+  let naming = 0;
   /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
   let posTurn = 0;
   const showPos = () => {
@@ -372,8 +374,15 @@ const payload = JSON.stringify({
     if (looksLikePosition(q)) {
       // Numbers in the name box are a position, not a name: they get the same check as the box below, and no search.
       found.hidden = true;
-      const typed = parseLatLng(q);
-      if (!typed) { posSettle(); posSay(unread(q)); refresh(); return; }
+      // This box holds 80 characters. Filled to the brim, the end of what was pasted may be missing, and half a number is a wrong pin.
+      const cut = placeEl.value.length >= placeEl.maxLength;
+      const typed = cut ? null : parseLatLng(q);
+      if (!typed) {
+        posSettle();
+        posSay(cut ? 'That was cut short by this box. Paste it into the latitude and longitude box below.' : unread(q));
+        refresh();
+        return;
+      }
       placeEl.value = '';
       llEl.value = q;
       void usePosition(typed.lat, typed.lng, 'typed');
@@ -404,14 +413,18 @@ const payload = JSON.stringify({
   /** Only ever called with a position the server has allowed. */
   async function nameFromPosition(lat: number, lng: number) {
     const turn = posTurn;
+    naming++;
+    refresh();
     try {
-      const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`);
+      const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`, { signal: timeoutSignal(8_000) });
       const r = (await res.json()) as { name?: string; display_name?: string; address?: Record<string, string> };
       const a = r.address ?? {};
       // The town before the street corner: this is the name the front page shows for where we are.
       const name = a.city || a.town || a.village || a.hamlet || r.name || a.suburb || a.county || a.state || r.display_name?.split(',')[0];
-      if (name && turn === posTurn && nameIsOurs()) { placeEl.value = autoName = name.slice(0, 80); showPos(); refresh(); }
+      if (name && turn === posTurn && nameIsOurs()) { placeEl.value = autoName = name.slice(0, 80); showPos(); }
     } catch { /* the position alone is still saved */ }
+    naming--;
+    refresh();
   }
   /*
    * Home never goes on the map. Before a position is used — and before any
@@ -458,10 +471,22 @@ const payload = JSON.stringify({
     posBusy = true;
     posSay('Asking the phone where it is…', false);
     refresh();
+    // A permission question left unanswered never calls back at all: don't hold Review for it for ever.
+    const giveUp = setTimeout(() => {
+      if (turn !== posTurn) return;
+      posTurn++;
+      posBusy = false;
+      posSay('The phone didn\'t answer. Try again, or type the numbers.');
+      refresh();
+    }, 30_000);
     navigator.geolocation.getCurrentPosition(
       // About a kilometre is plenty for "where we are", and it keeps the hotel's door off the map.
-      (g) => { if (turn === posTurn) void usePosition(Math.round(g.coords.latitude * 100) / 100, Math.round(g.coords.longitude * 100) / 100, 'device'); },
+      (g) => {
+        clearTimeout(giveUp);
+        if (turn === posTurn) void usePosition(Math.round(g.coords.latitude * 100) / 100, Math.round(g.coords.longitude * 100) / 100, 'device');
+      },
       (e) => {
+        clearTimeout(giveUp);
         if (turn !== posTurn) return;
         posBusy = false;
         posSay(e.code === e.PERMISSION_DENIED
@@ -678,9 +703,9 @@ const payload = JSON.stringify({
     const blocker = problems.length
       ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to fix before saving`
       : slugProblem();
-    $('ee-dirty').textContent = blocker ?? (posBusy ? 'Checking the position…' : d ? 'Unsaved changes' : 'No unsaved changes');
+    $('ee-dirty').textContent = blocker ?? (posBusy ? 'Checking the position…' : naming ? 'Finding the place’s name…' : d ? 'Unsaved changes' : 'No unsaved changes');
     // A position still being checked would be lost, or saved unchecked: Review waits for the answer.
-    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || posBusy || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
+    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || posBusy || naming > 0 || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
   }
 
   function showProblems() {

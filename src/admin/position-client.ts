@@ -7,6 +7,14 @@
  * for the author's sake: a refusal while they can still do something about it.
  */
 
+/** Gives up after `ms`. `AbortSignal.timeout` is missing on older phones (Safari before 16), where every check would fail. */
+export function timeoutSignal(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
 /** Where a position came from. Only "typed" and "found" were chosen by a person; the rest get the stricter rules. */
 export type Source = 'photo' | 'device' | 'typed' | 'found';
 
@@ -20,7 +28,7 @@ export async function refusal(lat: number, lng: number, source: Source, countrie
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
       body: JSON.stringify({ lat, lng, source, countries }),
-      signal: AbortSignal.timeout(15_000),
+      signal: timeoutSignal(15_000),
     });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) return typeof out.error === 'string' ? `The position couldn’t be checked: ${out.error}.` : `The position couldn’t be checked (HTTP ${res.status}).`;

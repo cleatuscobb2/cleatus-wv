@@ -7,6 +7,7 @@
  * never on their own after an upload.
  */
 import { looksLikePosition } from '../lib/latlng.ts';
+import { timeoutSignal } from './position-client.ts';
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 
@@ -34,7 +35,7 @@ export async function searchPlaces(q: string): Promise<PlaceHit[]> {
 /** A short name for what's at a position (village, town, city…), or null if there isn't one or the search didn't answer. */
 export async function nameAt(lat: number, lng: number): Promise<string | null> {
   try {
-    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`);
+    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`, { signal: timeoutSignal(8_000) });
     if (!res.ok) return null;
     const r = (await res.json()) as { name?: string; display_name?: string; address?: Record<string, string> };
     const a = r.address ?? {};

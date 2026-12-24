@@ -266,7 +266,7 @@ Point it at the folder off your camera or phone:
 npm run import:photos -- --from "D:/DCIM/100MSDCF" --trip k2pakistanseasia2024 --entry day-9-gondogoro-la-gg-la
 ```
 
-It reads the EXIF, puts them in **the order they were taken**, copies them into
+It reads the EXIF, puts them in **the order they were taken**, writes them into
 the right place, and prints the lines to paste into your entry:
 
 ```
@@ -283,7 +283,11 @@ Add `--dry` to see what it would do without touching anything.
 > and Google stripped it from all 755 archived images. When you import from the
 > original files, `import:photos` writes the coordinates to a `_coords.json` beside
 > them — those are the first real coordinates this site has ever had, and they are
-> what will eventually put pins on the map.
+> what will eventually put pins on the map. A position near home, or outside the
+> trip's countries, is left out of that file. The photo files it writes carry no
+> hidden data at all: each one is written out afresh, upright, with only the
+> picture in it (a phone's HEIC comes out as a JPEG; one it can't read is left
+> out and named, to export as a JPEG first).
 
 ### See it
 
@@ -435,7 +439,9 @@ For this to work, set `HOME_ZONES` in Vercel yourself: one or more
 homes as `lat,lng,25; lat,lng,25` (leave the kilometres off for 25). Each
 circle has to be in the US; one that isn't is taken for latitude and longitude
 the wrong way round, and nothing is saved until it is fixed. The setting lives
-only in Vercel, never in this repository.
+only in Vercel, never in this repository. A circle needn't be centred on the
+house: put its centre a few kilometres off and make it wide enough to cover
+home, and even its exact edge says nothing about where the house is.
 
 **Until `HOME_ZONES` is set, no new position anywhere in the US is saved**, not
 even one typed in or found by name, because there is nothing to measure it

@@ -19,6 +19,8 @@
 
 /** Already public: the map page says the US is home. Which part of it is not. */
 export const HOME_COUNTRY = 'US';
+/** The same country as the map data draws it: the territories have outlines and codes of their own. */
+export const HOME_COUNTRIES = [HOME_COUNTRY, 'PR', 'VI', 'GU', 'MP', 'AS', 'UM'];
 const DEFAULT_KM = 25;
 const EARTH_KM = 6371;
 
@@ -61,6 +63,7 @@ export type Why = 'invalid' | 'home' | 'config' | 'elsewhere' | 'unguarded' | 'n
 export type Verdict = { ok: true } | { ok: false; why: Why };
 
 export type CountryOf = (lng: number, lat: number, prefer?: string[]) => string | null;
+export type NearCountry = (lng: number, lat: number, codes: string[]) => boolean;
 
 export interface VetOptions {
   zones: Zones;
@@ -74,6 +77,8 @@ export interface VetOptions {
   countries?: string[];
   /** The country a point is in; passed in so this file stays free of map data. */
   countryOf: CountryOf;
+  /** Whether a point is in or close to one of these countries, whatever else it is inside. */
+  nearCountry: NearCountry;
 }
 
 const no = (why: Why): Verdict => ({ ok: false, why });
@@ -83,11 +88,10 @@ export function vetPosition(lat: number, lng: number, o: VetOptions): Verdict {
   if (o.zones.bad) return no('config');
   if (nearHome(o.zones.zones, lat, lng)) return no('home');
   if (!o.zones.zones.length) {
-    // The country is asked twice: on a coast, leaning towards home must not be outvoted by the trip's neighbours.
-    const plain = o.countryOf(lng, lat);
-    if (plain === HOME_COUNTRY || o.countryOf(lng, lat, [HOME_COUNTRY]) === HOME_COUNTRY) return no('unguarded');
+    // In the home country, or close enough that the map's coarse outline can't say which side of the line it is on.
+    if (o.nearCountry(lng, lat, HOME_COUNTRIES)) return no('unguarded');
     // At sea counts as unknown, and unknown is not good enough for a position nobody chose.
-    if (o.auto && plain == null) return no('unguarded');
+    if (o.auto && o.countryOf(lng, lat) == null) return no('unguarded');
   }
   if (o.auto && o.countries) {
     const country = o.countryOf(lng, lat, o.countries);

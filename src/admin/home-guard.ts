@@ -17,9 +17,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env, HOSTED } from './mode.ts';
-import { countryOf } from '../lib/country-at.ts';
+import { countryOf, nearCountry } from '../lib/country-at.ts';
 import { looksLikePosition } from '../lib/latlng.ts';
-import { HOME_COUNTRY, WHY, isAuto, vetPosition, zonesFrom, type Verdict, type Zones } from './home-zones.ts';
+import { HOME_COUNTRIES, WHY, isAuto, vetPosition, zonesFrom, type Verdict, type Zones } from './home-zones.ts';
 
 /** The laptop's own list of homes, as a HOME_ZONES value. Undefined when there isn't one. */
 function localSetting(): string | undefined {
@@ -29,7 +29,9 @@ function localSetting(): string | undefined {
   if (!file) return undefined;
   try {
     const homes = (JSON.parse(readFileSync(file, 'utf8')) as { homes?: { lat?: unknown; lng?: unknown; km?: unknown }[] }).homes;
-    if (!Array.isArray(homes) || !homes.length) return undefined;
+    if (homes == null || (Array.isArray(homes) && !homes.length)) return undefined;
+    // Every home has to be there in full: one that can't be read would go unguarded without a word.
+    if (!Array.isArray(homes) || homes.some((h) => h == null || typeof h !== 'object' || h.lat == null || h.lng == null)) return 'unreadable';
     return homes.map((h) => [h.lat, h.lng, h.km].filter((x) => x != null).join(',')).join(';');
   } catch {
     return 'unreadable'; // there, but not readable: refuse rather than guess
@@ -45,7 +47,7 @@ export function homeZones(): Zones {
   const zones = zonesFrom(raw);
   // A circle outside the home country is almost always latitude and longitude the wrong way round,
   // and would guard the wrong place without a word. Better to refuse everything until it is fixed.
-  if (zones.zones.some((z) => countryOf(z.lng, z.lat, [HOME_COUNTRY]) !== HOME_COUNTRY)) zones.bad = true;
+  if (zones.zones.some((z) => !nearCountry(z.lng, z.lat, HOME_COUNTRIES))) zones.bad = true;
   cached = { key, zones };
   return zones;
 }
@@ -58,7 +60,7 @@ export interface CheckOptions {
 }
 
 export function checkPosition(lat: number, lng: number, o: CheckOptions = {}): Verdict {
-  return vetPosition(lat, lng, { zones: homeZones(), auto: isAuto(o.source), countries: o.countries, countryOf });
+  return vetPosition(lat, lng, { zones: homeZones(), auto: isAuto(o.source), countries: o.countries, countryOf, nearCountry });
 }
 
 /** Thrown for a position that may not be saved. The message is safe to show: it never says where home is. */

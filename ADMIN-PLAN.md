@@ -157,10 +157,17 @@ decimal places, about a kilometre), or the GPS of an uploaded photograph.
 aren't.
 
 Every position is judged by the rules in `src/admin/home-zones.ts` before it is
-used and again when it is saved. `src/admin/home-guard.ts` applies them on the
-server, for every route that writes a position: the entry and picture saves,
-the photo positions that go to `_coords.json`, the hand-added map places, and
-`scripts/import-photos.ts`.
+used and again when it is saved. `src/admin/home-guard.ts` applies them
+wherever a position is written into the repository: the entry and picture
+saves, the photo positions that go to `_coords.json`, the hand-added map
+places, and the two laptop scripts, `scripts/import-photos.ts` and
+`scripts/instagram.ts` (which keeps its own check as well).
+
+A photograph can carry its position inside it, so no original is ever copied
+into `assets/photos`: the admin's uploader redraws each one in the browser and
+the server cuts out every metadata segment (`src/admin/jpeg.ts`), and the
+import script writes each one out afresh the same way
+(`scripts/clean-photo.ts`).
 
 - `HOME_ZONES` (Vercel only, never in the repository) lists circles as
   `lat,lng,km; lat,lng,km`. A position inside one is refused, whatever its
@@ -170,6 +177,9 @@ the photo positions that go to `_coords.json`, the hand-added map places, and
   rather than guess.
 - While `HOME_ZONES` is unset there is nothing to measure against, so every
   position in the home country is refused, typed and found ones included.
+  "In" means inside it or within 50 km of it (`nearCountry` in
+  `src/lib/country-at.ts`): the map's outline is coarse enough to draw a
+  border town on the wrong side of the line. The territories count too.
 - A position nobody chose by hand must also be in one of the trip's countries.
   The page says where each position came from (`photo`, `device`, `typed`,
   `found`); one that doesn't say, as from a tab left open across a deploy, is
@@ -187,7 +197,8 @@ the photo positions that go to `_coords.json`, the hand-added map places, and
   position is checked here instead and never searched for.
 - On the laptop, where there are no Vercel settings, the homes come from the
   private Instagram folder beside the repository (the list
-  `scripts/instagram.ts` already keeps there).
+  `scripts/instagram.ts` already keeps there). All of them or none: a list
+  with one home that can't be read refuses every position.
 
 Deliberately **not** `contenteditable` on the rendered page. Saving edited HTML
 means converting it back to MDX on every save, and that direction is lossy — the

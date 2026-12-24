@@ -25,6 +25,7 @@ import { feature } from 'topojson-client';
 import { geoContains } from 'd3-geo';
 import sharp from 'sharp';
 import { COUNTRY_NUMERIC } from '../src/data/trip-meta.ts';
+import { checkPosition } from '../src/admin/home-guard.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORK = resolve(process.env.IG_WORK ?? join(ROOT, '../cleatus-wv-instagram'));
@@ -294,8 +295,10 @@ async function publish() {
     if (!d.publish) continue;
     const lat = d.pin ? d.pin.lat : p.lat;
     const lng = d.pin ? d.pin.lng : p.lng;
-    // The last word on home, whatever the page sent: a typed pin counts too.
-    if (p.home || homeOf(config.homes, lat, lng)) { refused.push(p.id); continue; }
+    // The last word on home, whatever the page sent: a typed pin counts too. The site's own guard is
+    // asked as well (src/admin/home-guard.ts): it reads the same list of homes, gives a home with no
+    // radius one, and with no homes listed lets nothing in the home country through.
+    if (p.home || homeOf(config.homes, lat, lng) || (lat != null && lng != null && !checkPosition(lat, lng, { source: 'found' }).ok)) { refused.push(p.id); continue; }
     wanted.add(p.id);
     const dir = join(PUBLIC_MEDIA, p.id);
     await mkdir(dir, { recursive: true });

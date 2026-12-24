@@ -302,6 +302,8 @@ const payload = JSON.stringify({
   let posSource: Source | null = null;
   /** A position still being checked. Saving waits for the answer. */
   let posBusy = false;
+  /** How many name lookups are out. Saving waits for them, so what is saved is what the page shows. */
+  let naming = 0;
   /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
   let posTurn = 0;
   const placeNow = (): Place | null => (placeEl.value.trim() ? { name: placeEl.value.trim(), ...(pos ?? {}) } : null);
@@ -376,7 +378,7 @@ const payload = JSON.stringify({
     $('pe-status').textContent = uploading
       ? `Adding ${uploading} ${uploading === 1 ? 'photo' : 'photos'}…`
       : b ?? (dirty() ? 'Unsaved changes' : 'No unsaved changes');
-    saveBtn.disabled = saving || posBusy || uploading > 0 || checking > 0 || waiting.size > 0 || !!b || !dirty();
+    saveBtn.disabled = saving || posBusy || naming > 0 || uploading > 0 || checking > 0 || waiting.size > 0 || !!b || !dirty();
     if (slugEl) $('pe-slugmsg').textContent = titleNow() || slugTouched ? slugProblem() ?? '' : '';
     $<HTMLButtonElement>('f-addupdate').disabled = updates.length >= MAX_UPDATES;
   }
@@ -460,8 +462,12 @@ const payload = JSON.stringify({
   async function nameIfEmpty(lat: number, lng: number) {
     if (placeEl.value.trim()) return;
     const turn = posTurn;
-    const name = await nameAt(lat, lng);
-    if (name && turn === posTurn && !placeEl.value.trim()) { placeEl.value = name.slice(0, 80); showPos(); refresh(); }
+    naming++;
+    refresh();
+    const name = await nameAt(lat, lng); // never throws, and gives up by itself
+    if (name && turn === posTurn && !placeEl.value.trim()) { placeEl.value = name.slice(0, 80); showPos(); }
+    naming--;
+    refresh();
   }
 
   async function findPlace() {
@@ -470,11 +476,15 @@ const payload = JSON.stringify({
     if (looksLikePosition(q)) {
       // Numbers in the name box are a position, not a name: they are checked like any other, and never searched for.
       found.hidden = true;
-      const typed = parseLatLng(q);
+      // This box holds 80 characters. Filled to the brim, the end of what was pasted may be missing, and half a number is a wrong pin.
+      const cut = placeEl.value.length >= placeEl.maxLength;
+      const typed = cut ? null : parseLatLng(q);
       if (!typed) {
         posTurn++;
         posBusy = false;
-        posSay(unreadPosition(q));
+        posSay(cut
+          ? 'That was cut short by this box. Paste just the two numbers: press and hold the spot in the maps app to see them.'
+          : unreadPosition(q));
         refresh();
         return;
       }

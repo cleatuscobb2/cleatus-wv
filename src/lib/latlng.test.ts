@@ -102,12 +102,18 @@ test('text that is, or hides, a position is told from the name of a place', () =
     'https://www.google.com/maps/place/x/@21.03,105.85,15z', 'https://maps.app.goo.gl/AbCdEf123', 'geo:21.0285,105.8542',
     'maps.app.goo.gl/AbCdEf123', 'www.google.com/maps?q=21.0285,105.8542', 'osm.org/go/abc', 'see ftp://example.org/x',
     '7PH7XVH4+8P', '7PH7XVH4+8P Hanoi', 'XVH4+8P, Hanoi',
+    // The forms a maps app prints over a dropped pin, and the ones a reviewer found slipping through.
+    '38°30\'15.0"N 98°30\'45.0"W', '38° 30.250\' N, 98° 30.750\' W', '38.5, -98.5', 'N38 W98', '38.5°N 98.5°W',
+    'see https://maps.app.goo.gl/x', 'maps.google.com/?q=38.5,-98.5', 'the spot: maps.app.goo.gl/x', 'on google.com/maps somewhere',
+    'camp near 38.5 -98.5', '38 deg 30 N 98 deg 30 W', '///filled.count.soap', 'pin at 21,03 / 105,85',
   ];
   for (const t of positions) assert.equal(looksLikePosition(t), true, t);
   const names = [
     'Hanoi', 'Hoan Kiem Lake', 'Concordia, Kyoto', 'K2 Base Camp', 'Camp 2', 'Route 66', 'Area 51', 'Highway 1, km 30',
     'St. John’s', 'Mt. Fuji 5th Station', 'Ha Long Bay (day 3)', 'Café 43', 'Pier 39, San Francisco', '5300 m camp',
     'Tower 2.5 km north', 'Hut at 40° below', 'C++ Café', 'A+B Hostel', '', '   ',
+    'Gokyo Ri, 5,357 m (17,575 ft)', 'Everest Base Camp 5,364 m', 'Thorong La, 5416 m', 'Day 3: Namche to Tengboche',
+    'N2 near Cape Town', 'Km 30, Highway 1', 'Hotel 1.5 km from the station', 'Lake Louise / Banff', 'Ha Long, Vietnam',
   ];
   for (const t of names) assert.equal(looksLikePosition(t), false, t);
   // Nothing here is slow, even on the longest text the box takes.
@@ -115,4 +121,23 @@ test('text that is, or hides, a position is told from the name of a place', () =
   const t0 = performance.now();
   looksLikePosition(long); looksLikePosition('1'.repeat(3999)); looksLikePosition('°'.repeat(3999)); looksLikePosition(('a.' ).repeat(1999));
   assert.ok(performance.now() - t0 < 200, `took ${performance.now() - t0} ms`);
+});
+
+test('nothing is read from text the box may have cut short, or that could be read two ways', () => {
+  // A box that holds 80 characters: at 80 the end may be missing, and half a number is a wrong pin.
+  const link = 'https://maps.apple.com/?address=Somewhere&ll=21.0336,105.8521&q=Dropped%20Pin';
+  assert.deepEqual(parseLatLng(link), { lat: 21.0336, lng: 105.8521 });
+  assert.equal(parseLatLng(link.slice(0, 60), 60), null);
+  assert.equal(parseLatLng(link.padEnd(80, ' '), 80), null);
+  assert.deepEqual(parseLatLng('21.0285, 105.8542', 80), { lat: 21.0285, lng: 105.8542 });
+  assert.equal(parseLatLng('21.0285, 105.8542'.padEnd(80, ' '), 80), null);
+  // Three numbers joined by commas: nothing says where the decimal comma is.
+  for (const t of ['21,105,85', '1,2,3', '-21,105,85', '(21,105,85)']) assert.equal(parseLatLng(t), null, t);
+  assert.deepEqual(parseLatLng('21,0285 105,8542'), { lat: 21.0285, lng: 105.8542 });
+  assert.deepEqual(parseLatLng('21,0285, 105,8542'), { lat: 21.0285, lng: 105.8542 });
+  assert.deepEqual(parseLatLng('21,105'), { lat: 21, lng: 105 });
+  // Directions on the old Google form carry a view, not a place.
+  assert.equal(parseLatLng('https://maps.google.com/maps?saddr=A&daddr=B&ll=21.0285,105.8542'), null);
+  assert.equal(parseLatLng('https://www.google.com/maps?origin=A&destination=B&ll=21.0285,105.8542'), null);
+  assert.deepEqual(parseLatLng('https://maps.google.com/maps?ll=21.0285,105.8542'), { lat: 21.0285, lng: 105.8542 });
 });

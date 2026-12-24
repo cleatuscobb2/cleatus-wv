@@ -50,18 +50,38 @@ function load() {
 export function countryOf(lng: number, lat: number, prefer: string[] = []): string | null {
   const all = load();
   for (const { code, shape } of all) if (geoContains(shape as never, [lng, lat])) return code;
-  const pad = 0.5;
   const found: { code: string; km: number }[] = [];
-  for (const { code, box, pts } of all) {
-    const [[w, s], [e, n]] = box;
-    if (lat < s - pad || lat > n + pad) continue;
-    const inLng = w <= e ? lng >= w - pad && lng <= e + pad : lng >= w - pad || lng <= e + pad;
-    if (!inLng) continue;
-    let best = Infinity;
-    for (const p of pts) best = Math.min(best, geoDistance([lng, lat], p));
-    if (best * EARTH_KM <= NEAR_KM) found.push({ code, km: best * EARTH_KM });
+  for (const c of all) {
+    const km = kmTo(c, lng, lat);
+    if (km <= NEAR_KM) found.push({ code: c.code, km });
   }
   if (!found.length) return null;
   const wanted = found.filter((f) => prefer.includes(f.code));
   return (wanted.length ? wanted : found).sort((a, b) => a.km - b.km)[0].code;
+}
+
+/** Kilometres from a point to a country's outline; Infinity when it is nowhere near. */
+function kmTo({ box, pts }: Loaded, lng: number, lat: number): number {
+  const pad = 0.5;
+  const [[w, s], [e, n]] = box;
+  if (lat < s - pad || lat > n + pad) return Infinity;
+  const inLng = w <= e ? lng >= w - pad && lng <= e + pad : lng >= w - pad || lng <= e + pad;
+  if (!inLng) return Infinity;
+  let best = Infinity;
+  for (const p of pts) best = Math.min(best, geoDistance([lng, lat], p));
+  return best * EARTH_KM;
+}
+
+/**
+ * Whether a point is in one of these countries or within 50 km of one,
+ * whatever else it is inside. The outlines are coarse: a town on a land border
+ * can fall on the wrong side of the drawn line, and `countryOf` would then
+ * name the neighbour. This is the question to ask when a wrong "no" matters.
+ */
+export function nearCountry(lng: number, lat: number, codes: string[]): boolean {
+  for (const c of load()) {
+    if (!codes.includes(c.code)) continue;
+    if (geoContains(c.shape as never, [lng, lat]) || kmTo(c, lng, lat) <= NEAR_KM) return true;
+  }
+  return false;
 }

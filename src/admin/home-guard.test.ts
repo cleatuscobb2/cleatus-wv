@@ -31,6 +31,15 @@ test('a circle outside the home country marks the whole setting bad', () => {
   assert.deepEqual(checkPosition(HANOI.lat, HANOI.lng, { source: 'typed' }), { ok: false, why: 'config' });
 });
 
+test('a circle on the home country’s edge or in a territory is still a circle at home', () => {
+  // The coarse outline draws some border towns in the neighbouring country; a home there must still be a valid setting.
+  for (const zone of ['31.7619,-106.485,20', '48.9854,-123.0779,10', '18.4655,-66.1057,15', '21.3069,-157.8583']) {
+    set(zone);
+    assert.equal(homeZones().bad, false, zone);
+    assert.equal(homeZones().zones.length, 1, zone);
+  }
+});
+
 test('a location near home is refused however it is described', () => {
   set(KANSAS);
   for (const source of ['typed', 'found', 'photo', 'device', undefined]) {
@@ -112,4 +121,48 @@ test('a place name that is really a position is refused, with or without numbers
   // Ordinary names pass, and a name that isn't text is nobody's business here (it is never written).
   for (const name of ['Hanoi', 'Camp 2', 'Route 66', 'Highway 1, km 30']) assert.equal(homeSafe({ name }).name, name);
   assert.equal(homeSafe({ name: 42 }).name, 42);
+});
+
+test('on the laptop the homes come from the private folder, all of them or none', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'cw-homes-'));
+  const before = process.env.IG_WORK;
+  const write = (config: unknown) => writeFileSync(join(dir, 'config.json'), typeof config === 'string' ? config : JSON.stringify(config));
+  try {
+    set(undefined);
+    process.env.IG_WORK = dir;
+    // Made-up homes in the middle of Kansas.
+    write({ homes: [{ name: 'a', lat: 38.5, lng: -98.5, km: 30 }, { name: 'b', lat: 39.5, lng: -97 }] });
+    assert.deepEqual(homeZones(), { zones: [{ lat: 38.5, lng: -98.5, km: 30 }, { lat: 39.5, lng: -97, km: 25 }], bad: false });
+    assert.throws(() => homeSafe({ ...NEAR, source: 'typed' }), new RegExp(WHY.home.slice(0, 30)));
+    assert.equal(homeSafe({ ...CANYON, source: 'typed' }).name, 'Grand Canyon');
+    // One home that can't be read spoils the list: it would go unguarded without a word.
+    for (const broken of [
+      { homes: [{ name: 'a', lat: 38.5, lng: -98.5, km: 30 }, { name: 'b' }] },
+      { homes: [{ name: 'a', lat: 38.5, lng: -98.5 }, null] },
+      { homes: [{ lat: 38.5 }] },
+      { homes: 'here' },
+      '{ not json',
+      '\uFEFF{"homes":[]}',
+    ]) {
+      write(broken);
+      assert.equal(homeZones().bad, true, JSON.stringify(broken));
+      assert.throws(() => homeSafe({ ...HANOI, source: 'typed' }), new RegExp(WHY.config.slice(0, 30)));
+    }
+    // No homes listed is the same as no setting: nothing in the home country, the rest as usual.
+    for (const none of [{ homes: [] }, {}]) {
+      write(none);
+      assert.deepEqual(homeZones(), { zones: [], bad: false });
+      assert.throws(() => homeSafe({ ...CANYON, source: 'typed' }), new RegExp(WHY.unguarded.slice(0, 30)));
+    }
+    // The setting itself, when there is one, is the only word on it.
+    write({ homes: [{ name: 'b' }] });
+    set(KANSAS);
+    assert.equal(homeZones().bad, false);
+  } finally {
+    if (before == null) delete process.env.IG_WORK; else process.env.IG_WORK = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

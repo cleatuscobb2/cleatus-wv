@@ -20,6 +20,7 @@ import { toHast, type State } from 'mdast-util-to-hast';
 import { toHtml } from 'hast-util-to-html';
 import type { Root, RootContent } from 'mdast';
 import type { Element, ElementContent } from 'hast';
+import { attributeRuns, runsOf, type Run } from './grammar-extract.ts';
 
 interface Attr {
   required?: boolean;
@@ -172,19 +173,81 @@ const attr = (n: AnyNode, key: string) => {
   return typeof a?.value === 'string' ? a.value : undefined;
 };
 
+/**
+ * A spot the grammar check flagged, as a range of the body's source. The
+ * preview underlines it; the page's script makes it something to tap.
+ */
+export interface Mark { start: number; end: number; id: number; kind: string }
+export interface Marked { source: string; marks: Mark[] }
+
+/** Which stretches of a text run's value the marks cover, in order, none overlapping. */
+function cuts(runs: Run[], marks: Mark[]): { from: number; to: number; mark: Mark }[] {
+  const found: { from: number; to: number; mark: Mark }[] = [];
+  for (const mark of marks) {
+    for (const r of runs) {
+      const a = Math.max(mark.start, r.s);
+      const b = Math.min(mark.end, r.s + r.m);
+      if (a >= b) continue;
+      // Where source and text differ (an &amp;), the whole stretch is marked.
+      found.push(r.x ? { from: r.v + (a - r.s), to: r.v + (b - r.s), mark } : { from: r.v, to: r.v + r.n, mark });
+    }
+  }
+  found.sort((x, y) => x.from - y.from);
+  const out: typeof found = [];
+  for (const c of found) if (!out.length || c.from >= out[out.length - 1].to) out.push(c);
+  return out;
+}
+
+/** `value` as pieces: plain where nothing is flagged, `wrap`ped where something is. */
+function pieces<T>(value: string, runs: Run[], marks: Mark[], plain: (s: string) => T, wrap: (s: string, m: Mark) => T): T[] {
+  const out: T[] = [];
+  let at = 0;
+  for (const c of cuts(runs, marks)) {
+    if (c.from > at) out.push(plain(value.slice(at, c.from)));
+    out.push(wrap(value.slice(c.from, c.to), c.mark));
+    at = c.to;
+  }
+  if (at < value.length) out.push(plain(value.slice(at)));
+  return out;
+}
+
+const markProps = (m: Mark) => ({ className: ['gr', `gr--${m.kind}`], dataG: String(m.id), tabIndex: 0, role: 'button' });
+
+/** Split the body's text nodes around the marks (before the quotes are curled, so offsets still mean the source). */
+function markTree(node: AnyNode, { source, marks }: Marked) {
+  if (!node.children) return;
+  node.children = node.children.flatMap((c): AnyNode[] => {
+    const a = (c.position as { start: { offset?: number }; end: { offset?: number } } | undefined)?.start.offset;
+    const b = (c.position as { start: { offset?: number }; end: { offset?: number } } | undefined)?.end.offset;
+    if (c.type !== 'text' || a == null || b == null || !marks.some((m) => m.start < b && m.end > a)) {
+      markTree(c, { source, marks });
+      return [c];
+    }
+    const value = (c as { value: string }).value;
+    return pieces<AnyNode>(
+      value, runsOf(value, source, a, b), marks,
+      (s) => ({ type: 'text', value: s }) as AnyNode,
+      (s, m) => ({ type: 'grammarMark', mark: m, children: [{ type: 'text', value: s }] }) as unknown as AnyNode,
+    );
+  });
+}
+
 /** The same markup the site's components produce, so the preview looks like the page. */
-function component(state: State, node: AnyNode): Element {
-  const el = (tag: string, cls: string, children: ElementContent[], props: Record<string, string> = {}): Element =>
-    ({ type: 'element', tagName: tag, properties: { className: cls ? cls.split(' ') : undefined, ...props }, children });
+const component = (marked?: Marked) => (state: State, node: AnyNode): Element => {
+  const el = (tag: string, cls: string, children: ElementContent[], props: Record<string, unknown> = {}): Element =>
+    ({ type: 'element', tagName: tag, properties: { className: cls ? cls.split(' ') : undefined, ...props } as Element['properties'], children });
   const text = (value: string): ElementContent => ({ type: 'text', value });
   const kids = state.all(node as never) as ElementContent[];
 
   switch (node.name) {
     case 'Photo': {
       const caption = attr(node, 'caption');
+      const runs = caption && marked ? attributeRuns(node, 'caption', marked.source)?.runs : null;
       return el('figure', `photo photo--${attr(node, 'size') ?? 'wide'}`, [
         el('img', '', [], { src: attr(node, 'src') ?? '', alt: attr(node, 'alt') ?? '', loading: 'lazy' }),
-        ...(caption ? [el('figcaption', '', [text(caption)])] : []),
+        ...(caption ? [el('figcaption', '', runs && marked
+          ? pieces<ElementContent>(caption, runs, marked.marks, text, (s, m) => el('mark', '', [text(s)], markProps(m)))
+          : [text(caption)])] : []),
       ]);
     }
     case 'PullQuote': {
@@ -196,15 +259,25 @@ function component(state: State, node: AnyNode): Element {
     default:
       return el('span', '', []);
   }
-}
+};
 
-/** Render a checked body to HTML for the preview pane. Only call with a tree from checkBody. */
-export function renderPreview(tree: Root): string {
-  const t = unified().use(remarkSmartypants).runSync(structuredClone(tree)) as Root;
-  const hast = toHast(t, {
-    handlers: { mdxJsxFlowElement: component as never, mdxJsxTextElement: component as never },
-  });
-  return toHtml(hast);
+/**
+ * Render a checked body to HTML for the preview pane. Only call with a tree
+ * from checkBody. With `marked`, the grammar check's spots are underlined.
+ */
+export function renderPreview(tree: Root, marked?: Marked): string {
+  const clone = structuredClone(tree);
+  if (marked?.marks.length) markTree(clone as unknown as AnyNode, marked);
+  const t = unified().use(remarkSmartypants).runSync(clone) as Root;
+  // `grammarMark` is this file's own node (markTree), so the handler list is wider than mdast's.
+  const handlers = {
+    mdxJsxFlowElement: component(marked),
+    mdxJsxTextElement: component(marked),
+    grammarMark: (state: State, node: { mark: Mark }): Element => ({
+      type: 'element', tagName: 'mark', properties: markProps(node.mark), children: state.all(node as never) as ElementContent[],
+    }),
+  };
+  return toHtml(toHast(t, { handlers: handlers as never }));
 }
 
 // ---- splitting the file ---------------------------------------------------

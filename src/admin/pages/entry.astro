@@ -23,6 +23,8 @@ import { HOSTED } from '../mode.ts';
 import { readMeta, type Meters, type Place } from '../frontmatter.ts';
 import { readTrip } from '../trip-edit.ts';
 import { checkBody, renderPreview, splitEntry } from '../mdx.ts';
+import { claudeConfigured } from '../grammar-claude.ts';
+import '../grammar.css';
 import { TAGS, TAG_LABELS, TAG_ICONS, METERS, METER_LABELS, METER_ICONS, METER_LEVELS } from '../../data/tags.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 
@@ -40,7 +42,7 @@ if (!isNew && (!tripParam || !slugParam || !/^[a-z0-9-]+$/.test(tripParam) || !/
 const tripPaths = await store.list('src/content/trips', '.mdx');
 const trips = (await Promise.all(tripPaths.map(async (p) => {
   const m = readTrip((await store.read(p)).text);
-  return { id: p.split('/').pop()!.replace(/\.mdx$/, ''), short: m.shortTitle, start: m.dateStart };
+  return { id: p.split('/').pop()!.replace(/\.mdx$/, ''), short: m.shortTitle, start: m.dateStart, countries: m.countries };
 }))).sort((a, b) => b.start.localeCompare(a.start));
 
 let path = '';
@@ -84,6 +86,7 @@ const payload = JSON.stringify({
   hosted: HOSTED, isNew, path, version, title: meta.title, body, draft: meta.draft, tags: meta.tags, bethCried: meta.bethCried,
   meters: meta.meters, location: meta.location,
   trip: tripParam ?? trips[0]?.id ?? '', slug: slugParam ?? '', existingPhotos, takenSlugs, tripIds: trips.map((t) => t.id),
+  tripCountries: Object.fromEntries(trips.map((t) => [t.id, t.countries])),
 }).replace(/</g, '\\u003c');
 ---
 
@@ -153,8 +156,21 @@ const payload = JSON.stringify({
         <button type="button" class="btn ee-find" id="f-find">Find on map</button>
       </div>
       <ul class="ee-found" id="f-found" hidden></ul>
-      <p class="mono ee-where__coords"><span id="f-coords"></span> <button type="button" class="ee-linkbtn" id="f-clearpos" hidden>remove position</button></p>
-      <p class="ee-hint">Puts the entry on the trip's map. Uploading a photo that knows where it was taken fills this in.</p>
+      <div class="ee-where__row ee-where__row--ll">
+        <input id="f-latlng" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4000"
+          placeholder="Latitude, longitude — e.g. 21.0285, 105.8542" aria-label="Latitude and longitude" aria-describedby="f-coords" />
+        <button type="button" class="btn ee-find" id="f-here">Use where I am now</button>
+      </div>
+      <p class="mono ee-where__coords">
+        <span id="f-coords" role="status"></span>
+        <a id="f-seemap" target="_blank" rel="noopener noreferrer" hidden>check it on a map</a>
+        <button type="button" class="ee-linkbtn" id="f-clearpos" hidden>remove position</button>
+      </p>
+      <p class="ee-hint">
+        Puts the entry on the trip's map, and on the front page as where we are now. Find the place by name, type or paste its two numbers
+        (press and hold a spot in a maps app to see them; a link to a pinned spot works too), or use the phone's own position, which is rounded to
+        about a kilometre. Uploading a photo that knows where it was taken fills this in.
+      </p>
     </fieldset>
   </div>
 
@@ -192,12 +208,22 @@ const payload = JSON.stringify({
     <section class="ee-pane" aria-labelledby="ee-prev-h">
       <div class="ee-pane__bar">
         <h2 class="mono" id="ee-prev-h">Preview</h2>
-        {!isNew && !meta.draft && <a class="mono" href={`/${tripParam}/${slugParam}/`} target="_blank" rel="noopener">Live page ↗</a>}
+        <span class="gr-tools">
+          {!isNew && !meta.draft && <a class="mono" href={`/${tripParam}/${slugParam}/`} target="_blank" rel="noopener">Live page ↗</a>}
+          <button type="button" class="gr-btn" id="gr-check">Check grammar</button>
+        </span>
       </div>
+      <p class="gr-status" id="gr-status" role="status"></p>
       <div class="ee-preview" tabindex="0" role="region" aria-label="How the page will look (scrollable)">
         <h1 class="ee-preview__title" id="ee-preview-title">{meta.title || 'Untitled'}</h1>
         <div class="prose-entry" id="ee-preview" set:html={first.tree ? renderPreview(first.tree) : ''}></div>
       </div>
+      <div class="gr-list" id="gr-list" hidden></div>
+      <p class="gr-about">
+        <strong>Check grammar</strong> looks over the title, the text and the photo captions, and underlines what it finds here.
+        It only suggests: nothing changes unless you tap a fix, and nothing is saved until you publish.
+        The words are read by {claudeConfigured() ? 'Claude (Anthropic), or by LanguageTool (languagetool.org) when Claude can’t be reached' : 'LanguageTool (languagetool.org)'}.
+      </p>
     </section>
   </div>
 
@@ -213,6 +239,7 @@ const payload = JSON.stringify({
     <h2 id="ee-dialog-h" class="ad-h1 dlg-h">Check your changes</h2>
     <p class="mono ee-legend"><span class="ee-add-l">added</span> <span class="ee-del-l">removed</span></p>
     <div id="ee-diff" class="ee-diff"></div>
+    <p class="ee-grammar" id="ee-grammar"></p>
     <p class="dlg-err" id="ee-error" role="alert"></p>
     <div class="dlg-actions">
       <button type="button" id="ee-cancel" class="btn">Keep editing</button>
@@ -253,6 +280,9 @@ const payload = JSON.stringify({
 <script>
   import { diffLines, diffWordsWithSpace } from 'diff';
   import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
+  import { grammar } from '../grammar-ui.ts';
+  import { parseLatLng } from '../../lib/latlng.ts';
+  import { looksLikePosition, refusal, timeoutSignal, unreadPosition, type Source } from '../position-client.ts';
 
   interface Problem { line: number | null; message: string }
   const data = JSON.parse(document.getElementById('entry-data')!.textContent!) as {
@@ -260,6 +290,7 @@ const payload = JSON.stringify({
     tags: string[]; bethCried: boolean;
     meters: Record<string, number>; location: { name: string; lat?: number; lng?: number } | null;
     trip: string; slug: string; existingPhotos: string[]; takenSlugs: Record<string, string[]>; tripIds: string[];
+    tripCountries: Record<string, string[]>;
   };
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const esc = (s: string) =>
@@ -281,14 +312,44 @@ const payload = JSON.stringify({
   const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
   let pos: { lat: number; lng: number } | null =
     data.location?.lat != null && data.location?.lng != null ? { lat: data.location.lat, lng: data.location.lng } : null;
+  /** How the position in force got here; null while it is the one the file came with. The server checks every other by this. */
+  let posSource: Source | null = null;
   const placeNow = () => (placeEl.value.trim() ? { name: placeEl.value.trim(), ...(pos ?? {}) } : null);
+  /** What a save sends: the place, and where its position came from. */
+  const placeSent = () => { const p = placeNow(); return p && pos && posSource ? { ...p, source: posSource } : p; };
+  const llEl = $<HTMLInputElement>('f-latlng');
+  /** Something to say about the position instead of the usual line: a check under way, or why it was refused. */
+  let posNote: { text: string; bad: boolean } | null = null;
+  /** A check, or the phone's own fix, still to come. Review waits for it. */
+  let posBusy = false;
+  /** How many name lookups are out. Review waits for them: what it shows is what gets saved. */
+  let naming = 0;
+  /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
+  let posTurn = 0;
   const showPos = () => {
-    $('f-coords').textContent = pos
-      ? `📍 ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)} — on the map`
-      : placeEl.value.trim() ? 'No position yet — Find on map to pin it.' : '';
-    $('f-clearpos').hidden = !pos;
+    const say = $('f-coords');
+    say.textContent = posNote?.text ?? (pos
+      ? `📍 ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)} — ${placeEl.value.trim() ? 'on the map' : 'name the place above to keep it'}`
+      : placeEl.value.trim() ? 'No position yet — find it on the map, or type its latitude and longitude.' : '');
+    say.classList.toggle('is-bad', !!posNote?.bad);
+    $('f-clearpos').hidden = !pos && !posBusy;
+    const see = $<HTMLAnchorElement>('f-seemap');
+    see.hidden = !pos;
+    if (pos) see.href = `https://www.openstreetmap.org/?mlat=${pos.lat}&mlon=${pos.lng}#map=12/${pos.lat}/${pos.lng}`;
+    // The box shows the position in force — never over what they are typing, nor over text still being checked or just refused.
+    if (document.activeElement !== llEl && !posNote) llEl.value = pos ? `${pos.lat}, ${pos.lng}` : '';
   };
-  const setPos = (lat: number, lng: number) => { pos = { lat: round4(lat), lng: round4(lng) }; showPos(); refresh(); };
+  const setPos = (lat: number, lng: number, source: Source) => {
+    pos = { lat: round4(lat), lng: round4(lng) };
+    posSource = source;
+    posNote = null;
+    showPos();
+    refresh();
+  };
+  const posSay = (text: string, bad = true) => { posNote = { text, bad }; showPos(); };
+  /** Takes back whatever is still on its way to becoming a position, and anything said about it. */
+  const posSettle = () => { posTurn++; posBusy = false; posNote = null; };
+  const dropPos = () => { posSettle(); pos = null; posSource = null; showPos(); refresh(); };
 
   let orig = {
     title: data.title, body: data.body, draft: data.draft, tags: data.tags, bethCried: data.bethCried,
@@ -300,14 +361,35 @@ const payload = JSON.stringify({
 
   /*
    * Place search: OpenStreetMap's Nominatim, called from this browser only when
-   * someone presses Find (their usage policy: occasional, user-initiated).
+   * someone presses Find (their usage policy: occasional, user-initiated). It is
+   * sent names only: anything that is or hides a position stays here.
    */
   const NOMINATIM = 'https://nominatim.openstreetmap.org';
   const found = $<HTMLUListElement>('f-found');
   const shortName = (r: { name?: string; display_name: string }) => r.name || r.display_name.split(',')[0];
+  const unread = unreadPosition;
   async function findPlace() {
     const q = placeEl.value.trim();
     if (!q) { placeEl.focus(); return; }
+    if (looksLikePosition(q)) {
+      // Numbers in the name box are a position, not a name: they get the same check as the box below, and no search.
+      found.hidden = true;
+      // This box holds 80 characters. Filled to the brim, the end of what was pasted may be missing, and half a number is a wrong pin.
+      const cut = placeEl.value.length >= placeEl.maxLength;
+      const typed = cut ? null : parseLatLng(q);
+      if (!typed) {
+        posSettle();
+        posSay(cut ? 'That was cut short by this box. Paste it into the latitude and longitude box below.' : unread(q));
+        refresh();
+        return;
+      }
+      placeEl.value = '';
+      llEl.value = q;
+      void usePosition(typed.lat, typed.lng, 'typed');
+      return;
+    }
+    // A fresh search: whatever was said about an earlier try no longer applies.
+    if (posNote && !posBusy) { posNote = null; showPos(); }
     found.hidden = false;
     found.innerHTML = '<li class="mono">Searching…</li>';
     try {
@@ -318,26 +400,122 @@ const payload = JSON.stringify({
         `<li><button type="button" data-hit="${i}"><b>${esc(shortName(h))}</b> <span>${esc(h.display_name)}</span></button></li>`).join('');
       found.querySelectorAll<HTMLButtonElement>('[data-hit]').forEach((b) => b.addEventListener('click', () => {
         const h = hits[Number(b.dataset.hit)];
-        setPos(Number(h.lat), Number(h.lon));
         found.hidden = true;
+        void usePosition(Number(h.lat), Number(h.lon), 'found');
       }));
     } catch {
       found.innerHTML = '<li class="mono">The place search didn\'t answer — try again in a moment.</li>';
     }
   }
+  /** The name this page filled in by itself. It follows the position when that moves; a name they typed never does. */
+  let autoName = '';
+  const nameIsOurs = () => !placeEl.value.trim() || placeEl.value === autoName;
+  /** Only ever called with a position the server has allowed. */
   async function nameFromPosition(lat: number, lng: number) {
+    const turn = posTurn;
+    naming++;
+    refresh();
     try {
-      const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`);
+      const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`, { signal: timeoutSignal(8_000) });
       const r = (await res.json()) as { name?: string; display_name?: string; address?: Record<string, string> };
       const a = r.address ?? {};
-      const name = r.name || a.village || a.town || a.city || a.suburb || a.county || a.state || r.display_name?.split(',')[0];
-      if (name && !placeEl.value.trim()) { placeEl.value = name; showPos(); refresh(); }
+      // The town before the street corner: this is the name the front page shows for where we are.
+      const name = a.city || a.town || a.village || a.hamlet || r.name || a.suburb || a.county || a.state || r.display_name?.split(',')[0];
+      if (name && turn === posTurn && nameIsOurs()) { placeEl.value = autoName = name.slice(0, 80); showPos(); }
     } catch { /* the position alone is still saved */ }
+    naming--;
+    refresh();
+  }
+  /*
+   * Home never goes on the map. Before a position is used — and before any
+   * outside service hears of it — this site's own server is asked
+   * (../position-client.ts). The source says who chose it: the phone's fix and a
+   * photo's GPS were chosen by nobody, and must also be in one of the trip's
+   * countries. The save checks again.
+   */
+  async function usePosition(lat: number, lng: number, source: Source): Promise<boolean> {
+    const turn = ++posTurn;
+    posBusy = true;
+    posSay('Checking that position…', false);
+    refresh();
+    const no = await refusal(lat, lng, source, newTripInUse()?.countries ?? data.tripCountries[tripNow()]);
+    if (turn !== posTurn) return false; // overtaken by a newer position, or taken back
+    posBusy = false;
+    if (no) { posSay(no); refresh(); return false; }
+    setPos(lat, lng, source);
+    if (source !== 'found' && nameIsOurs()) void nameFromPosition(round4(lat), round4(lng));
+    return true;
+  }
+  function typedPosition() {
+    const raw = llEl.value.trim();
+    if (!raw) {
+      // Emptied while it showed the position: the position goes with it. Emptied after a refusal, or
+      // mid-check: they gave up on what they typed, and the position in force stands.
+      if (posNote) { posSettle(); showPos(); refresh(); } else dropPos();
+      return;
+    }
+    const p = parseLatLng(raw);
+    if (!p) { posSettle(); posSay(unread(raw)); refresh(); return; }
+    if (pos && round4(p.lat) === pos.lat && round4(p.lng) === pos.lng) { posSettle(); showPos(); refresh(); return; }
+    void usePosition(p.lat, p.lng, 'typed');
+  }
+  llEl.addEventListener('change', typedPosition);
+  llEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); llEl.blur(); } });
+  // A pasted position is used at once: on a phone there is no Enter worth hunting for.
+  llEl.addEventListener('paste', () => setTimeout(() => { if (parseLatLng(llEl.value)) llEl.blur(); }));
+  // Left without a change: show the position in force again (a photo may have set one meanwhile).
+  llEl.addEventListener('blur', () => setTimeout(showPos));
+  $('f-here').addEventListener('click', () => {
+    if (!navigator.geolocation) { posSettle(); posSay('This browser can\'t give its position — type the numbers instead.'); refresh(); return; }
+    const turn = ++posTurn;
+    posBusy = true;
+    posSay('Asking the phone where it is…', false);
+    refresh();
+    // A permission question left unanswered never calls back at all: don't hold Review for it for ever.
+    const giveUp = setTimeout(() => {
+      if (turn !== posTurn) return;
+      posTurn++;
+      posBusy = false;
+      posSay('The phone didn\'t answer. Try again, or type the numbers.');
+      refresh();
+    }, 30_000);
+    navigator.geolocation.getCurrentPosition(
+      // About a kilometre is plenty for "where we are", and it keeps the hotel's door off the map.
+      (g) => {
+        clearTimeout(giveUp);
+        if (turn === posTurn) void usePosition(Math.round(g.coords.latitude * 100) / 100, Math.round(g.coords.longitude * 100) / 100, 'device');
+      },
+      (e) => {
+        clearTimeout(giveUp);
+        if (turn !== posTurn) return;
+        posBusy = false;
+        posSay(e.code === e.PERMISSION_DENIED
+          ? 'The browser wasn\'t allowed to share its position. Allow it for this site, or type the numbers.'
+          : 'The phone couldn\'t find its position — try again outdoors, or type the numbers.');
+        refresh();
+      },
+      { enableHighAccuracy: false, timeout: 15_000, maximumAge: 600_000 },
+    );
+  });
+  /**
+   * Positions from uploaded photographs, waiting their turn: the first one the
+   * server allows places the entry, if nothing else has by then.
+   */
+  const photoFixes: { lat: number; lng: number }[] = [];
+  const photoTried = new Set<string>();
+  async function tryPhotoFix() {
+    while (!pos && !posBusy && photoFixes.length) {
+      const fix = photoFixes.shift()!;
+      const key = `${fix.lat.toFixed(3)},${fix.lng.toFixed(3)}`;
+      if (photoTried.has(key)) continue; // a burst from one spot is asked about once
+      photoTried.add(key);
+      if (await usePosition(fix.lat, fix.lng, 'photo')) return;
+    }
   }
   $('f-find').addEventListener('click', findPlace);
   placeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findPlace(); } });
   placeEl.addEventListener('input', () => { showPos(); refresh(); });
-  $('f-clearpos').addEventListener('click', () => { pos = null; showPos(); refresh(); });
+  $('f-clearpos').addEventListener('click', dropPos);
   meterEls.forEach((s) => s.addEventListener('change', () => refresh()));
   showPos();
   let problems: Problem[] = [];
@@ -525,8 +703,9 @@ const payload = JSON.stringify({
     const blocker = problems.length
       ? `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to fix before saving`
       : slugProblem();
-    $('ee-dirty').textContent = blocker ?? (d ? 'Unsaved changes' : 'No unsaved changes');
-    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
+    $('ee-dirty').textContent = blocker ?? (posBusy ? 'Checking the position…' : naming ? 'Finding the place’s name…' : d ? 'Unsaved changes' : 'No unsaved changes');
+    // A position still being checked would be lost, or saved unchecked: Review waits for the answer.
+    $<HTMLButtonElement>('ee-review').disabled = !d || !!blocker || posBusy || naming > 0 || pending > 0 || uploading > 0 || !titleNow() || (data.isNew && !bodyEl.value.trim());
   }
 
   function showProblems() {
@@ -567,13 +746,13 @@ const payload = JSON.stringify({
       const res = await fetch('/api/admin/preview', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-        body: JSON.stringify({ body: bodyEl.value }),
+        body: JSON.stringify({ body: bodyEl.value, marks: gr.marks('body') }),
       });
       const out = await res.json();
       if (mine !== seq) return; // a newer check is already on its way
       problems = out.problems ?? [];
       showProblems();
-      if (out.html != null) { $('ee-preview').innerHTML = out.html; showStagedPhotos(); }
+      if (out.html != null) { $('ee-preview').innerHTML = out.html; showStagedPhotos(); gr.rendered(); }
       $('ee-preview').classList.toggle('is-stale', out.html == null);
     } catch {
       if (mine === seq) $('ee-problems').innerHTML = '<li>Couldn’t check the text just now — it will try again as you type.</li>';
@@ -588,6 +767,24 @@ const payload = JSON.stringify({
     refresh();
   }
   bodyEl.addEventListener('input', schedulePreview);
+
+  // ---- grammar --------------------------------------------------------------
+  // Suggestions only (grammar-ui.ts): a fix changes the box, like typing would.
+  const gr = grammar({
+    targets: () => [
+      { id: 'title', label: 'Title', el: titleEl },
+      { id: 'body', label: 'Text', el: bodyEl, mdx: true },
+    ],
+    button: $<HTMLButtonElement>('gr-check'),
+    status: $('gr-status'),
+    list: $('gr-list'),
+    storageKey: data.isNew ? 'new-entry' : data.path,
+    preview: {
+      field: 'body', content: $('ee-preview'), scroller: $('ee-preview').parentElement!,
+      refresh: () => { clearTimeout(timer); runPreview(); },
+    },
+  });
+
   titleEl.addEventListener('input', () => {
     $('ee-preview-title').textContent = titleNow() || 'Untitled';
     refresh();
@@ -653,10 +850,8 @@ const payload = JSON.stringify({
         lines.push(`<Photo src="${src}" caption="" />`);
         li.innerHTML = `<img src="${url}" alt="" /> <span class="ee-up__name">${esc(file.name)}</span> <span class="mono ee-up__state is-ok">added · ${Math.round(out.bytes / 1024)} KB${facts.lat != null ? ' · position saved for the map' : ''}</span>`;
         // The first photo that knows where it was taken places the entry, if nothing has yet.
-        if (facts.lat != null && facts.lng != null && !pos) {
-          setPos(facts.lat, facts.lng);
-          if (!placeEl.value.trim()) nameFromPosition(facts.lat, facts.lng);
-        }
+        // A photograph's position is used only once it has passed the same check as the phone's own.
+        if (facts.lat != null && facts.lng != null) { photoFixes.push({ lat: facts.lat, lng: facts.lng }); void tryPhotoFix(); }
       } catch (e) {
         li.classList.add('is-bad');
         state.textContent = (e as Error).message;
@@ -765,10 +960,24 @@ const payload = JSON.stringify({
     }
     if (norm(bodyEl.value) !== norm(orig.body)) bits.push(diffHtml(orig.body, bodyEl.value));
     $('ee-diff').innerHTML = bits.join('');
+    // A nudge, never a gate: fragments and slang are theirs to keep.
+    const g = gr.state();
+    $('ee-grammar').innerHTML = g.checked === 'fresh' && !g.open
+      ? 'Grammar checked.'
+      : `${g.checked === 'never' ? 'The grammar hasn’t been checked.'
+          : g.checked === 'stale' ? 'The text has changed since the grammar was checked.'
+          : `${g.open} grammar ${g.open === 1 ? 'suggestion is' : 'suggestions are'} still open.`
+        } <button type="button" class="ee-linkbtn" id="ee-grammar-go">${g.checked === 'fresh' ? 'Look at them' : 'Check it first'}</button>`;
     err.textContent = '';
     dialog.showModal();
   });
   $('ee-cancel').addEventListener('click', () => dialog.close());
+  $('ee-grammar').addEventListener('click', (ev) => {
+    if (!(ev.target as HTMLElement).closest('#ee-grammar-go')) return;
+    dialog.close();
+    $('gr-check').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (gr.state().checked !== 'fresh') gr.run();
+  });
 
   commitBtn.addEventListener('click', async () => {
     commitBtn.disabled = true;
@@ -790,7 +999,7 @@ const payload = JSON.stringify({
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
             body: JSON.stringify({
-              ...sent, photos, trip: tripNow(), slug: slugNow(), date: f!.date.value, day: f!.day.value || null,
+              ...sent, location: placeSent(), photos, trip: tripNow(), slug: slugNow(), date: f!.date.value, day: f!.day.value || null,
               ...(newTripInUse() ? { newTrip: newTripInUse() } : {}),
               authors: f!.by.value === 'both' ? ['andy', 'beth'] : [f!.by.value],
             }),
@@ -798,7 +1007,7 @@ const payload = JSON.stringify({
         : await fetch('/api/admin/entry', {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-cleatus-admin': '1' },
-            body: JSON.stringify({ path: data.path, version: data.version, ...sent, photos }),
+            body: JSON.stringify({ path: data.path, version: data.version, ...sent, location: placeSent(), photos }),
           });
       const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
       if (res.status === 409) {
@@ -825,10 +1034,13 @@ const payload = JSON.stringify({
           : data.hosted
             ? `Published as ${out.commit}. The live site updates in a minute or two.`
             : `Saved on this laptop as ${out.commit}. Publish from the Tags page.`;
+      const kept = out.positionsLeftOff
+        ? ` ${out.positionsLeftOff === 1 ? 'One photo\'s position was' : `${out.positionsLeftOff} photos' positions were`} left off the map: ${out.positionsLeftOffWhy === 'config' ? 'the HOME_ZONES setting can\'t be read, so nothing could be checked against it' : 'outside this trip\'s countries, or too close to home'}.`
+        : '';
 
       if (data.isNew) {
         // Carry on in the ordinary editor for the entry that now exists.
-        try { sessionStorage.setItem(FLASH, `${Date.now()}|${out.href}|${note}`); } catch {}
+        try { sessionStorage.setItem(FLASH, `${Date.now()}|${out.href}|${note}${kept}`); } catch {}
         leaving = true;
         location.href = out.href;
         return;
@@ -840,7 +1052,7 @@ const payload = JSON.stringify({
       for (const src of photos.map((p) => p.src)) staged.delete(src);
       dialog.close();
       refresh();
-      $('ee-note').textContent = note;
+      $('ee-note').textContent = note + kept;
     } catch (e) {
       err.textContent = `Nothing was saved: ${(e as Error).message}`;
     } finally {
@@ -909,6 +1121,16 @@ const payload = JSON.stringify({
   .ee-where__row { display: flex; gap: 0.5rem; }
   .ee-where__row input { flex: 1; min-width: 0; font: inherit; padding: 0.4rem 0.5rem; }
   .ee-find { white-space: nowrap; }
+  .ee-where__row--ll { margin-top: 0.4rem; }
+  .ee-where__row--ll input { font-family: var(--font-mono, ui-monospace, monospace); font-size: 0.875rem; }
+  .ee-where__coords { display: flex; flex-wrap: wrap; gap: 0.15rem 0.75rem; align-items: baseline; }
+  .ee-where__coords #f-coords.is-bad { color: #a12a1c; }
+  .ee-where__coords a { color: var(--color-stone); }
+  .ee-where__coords a[hidden] { display: none; }
+  @media (max-width: 30rem) {
+    .ee-where__row { flex-wrap: wrap; }
+    .ee-where__row input { flex-basis: 100%; }
+  }
   .ee-where__coords { margin: 0.35rem 0 0; font-size: 0.6875rem; color: var(--color-rime-on-light); text-transform: none; letter-spacing: 0; }
   .ee-linkbtn { font: inherit; background: none; border: 0; padding: 0; color: var(--color-stone); text-decoration: underline; cursor: pointer; }
   .ee-hint { margin: 0.3rem 0 0; font-size: 0.8125rem; color: var(--color-stone); }
@@ -957,6 +1179,8 @@ const payload = JSON.stringify({
   .ee-pane__bar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.4rem; }
   .ee-pane__bar h2 { margin: 0; font-size: 0.6875rem; color: var(--color-stone); font-weight: 500; }
   .ee-pane__bar a { font-size: 0.6875rem; }
+  .ee-grammar { margin: 0.7rem 0 0; font-size: 0.875rem; color: var(--color-stone); }
+  .ee-grammar :global(.ee-linkbtn) { color: var(--color-rime-on-light); }
   #f-body {
     height: calc(100vh - 22rem);
     min-height: 22rem;

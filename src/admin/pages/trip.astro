@@ -11,6 +11,8 @@ import { getStore } from '../store/index.ts';
 import { guard, notFound, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { loadTrips, outstanding, SUSPICIOUS_DAYS } from '../trips-data.ts';
+import { claudeConfigured } from '../grammar-claude.ts';
+import '../grammar.css';
 import { isShowableImage } from '../trip-edit.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { fmtDay } from '../entries-list.ts';
@@ -93,6 +95,15 @@ const payload = JSON.stringify({
       <div class="te-row">
         <label class="mono te-check"><input type="checkbox" id="f-needs" checked={m.summaryNeedsReview} /> Still a placeholder</label>
         <span class="mono te-count" id="te-count"></span>
+      </div>
+      <div class="te-grammar">
+        <button type="button" class="gr-btn" id="gr-check">Check grammar</button>
+        <p class="gr-status" id="gr-status" role="status"></p>
+        <div class="gr-list" id="gr-list" hidden></div>
+        <p class="gr-about">
+          Looks over the summary and the title. It only suggests: nothing changes unless you tap a fix, and nothing is saved until you save.
+          The words are read by {claudeConfigured() ? 'Claude (Anthropic), or by LanguageTool (languagetool.org) when Claude can’t be reached' : 'LanguageTool (languagetool.org)'}.
+        </p>
       </div>
     </section>
 
@@ -192,6 +203,8 @@ const payload = JSON.stringify({
 </AdminLayout>
 
 <script>
+  import { grammar } from '../grammar-ui.ts';
+
   interface State {
     title: string; shortTitle: string; dateStart: string; dateEnd: string;
     countries: string[]; regions: string[]; summary: string; summaryNeedsReview: boolean;
@@ -296,6 +309,15 @@ const payload = JSON.stringify({
   });
   $('te').addEventListener('input', refresh);
   $('te').addEventListener('change', refresh);
+
+  // Suggestions only (grammar-ui.ts): a fix changes the box, like typing would.
+  grammar({
+    targets: () => [{ id: 'summary', label: 'Summary', el: f.summary }, { id: 'title', label: 'Title', el: f.title }],
+    button: $<HTMLButtonElement>('gr-check'),
+    status: $('gr-status'),
+    list: $('gr-list'),
+    storageKey: `trips/${data.id}`,
+  });
   f.addCountry.addEventListener('change', () => {
     if (f.addCountry.value && !countries.includes(f.addCountry.value)) countries.push(f.addCountry.value);
     f.addCountry.value = '';
@@ -418,6 +440,8 @@ const payload = JSON.stringify({
   .te-row { display: flex; justify-content: space-between; gap: 1rem; margin-top: 0.4rem; }
   .te-check { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.6875rem; color: var(--color-stone); }
   .te-count { font-size: 0.6875rem; color: var(--color-stone); }
+  .te-grammar { margin-top: 0.9rem; }
+  .te-grammar :global(.gr-status) { margin: 0.5rem 0 0; }
   .te-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
   .te-grid--dates { grid-template-columns: 12rem 12rem 1fr; align-items: end; }
   .te-field { display: grid; gap: 0.3rem; margin-top: 0.75rem; }

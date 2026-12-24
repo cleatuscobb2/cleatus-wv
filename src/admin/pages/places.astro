@@ -103,6 +103,8 @@ const saveLabel = HOSTED ? 'Publish' : 'Save as one commit';
 </AdminLayout>
 
 <script>
+  import { looksLikePosition } from '../position-client.ts';
+
   interface Hand { id?: string; name: string; country: string; lat: number; lng: number; when?: string; note?: string; dived?: boolean }
   interface Hit { name?: string; display_name: string; lat: string; lon: string; addresstype?: string; address?: { country_code?: string } }
   interface Row { line: string; when?: string; note?: string; dived?: boolean; hits: Hit[]; pick: number; keep: boolean; name: string }
@@ -168,8 +170,11 @@ const saveLabel = HOSTED ? 'Publish' : 'Save as one commit';
       const { q, when, note, dived } = parseLine(lines[i]);
       let hits: Hit[] = [];
       try {
-        const res = await fetch(`${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=5&accept-language=en&q=${encodeURIComponent(q)}`);
-        hits = ((await res.json()) as Hit[]).filter((h) => ccOf(h) && data.names[ccOf(h)]);
+        // Names only: a line that is, or hides, a position is never sent to the search.
+        if (!looksLikePosition(q)) {
+          const res = await fetch(`${NOMINATIM}/search?format=jsonv2&addressdetails=1&limit=5&accept-language=en&q=${encodeURIComponent(q)}`);
+          hits = ((await res.json()) as Hit[]).filter((h) => ccOf(h) && data.names[ccOf(h)]);
+        }
       } catch { /* shown as not found */ }
       fresh.push({ line: lines[i], when, note, dived, hits, pick: 0, keep: hits.length > 0, name: hits[0] ? shortName(hits[0]) : q });
       if (i < lines.length - 1) await wait(1100);

@@ -44,12 +44,15 @@ const rows: EntryRow[] = await Promise.all(
       authors: m.authors,
       draft: m.draft,
       excerpt: excerptOf(text),
+      place: m.location?.name ?? null,
+      pinned: m.location?.lat != null && m.location?.lng != null,
     };
   }),
 );
 
 const groups = groupEntries(rows, trips);
 const drafts = rows.filter((r) => r.draft).length;
+const unpinned = rows.filter((r) => !r.pinned).length;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 ---
 
@@ -59,7 +62,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
       <h1 class="ad-h1">Entries</h1>
       <p class="ad-lede">
         Everything you've written, newest first. Choose one to change its words,
-        photos, tags or place.
+        photos, tags or place. A pin marks the ones already on the map.
       </p>
     </div>
     <a href="/admin/new" class="ui en-new">Write a new entry</a>
@@ -79,6 +82,9 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
     </label>
     {drafts > 0 && (
       <label class="mono en-drafts"><input type="checkbox" id="en-drafts" /> Drafts only ({drafts})</label>
+    )}
+    {unpinned > 0 && (
+      <label class="mono en-drafts"><input type="checkbox" id="en-nopin" /> Not on the map ({unpinned})</label>
     )}
     <span class="mono en-shown" id="en-shown" aria-live="polite">{count(rows.length, 'entry', 'entries')}</span>
   </div>
@@ -102,13 +108,14 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
       </header>
       <ul class="en-list">
         {g.entries.map((e) => (
-          <li class="en" data-hay={haystack(e)} data-draft={e.draft ? '1' : undefined}>
+          <li class="en" data-hay={haystack(e)} data-draft={e.draft ? '1' : undefined} data-pin={e.pinned ? '1' : undefined}>
             <a href={`/admin/entry/${e.trip}/${e.slug}`} class="en__link">
               <span class="mono en__date">{fmtDay(e.date)}{e.day != null && <span class="en__day">Day {e.day}</span>}</span>
               <span class="en__body">
                 <span class="en__title">{e.title}</span>
                 <span class="en__meta">
                   <span>{byline(e.authors)}</span>
+                  {e.place && <span class="en__place">{e.pinned && <span aria-hidden="true">📍 </span>}{e.place}{!e.pinned && ' (no position)'}</span>}
                   {e.draft && <span class="ui en__draft">Draft — not on the site</span>}
                 </span>
               </span>
@@ -128,6 +135,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
   const q = $<HTMLInputElement>('en-q')!;
   const trip = $<HTMLSelectElement>('en-trip')!;
   const drafts = $<HTMLInputElement>('en-drafts');
+  const nopin = $<HTMLInputElement>('en-nopin');
   const shown = $('en-shown')!;
   const none = $('en-none')!;
   const groups = [...document.querySelectorAll<HTMLElement>('.en-group')].map((el) => ({
@@ -142,12 +150,14 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
   function apply() {
     const text = q.value.trim();
     const onlyDrafts = !!drafts?.checked;
+    const onlyUnpinned = !!nopin?.checked;
     let visible = 0;
     for (const g of groups) {
       let here = 0;
       const tripOk = !trip.value || trip.value === g.id;
       for (const row of g.rows) {
-        const show = tripOk && (!onlyDrafts || row.dataset.draft === '1') && matches(row.dataset.hay ?? '', text);
+        const show = tripOk && (!onlyDrafts || row.dataset.draft === '1') && (!onlyUnpinned || row.dataset.pin !== '1')
+          && matches(row.dataset.hay ?? '', text);
         row.hidden = !show;
         if (show) here++;
       }
@@ -155,7 +165,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
       g.n.textContent = here === g.rows.length ? count(here) : `${here} of ${g.rows.length}`;
       visible += here;
     }
-    const filtered = !!text || !!trip.value || onlyDrafts;
+    const filtered = !!text || !!trip.value || onlyDrafts || onlyUnpinned;
     shown.textContent = filtered ? `${visible} of ${count(total)}` : count(total);
     none.hidden = visible > 0 || total === 0;
 
@@ -164,6 +174,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
     if (text) p.set('q', text);
     if (trip.value) p.set('trip', trip.value);
     if (onlyDrafts) p.set('drafts', '1');
+    if (onlyUnpinned) p.set('nopin', '1');
     const s = p.toString();
     history.replaceState(null, '', `${location.pathname}${s ? `?${s}` : ''}${filtered ? '' : location.hash}`);
   }
@@ -173,14 +184,17 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
   const wanted = from.get('trip') ?? '';
   if ([...trip.options].some((o) => o.value === wanted)) trip.value = wanted;
   if (drafts) drafts.checked = from.get('drafts') === '1';
+  if (nopin) nopin.checked = from.get('nopin') === '1';
 
   q.addEventListener('input', apply);
   trip.addEventListener('change', apply);
   drafts?.addEventListener('change', apply);
+  nopin?.addEventListener('change', apply);
   $('en-clear')?.addEventListener('click', () => {
     q.value = '';
     trip.value = '';
     if (drafts) drafts.checked = false;
+    if (nopin) nopin.checked = false;
     apply();
     q.focus();
   });

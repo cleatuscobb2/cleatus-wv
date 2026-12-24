@@ -118,6 +118,88 @@ fails the build if a link appears).
 Raw MDX in a plain textarea (monospace, no rich-text), rendered preview beside it,
 diff before save.
 
+**Check grammar** (added 2026-12-23) sits above the preview in the entry, picture
+and trip editors. It is suggest-only by design: the checker returns ranges, the
+author taps the fixes they want, and nothing is rewritten. The server
+(`POST /api/admin/grammar`, `src/admin/grammar-extract.ts`) turns the boxes into
+plain reading text plus a map back to the exact source characters, so a fix can
+only ever replace the characters that were flagged; where the map isn't
+character-for-character (an escape, an entity) the issue is shown but fixed by
+hand. A fix is also withheld where it would bring in Markdown (a `*`, a line
+that would start with `export` or `#`). Code blocks are not read; inline code
+goes along with its sentence so the sentence reads whole, but is never flagged.
+The page tracks its own boxes by comparing them before every action, because a
+page writes to them without an `input` event (a photo dropped into the text).
+Two engines:
+
+- **LanguageTool's free service**, called from the author's own browser
+  (`src/admin/grammar-ui.ts`), so its per-person limits apply to the person and
+  no key is needed. Style, typography and register rules are filtered out
+  (`src/admin/grammar-core.ts`).
+- **Claude**, when `ANTHROPIC_API_KEY` is set in Vercel (`src/admin/grammar-claude.ts`,
+  the official SDK, 60 checks an hour per author, text up to 96,000 characters).
+  It is asked only to point at
+  clear mistakes and copy the flagged text back; the server places that text
+  itself and drops anything it can't place exactly. `GRAMMAR_MODEL` picks the
+  model (default `claude-haiku-5-5`, well under a cent a check;
+  `claude-opus-5-5` is more thorough at a few cents and a longer wait). Any
+  failure falls back to LanguageTool with a note saying why.
+
+Words marked "remember it" are shared in the KV store (`grammar:keep`);
+"keep as written" is per device. The check is never a publishing gate.
+
+**Positions, and keeping home off the map** (December 2026). An entry's "Where"
+takes a position four ways: a place found by name, a latitude and longitude
+typed or pasted (`src/lib/latlng.ts` reads decimal pairs, compass letters,
+degrees-minutes-seconds and maps links), the phone's own fix (rounded to two
+decimal places, about a kilometre), or the GPS of an uploaded photograph.
+`/admin/entries` marks which entries are pinned and filters to the ones that
+aren't.
+
+Every position is judged by the rules in `src/admin/home-zones.ts` before it is
+used and again when it is saved. `src/admin/home-guard.ts` applies them
+wherever a position is written into the repository: the entry and picture
+saves, the photo positions that go to `_coords.json`, the hand-added map
+places, and the two laptop scripts, `scripts/import-photos.ts` and
+`scripts/instagram.ts` (which keeps its own check as well).
+
+A photograph can carry its position inside it, so no original is ever copied
+into `assets/photos`: the admin's uploader redraws each one in the browser and
+the server cuts out every metadata segment (`src/admin/jpeg.ts`), and the
+import script writes each one out afresh the same way
+(`scripts/clean-photo.ts`).
+
+- `HOME_ZONES` (Vercel only, never in the repository) lists circles as
+  `lat,lng,km; lat,lng,km`. A position inside one is refused, whatever its
+  source; a photograph's is dropped from `_coords.json` and the photograph
+  kept. A value that can't be read, or a circle outside the home country
+  (almost always latitude and longitude swapped), refuses every position
+  rather than guess.
+- While `HOME_ZONES` is unset there is nothing to measure against, so every
+  position in the home country is refused, typed and found ones included.
+  "In" means inside it or within 50 km of it (`nearCountry` in
+  `src/lib/country-at.ts`): the map's outline is coarse enough to draw a
+  border town on the wrong side of the line. The territories count too.
+- A position nobody chose by hand must also be in one of the trip's countries.
+  The page says where each position came from (`photo`, `device`, `typed`,
+  `found`); one that doesn't say, as from a tab left open across a deploy, is
+  treated as nobody's choice.
+- A position the file already holds is not rechecked, or one old pin would
+  block every later edit to its entry.
+- A place name is published as typed, so a new name that is, or hides, a
+  position (coordinates, a map link, a map code: `looksLikePosition` in
+  `src/lib/latlng.ts`) is refused. The same test keeps such text away from
+  the place search.
+- `POST /api/admin/position` gives the editors the answer before they use a
+  position and before any outside service (the place-name lookup) hears of it
+  (`src/admin/position-client.ts`). It stores and logs nothing and returns no
+  coordinate. The place search is sent names only: text that is, or hides, a
+  position is checked here instead and never searched for.
+- On the laptop, where there are no Vercel settings, the homes come from the
+  private Instagram folder beside the repository (the list
+  `scripts/instagram.ts` already keeps there). All of them or none: a list
+  with one home that can't be read refuses every position.
+
 Deliberately **not** `contenteditable` on the rendered page. Saving edited HTML
 means converting it back to MDX on every save, and that direction is lossy — the
 one-way conversion in Phase 0 needed a character-level fidelity check across all
@@ -179,6 +261,8 @@ Nothing here can be done from code; each is a few minutes in a dashboard.
 | 3 | **GitHub** | A fine-grained token for `cleatuscobb2/cleatus-wv` only, permission *Contents: read and write*. |
 | 4 | **Vercel Marketplace** | Upstash Redis (free), connected to the project — it adds its own env vars. |
 | 5 | **Vercel env vars** | `RESEND_API_KEY`, `GITHUB_TOKEN`, `SESSION_SECRET` (I generate it), `ADMIN_EMAILS` (both your sign-in addresses), `BETH_EMAIL` (Beth's sign-in address, so her saves are credited to her — anyone the admin doesn't recognise is credited to "Site admin"). |
+| 6 | **Anthropic Console** (optional) | An API key, added in Vercel as `ANTHROPIC_API_KEY`, switches **Check grammar** from the free checker to Claude. Without it the free checker is used. Optional `GRAMMAR_MODEL` picks the model. |
+| 7 | **Vercel env var `HOME_ZONES`** | Where home is, as `lat,lng,km; lat,lng,km` (each circle in the US), so no position near it can be published. Set it yourselves; it is never written anywhere else. Until it is set, no new position anywhere in the US is saved. |
 
 ### Rails, because this writes to an irreplaceable archive
 

@@ -102,19 +102,21 @@ export const BETH_CRIED_ICON = '😢';
  * tags because "a bit stressful" and "we thought we'd die" are the same theme
  * at very different volumes.
  */
-export const METERS = ['stress', 'danger', 'effort', 'awe'] as const;
+export const METERS = ['stress', 'danger', 'effort', 'awe', 'fun'] as const;
 export type Meter = (typeof METERS)[number];
 export const METER_LABELS: Record<Meter, string> = {
   stress: 'Stress',
   danger: 'Danger',
   effort: 'Effort',
   awe: 'Awe',
+  fun: 'Fun',
 };
 export const METER_ICONS: Record<Meter, string> = {
   stress: '😬',
   danger: '☠️',
   effort: '💪',
   awe: '🤩',
+  fun: '🎉',
 };
 /** What each level means, for the editor's hints and the hover text. */
 export const METER_LEVELS = ['none', 'some', 'a lot', 'off the charts'] as const;

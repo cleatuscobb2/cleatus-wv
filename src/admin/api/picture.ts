@@ -11,7 +11,9 @@
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
-import { checkPicture, pictureEdits, picturePath, PictureError } from '../picture.ts';
+import { checkPicture, pictureEdits, picturePath, readPicture, PictureError } from '../picture.ts';
+import { homeSafe, HomeRefusal } from '../home-guard.ts';
+import { countriesOf } from '../trip-countries.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
@@ -55,6 +57,23 @@ export const POST: APIRoute = async ({ request }) => {
   try { current = await store.read(picturePath(slug)); } catch { current = null; }
   if (isNew && current) return json({ error: 'a picture already has that web address' }, 409);
   if (!isNew && !current) return json({ error: 'not a picture' }, 404);
+
+  // Home never goes on the map. A position the file already holds is not this save's doing;
+  // a new one is checked whatever the page says about it.
+  if (checked.meta.location) {
+    let was = null;
+    if (current) { try { was = readPicture(current.text).meta.location; } catch { was = null; } }
+    try {
+      homeSafe(checked.meta.location, {
+        was,
+        source: (input.picture as { location?: { source?: unknown } } | null)?.location?.source,
+        countries: checked.meta.trip ? await countriesOf(checked.meta.trip) : undefined,
+      });
+    } catch (e) {
+      if (e instanceof HomeRefusal) return json({ error: e.message }, 400);
+      throw e;
+    }
+  }
 
   let plan;
   try {

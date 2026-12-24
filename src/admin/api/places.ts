@@ -13,6 +13,7 @@ import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
 import { PLACES_PATH, parsePlaces, serializePlaces, validatePlaces } from '../places.ts';
+import { homeSafe, HomeRefusal } from '../home-guard.ts';
 
 export const prerender = false;
 
@@ -36,6 +37,15 @@ export const POST: APIRoute = async ({ request }) => {
 
   let places;
   try { places = validatePlaces(body.places); } catch (e) { return json({ error: (e as Error).message }, 400); }
+
+  // Home never goes on the map: every place this save adds or moves is checked. One the file already holds is not its doing.
+  const stored = new Map((current ? parsePlaces(current.text) : []).map((p) => [p.id, p]));
+  for (const p of places) {
+    try { homeSafe(p, { was: stored.get(p.id), source: 'found' }); } catch (e) {
+      if (e instanceof HomeRefusal) return json({ error: `${p.name}: ${e.message}` }, 400);
+      throw e;
+    }
+  }
 
   const text = serializePlaces(places);
   if (current && text === current.text) return json({ commit: null, versions: {} });

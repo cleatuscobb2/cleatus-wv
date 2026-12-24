@@ -197,6 +197,38 @@ line number (click the number to jump there), and saving waits until it's fixed.
 **Formatting**, above the text, lists everything you can use. **Review & publish**
 shows every word you changed before anything is saved.
 
+### Check the grammar
+
+Above the preview there is a **Check grammar** button. It reads the title, the
+text and the photo captions, and underlines what it finds in the preview: red for
+spelling (and for names and foreign words it doesn't know), teal for grammar,
+orange for punctuation.
+
+- **It only suggests.** Nothing changes unless you tap a fix. Tap an underlined
+  word (or use the list under the preview), then tap the word you want. **Undo**
+  puts it back.
+- **Keep as written** leaves a suggestion alone and stops asking about it on
+  this device.
+- **It's right — remember it** is for names and foreign words: Sa Pa, banh mi,
+  Askole. A remembered word is never flagged again, in any entry, for either of
+  you. The list of remembered words is at the bottom, with an **×** to take one
+  back.
+- Keep typing if you like. The underlines follow the text, and **Check again**
+  looks it over afresh.
+- It is not a gate. **Review & publish** tells you if suggestions are still open,
+  and you can publish anyway. The words are yours.
+
+The same button is in the picture editor (title, story, captions and updates)
+and the trip editor (summary and title).
+
+**Who reads the words.** Pressing the button sends that page's text to
+LanguageTool (languagetool.org), a free grammar service, from your browser.
+Nothing is sent until you press it, and nothing is sent while you type. If a
+Claude key is set for the site (see ADMIN-PLAN.md), Claude reads the text
+instead: it understands place names and catches more, and if it can't answer,
+the free checker takes over. The note under the preview always says which one
+read it.
+
 ### Start a new entry
 
 **From any browser:** sign in at `/admin` and press **Write a new entry** (or
@@ -234,7 +266,7 @@ Point it at the folder off your camera or phone:
 npm run import:photos -- --from "D:/DCIM/100MSDCF" --trip k2pakistanseasia2024 --entry day-9-gondogoro-la-gg-la
 ```
 
-It reads the EXIF, puts them in **the order they were taken**, copies them into
+It reads the EXIF, puts them in **the order they were taken**, writes them into
 the right place, and prints the lines to paste into your entry:
 
 ```
@@ -251,7 +283,11 @@ Add `--dry` to see what it would do without touching anything.
 > and Google stripped it from all 755 archived images. When you import from the
 > original files, `import:photos` writes the coordinates to a `_coords.json` beside
 > them — those are the first real coordinates this site has ever had, and they are
-> what will eventually put pins on the map.
+> what will eventually put pins on the map. A position near home, or outside the
+> trip's countries, is left out of that file. The photo files it writes carry no
+> hidden data at all: each one is written out afresh, upright, with only the
+> picture in it (a phone's HEIC comes out as a JPEG; one it can't read is left
+> out and named, to export as a JPEG first).
 
 ### See it
 
@@ -349,20 +385,76 @@ To add a new one, put it in `src/data/tags.ts` first (with an icon).
 
 Beside the tags, every entry can say how the day felt and where it happened.
 Both show on the trip page (the story, its map, the "read these first" picks and
-the mood strip) and on the globe at /map/.
+the mood strip), on the globe at /map/, and on the front page.
 
-- **How it felt** — four dials, 0 to 3: **Stress**, **Danger**, **Effort**,
-  **Awe** (0 none · 1 some · 2 a lot · 3 off the charts). Leave one "not rated"
-  if it doesn't apply.
-- **Where** — a place name, plus a position for the map. Type the place and press
-  **Find on map**, then pick the right match. A photo whose camera recorded where
-  it was taken fills this in by itself. While a trip is under way, the newest
-  entry with a position is "where we are now" on the trip page.
+- **How it felt** — five dials, 0 to 3: **Stress**, **Danger**, **Effort**,
+  **Awe** and **Fun** (0 none · 1 some · 2 a lot · 3 off the charts). Leave one
+  "not rated" if it doesn't apply. Fun is newer than most trips, so a trip's mood
+  strip only shows it once an entry on that trip rates it.
+- **Where** — a place name, plus a position for the map. There are four ways to
+  give the position, and any entry can have one:
+  - **Find on map**: type the place, press the button, pick the right match.
+  - **Latitude, longitude**: type or paste the two numbers into the box under the
+    place name. Press and hold a spot in a maps app to see them. It reads
+    `21.0285, 105.8542`, compass letters (`21.0285° N, 105.8542° E`), and
+    degrees, minutes and seconds. A pasted maps link works when it marks one
+    exact spot (a dropped pin or a place opened in Google Maps, Apple Maps or
+    OpenStreetMap, in the long form the address bar shows). A short share link,
+    directions, or a search does not say exactly where, so it is refused and
+    the numbers are wanted instead: a wrong pin is worse than none. Empty the
+    box to take the position off again.
+  - **Use where I am now**: the phone's own position, rounded to about a
+    kilometre so the hotel's front door isn't on the map. It is only accepted
+    in one of the trip's countries.
+  - A photo whose camera recorded where it was taken fills it in by itself,
+    under the same rule.
+
+  Whichever way it arrives, the position is checked before it is used (the
+  line under the box says "Checking that position…"), and Review waits for the
+  answer.
+
+  The place name is published exactly as typed, so it has to be a name:
+  coordinates, a maps link or a map code in the name box are refused when the
+  entry is saved. Typed there and followed by **Find on map**, they are moved
+  to the latitude and longitude box and checked like any other position.
+
+  **check it on a map** opens the position on OpenStreetMap. On the **Entries**
+  list, a pin marks the entries that are on the map and **Not on the map** shows
+  the ones that aren't.
+
+**The front page leads with the trip you're on.** While a trip is under way it
+shows *On the road now*, the day of the trip, **Where are we now** (the place
+of the newest entry that names one, on a small map with the stops so far), a
+**Fun meter** and a **Stress meter** (each reads the newest entry that rated
+it), and the latest entry. So on the road, give each entry a place and rate
+Fun and Stress, and the front page keeps up by itself. Between trips the same
+panel shows the latest trip: where you went and its average on both meters.
+
+**Home never goes on the map.** A position near home is refused, whatever way
+it was given: before the page uses it, before any outside service (the
+place-name lookup) is told about it, and again when the entry, picture or map
+place is saved. A photo's position near home is left off and the photo kept.
+For this to work, set `HOME_ZONES` in Vercel yourself: one or more
+`latitude,longitude,kilometres` circles separated by `;`, for example two
+homes as `lat,lng,25; lat,lng,25` (leave the kilometres off for 25). Each
+circle has to be in the US; one that isn't is taken for latitude and longitude
+the wrong way round, and nothing is saved until it is fixed. The setting lives
+only in Vercel, never in this repository. A circle needn't be centred on the
+house: put its centre a few kilometres off and make it wide enough to cover
+home, and even its exact edge says nothing about where the house is.
+
+**Until `HOME_ZONES` is set, no new position anywhere in the US is saved**, not
+even one typed in or found by name, because there is nothing to measure it
+against. That reaches about 50 km past the border and the coast, since a point
+that close can't be told from one inside. Positions abroad work as usual, a place name can always be saved
+without a position, and pins already on the site are left alone. On the laptop
+the same check reads the homes from the private Instagram folder beside the
+repository, so nothing needs setting there.
 
 In the file they're one line each:
 
 ```
-meters: {"stress":2,"danger":3,"effort":2,"awe":3}
+meters: {"stress":2,"danger":3,"effort":2,"awe":3,"fun":3}
 location: {"name":"Concordia","lat":35.7436,"lng":76.5133}
 ```
 

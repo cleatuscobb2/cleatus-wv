@@ -1,7 +1,7 @@
 /**
  * The prose editor's two endpoints (see mdx.ts for what is and isn't allowed):
  *
- *   POST /api/admin/preview  { body }                                  → { problems, html }
+ *   POST /api/admin/preview  { body, marks? }                          → { problems, html }
  *   POST /api/admin/entry    { path, version, title, body, draft?, tags?, bethCried?, meters?, location?, photos? } → { commit, versions }
  *   POST /api/admin/new      { trip, slug, title, date, day, authors, draft, body, tags?, bethCried?, photos?, newTrip? }
  *
@@ -11,15 +11,22 @@
  * `photos` are uploads from /api/admin/photo: [{ src, token }], committed with
  * the text in one commit.
  *
+ * `marks` are the grammar check's spots, [start, end, id, kind] in the body's
+ * own characters; the preview underlines them (mdx.ts).
+ *
  * Preview never writes. Save re-checks everything itself — it never trusts that
  * the page showed no problems — and refuses with the list if there are any, so
  * an entry that would break the build can't reach the repository.
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type Author, type Edit } from '../store/index.ts';
-import { checkBody, joinEntry, renderPreview, splitEntry } from '../mdx.ts';
-import { line, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine } from '../frontmatter.ts';
+import { checkBody, joinEntry, renderPreview, splitEntry, type Mark } from '../mdx.ts';
+import { KINDS, type Kind } from '../grammar-core.ts';
+import { jsonOr, line, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine } from '../frontmatter.ts';
 import { newTripFile, validateNewTrip } from '../trip-new.ts';
+import { readTrip } from '../trip-edit.ts';
+import { checkPosition, homeSafe, homeZones } from '../home-guard.ts';
+import { countriesOf } from '../trip-countries.ts';
 import { TAGS } from '../../data/tags.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -42,6 +49,20 @@ async function readJson(request: Request) {
   try { return (await request.json()) as Record<string, unknown>; } catch { return null; }
 }
 
+/** The grammar check's spots, or none if anything about them is off: the preview still renders. */
+function marksOf(raw: unknown, length: number): Mark[] {
+  if (!Array.isArray(raw) || raw.length > 500) return [];
+  const out: Mark[] = [];
+  for (const m of raw) {
+    if (!Array.isArray(m)) return [];
+    const [start, end, id, kind] = m as unknown[];
+    if (![start, end, id].every(Number.isInteger) || !KINDS.includes(kind as Kind)) return [];
+    if ((start as number) < 0 || (end as number) <= (start as number) || (end as number) > length) return [];
+    out.push({ start: start as number, end: end as number, id: id as number, kind: kind as string });
+  }
+  return out;
+}
+
 export const preview: APIRoute = async ({ request }) => {
   const blocked = guard(request);
   if (blocked) return blocked;
@@ -50,7 +71,11 @@ export const preview: APIRoute = async ({ request }) => {
   if (text == null || text.length > MAX_BODY) return json({ error: 'expected a body' }, 400);
 
   const result = checkBody(text);
-  return json({ problems: result.problems, html: result.tree ? renderPreview(result.tree) : null });
+  const marks = marksOf(body?.marks, text.length);
+  return json({
+    problems: result.problems,
+    html: result.tree ? renderPreview(result.tree, marks.length ? { source: text, marks } : undefined) : null,
+  });
 };
 
 export const save: APIRoute = async ({ request }) => {
@@ -83,11 +108,17 @@ export const save: APIRoute = async ({ request }) => {
 
   const [, , , trip, file] = path.split('/');
   const slug = file.replace(/\.mdx$/, '');
-  let photos;
-  try { photos = await photoEdits(input?.photos, trip, slug, newBody); } catch (e) { return json({ error: (e as Error).message }, 400); }
-
   const { head, imported } = splitEntry(current.text);
   const { head: fm, rest } = splitFrontmatter(head);
+  let photos;
+  try {
+    const countries = hasPosition(input?.location) || hasPosition(input?.photos) ? await countriesOf(trip) : [];
+    // Home never goes on the map: said plainly, before anything is written. A position the file already
+    // holds is not this save's doing; a new one is checked whatever the page says about it.
+    if (input && 'location' in input) homeSafe(input.location, { was: jsonOr(line(fm, 'location'), null), countries });
+    photos = await photoEdits(input?.photos, trip, slug, newBody, countries);
+  } catch (e) { return json({ error: (e as Error).message }, 400); }
+
   let nextFm = replaceLine(fm, 'title', JSON.stringify(title));
   try {
     if (typeof input?.draft === 'boolean') nextFm = replaceLine(nextFm, 'draft', String(input.draft));
@@ -102,13 +133,13 @@ export const save: APIRoute = async ({ request }) => {
     return json({ error: (e as Error).message }, 422);
   }
   const text = joinEntry(nextFm + rest, newBody, [...new Set([...checked.components, ...imported])]);
-  if (text === current.text && !photos.length) return json({ commit: null, versions: {} });
+  if (text === current.text && !photos.length) return json({ commit: null, versions: {}, ...leftOff(photos) });
 
   const n = photos.filter((e) => e.staged).length;
   const what = n ? ` (+${n} ${n === 1 ? 'photo' : 'photos'})` : '';
   return commit(
     [...(text === current.text ? [] : [{ path, text, baseVersion: current.version }]), ...photos],
-    `Edit entry ${trip}/${slug}: “${title}”${what}`, user?.author,
+    `Edit entry ${trip}/${slug}: “${title}”${what}`, user?.author, leftOff(photos),
   );
 };
 
@@ -123,7 +154,7 @@ interface Point { file: string; lat: number; lng: number; taken?: string }
  * folder, carry an upload token, and actually appear in the text. Where the
  * camera recorded a position, it comes back as a point for `_coords.json`.
  */
-async function photoEdits(raw: unknown, trip: string, slug: string, body: string): Promise<Edit[]> {
+async function photoEdits(raw: unknown, trip: string, slug: string, body: string, tripCountries: string[]): Promise<Photos> {
   if (raw == null) return [];
   if (!Array.isArray(raw) || raw.length > MAX_PHOTOS) throw new Error(`at most ${MAX_PHOTOS} new photographs at a time`);
   const seen = new Set<string>();
@@ -146,8 +177,27 @@ async function photoEdits(raw: unknown, trip: string, slug: string, body: string
       points.push({ file: src.slice(prefix.length), lat: +lat.toFixed(6), lng: +lng.toFixed(6), ...(taken ? { taken } : {}) });
     }
   }
-  const coords = points.length ? await coordsEdit(trip, slug, points) : null;
-  return coords ? [...out, coords] : out;
+  // A photograph's position is nobody's deliberate choice, so it gets the stricter check:
+  // in one of the trip's countries, and never near home. The photograph itself is kept.
+  const kept = points.filter((pt) => checkPosition(pt.lat, pt.lng, { source: 'photo', countries: tripCountries }).ok);
+  const coords = kept.length ? await coordsEdit(trip, slug, kept) : null;
+  const edits: Photos = coords ? [...out, coords] : out;
+  edits.positionsLeftOff = points.length - kept.length;
+  edits.settingUnread = points.length > 0 && homeZones().bad;
+  return edits;
+}
+
+/** The edits for a save's photographs, and how many of their positions were kept off the map. */
+type Photos = Edit[] & { positionsLeftOff?: number; settingUnread?: boolean };
+const leftOff = (photos: Photos) => (photos.positionsLeftOff
+  ? { positionsLeftOff: photos.positionsLeftOff, ...(photos.settingUnread ? { positionsLeftOffWhy: 'config' } : {}) }
+  : {});
+
+/** Something that carries a latitude: a location, or a list of photographs. */
+function hasPosition(raw: unknown): boolean {
+  if (Array.isArray(raw)) return raw.some(hasPosition);
+  const v = raw as { lat?: unknown } | null | undefined;
+  return v != null && typeof v === 'object' && v.lat != null && v.lat !== '';
 }
 
 /**
@@ -169,9 +219,9 @@ async function coordsEdit(trip: string, slug: string, points: Point[]): Promise<
   return { path, text: JSON.stringify(merged, null, 2), baseVersion: current?.version ?? null };
 }
 
-async function commit(edits: Edit[], message: string, author?: Author) {
+async function commit(edits: Edit[], message: string, author?: Author, extra: Record<string, unknown> = {}) {
   try {
-    return json(await getStore().write(edits, message, author));
+    return json({ ...(await getStore().write(edits, message, author)), ...extra });
   } catch (e) {
     if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
     const msg = (e as Error).message;
@@ -226,12 +276,14 @@ export const create: APIRoute = async ({ request }) => {
   }
 
   let photos;
-  try { photos = await photoEdits(input?.photos, trip, slug, newBody); } catch (e) { return json({ error: (e as Error).message }, 400); }
   let meters: string | null;
   let location: string | null;
   try {
+    const countries = !hasPosition(input?.location) && !hasPosition(input?.photos) ? []
+      : tripEdit ? readTrip(tripEdit.text!).countries ?? [] : await countriesOf(trip);
+    photos = await photoEdits(input?.photos, trip, slug, newBody, countries);
     meters = metersLine(input?.meters);
-    location = locationLine(input?.location);
+    location = locationLine(homeSafe(input?.location, { countries }));
   } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const head = [
@@ -257,7 +309,7 @@ export const create: APIRoute = async ({ request }) => {
   const message = tripEdit
     ? `New trip ${trip}, with its first entry: “${title}”${what}`
     : `New entry ${trip}/${slug}: “${title}”${what}`;
-  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos], message, user?.author);
+  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos], message, user?.author, leftOff(photos));
   if (res.status !== 200) return res;
   return json({ ...(await res.json()), path, href: `/admin/entry/${trip}/${slug}` });
 };

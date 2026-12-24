@@ -18,10 +18,12 @@ export interface CleanJpeg {
   height: number;
 }
 
-export function cleanJpeg(input: Uint8Array): CleanJpeg {
+/** @param limits the upload's own by default; the laptop's import script, which has no request cap to fit under, lifts them. */
+export function cleanJpeg(input: Uint8Array, limits: { maxBytes?: number; maxEdge?: number } = {}): CleanJpeg {
+  const { maxBytes = MAX_PHOTO_BYTES, maxEdge = MAX_PHOTO_EDGE } = limits;
   const b = input;
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) throw new Error('not a JPEG');
-  if (b.length > MAX_PHOTO_BYTES) throw new Error('photo is too large');
+  if (b.length > maxBytes) throw new Error('photo is too large');
 
   const keep: Uint8Array[] = [b.subarray(0, 2)]; // SOI
   let width = 0;
@@ -59,7 +61,7 @@ export function cleanJpeg(input: Uint8Array): CleanJpeg {
   }
 
   if (!width || !height) throw new Error('not a complete JPEG');
-  if (width > MAX_PHOTO_EDGE || height > MAX_PHOTO_EDGE) throw new Error('photo dimensions are too large');
+  if (width > maxEdge || height > maxEdge) throw new Error('photo dimensions are too large');
 
   const out = new Uint8Array(keep.reduce((n, s) => n + s.length, 0));
   let o = 0;

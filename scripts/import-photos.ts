@@ -8,11 +8,21 @@
  *
  * Unlike the archived images, photographs straight off a camera or phone still
  * carry EXIF — so this is also what finally puts real coordinates into the site.
- * Any GPS it finds is written to a sidecar the map can consume.
+ * Any GPS it finds is written to a sidecar the map can consume — unless it is
+ * near home or outside the trip's countries (src/admin/home-guard.ts), in which
+ * case the position is left off.
+ *
+ * The photographs themselves are never copied as they are: assets/photos is
+ * public, and a copied original would carry its position inside it whatever
+ * was decided here. Each one is written out afresh with nothing but the
+ * picture in it (./clean-photo.ts).
  */
-import { readdir, mkdir, copyFile, readFile, writeFile, stat } from 'node:fs/promises';
+import { readdir, mkdir, readFile, writeFile, stat } from 'node:fs/promises';
 import { join, resolve, dirname, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPosition } from '../src/admin/home-guard.ts';
+import { cleanPhoto } from './clean-photo.ts';
+import { readTrip } from '../src/admin/trip-edit.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (n: string) => {
@@ -128,14 +138,24 @@ if (!DRY) await mkdir(destDir, { recursive: true });
 
 const blocks: string[] = [];
 const coords: { file: string; lat: number; lng: number; taken: string }[] = [];
+// A photograph's position is nobody's deliberate choice: it has to be in one of the trip's countries and away from home.
+const tripCountries: string[] = await readFile(join(ROOT, `src/content/trips/${trip}.mdx`), 'utf8')
+  .then((text) => readTrip(text).countries ?? [], () => []);
+let leftOff = 0;
+const unread: string[] = [];
 
-for (const [i, s] of shots.entries()) {
-  const n = String(i + 1).padStart(2, '0');
-  const safe = basename(s.name).replace(/[^A-Za-z0-9._-]+/g, '_');
-  const outName = `${n}-${safe}`;
-  if (!DRY) await copyFile(join(srcDir, s.name), join(destDir, outName));
+for (const s of shots) {
+  // Cleaned in a dry run too, so it says truthfully what a real run would bring in.
+  let clean;
+  try { clean = await cleanPhoto(await readFile(join(srcDir, s.name))); }
+  catch (e) { unread.push(`${s.name} (${(e as Error).message.split('\n')[0]})`); continue; }
+  const n = String(blocks.length + 1).padStart(2, '0');
+  const safe = basename(s.name, extname(s.name)).replace(/[^A-Za-z0-9._-]+/g, '_');
+  const outName = `${n}-${safe}${clean.ext}`;
+  if (!DRY) await writeFile(join(destDir, outName), clean.bytes);
   blocks.push(`<Photo src="/photos/${trip}/${entry}/${outName}" caption="" />`);
   if (s.exif.lat != null && s.exif.lng != null && (s.exif.lat || s.exif.lng)) {
+    if (!checkPosition(s.exif.lat, s.exif.lng, { source: 'photo', countries: tripCountries }).ok) { leftOff++; continue; }
     coords.push({
       file: outName,
       lat: +s.exif.lat.toFixed(6),
@@ -146,9 +166,11 @@ for (const [i, s] of shots.entries()) {
 }
 
 const withTime = shots.filter((s) => s.hasExifTime).length;
-console.log(`\n${DRY ? 'would import' : 'imported'} ${shots.length} photographs`);
+console.log(`\n${DRY ? 'would import' : 'imported'} ${blocks.length} photographs, each written out afresh with no metadata`);
+if (unread.length) console.log(`  left out, unreadable   : ${unread.length}, export these as JPEG first: ${unread.join('; ')}`);
 console.log(`  capture time from EXIF : ${withTime}/${shots.length}${withTime < shots.length ? ' (rest ordered by file date)' : ''}`);
 console.log(`  GPS coordinates        : ${coords.length}/${shots.length}`);
+if (leftOff) console.log(`  positions left off     : ${leftOff} (outside this trip's countries, or too close to home)`);
 console.log(`  destination            : ${destRel}/\n`);
 
 if (coords.length && !DRY) {

@@ -6,6 +6,9 @@
  * pages call these only on a click or Enter — never as someone types, and
  * never on their own after an upload.
  */
+import { looksLikePosition } from '../lib/latlng.ts';
+import { timeoutSignal } from './position-client.ts';
+
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 
 export interface PlaceHit {
@@ -19,6 +22,8 @@ export interface PlaceHit {
 
 /** Up to six places matching `q`. Throws when the search doesn't answer. */
 export async function searchPlaces(q: string): Promise<PlaceHit[]> {
+  // Names only. The pages check this before they call; this is the same check at the door.
+  if (looksLikePosition(q)) return [];
   const res = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=6&accept-language=en&q=${encodeURIComponent(q)}`);
   if (!res.ok) throw new Error(`place search answered ${res.status}`);
   const hits = (await res.json()) as { name?: string; display_name: string; lat: string; lon: string }[];
@@ -30,7 +35,7 @@ export async function searchPlaces(q: string): Promise<PlaceHit[]> {
 /** A short name for what's at a position (village, town, city…), or null if there isn't one or the search didn't answer. */
 export async function nameAt(lat: number, lng: number): Promise<string | null> {
   try {
-    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`);
+    const res = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=14&accept-language=en&lat=${lat}&lon=${lng}`, { signal: timeoutSignal(8_000) });
     if (!res.ok) return null;
     const r = (await res.json()) as { name?: string; display_name?: string; address?: Record<string, string> };
     const a = r.address ?? {};

@@ -149,7 +149,7 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
 
   let location: Place | null = null;
   try {
-    const l = locationLine(r.location);
+    const l = locationLine(r.location); // the home check needs the stored file and the trip: api/picture.ts does it
     location = l ? (JSON.parse(l) as Place) : null;
   } catch (e) { fail((e as Error).message); }
 

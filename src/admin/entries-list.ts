@@ -15,6 +15,10 @@ export interface EntryRow {
   draft: boolean;
   /** How the entry opens, for the search box. */
   excerpt: string;
+  /** Where it was written about, when it says. */
+  place?: string | null;
+  /** True when that place has a latitude and longitude: it is on the map. */
+  pinned?: boolean;
 }
 
 export interface TripHead {

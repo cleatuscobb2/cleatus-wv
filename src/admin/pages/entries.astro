@@ -5,8 +5,13 @@
  * The way in to changing something already written: drafts included, since a
  * draft has no page on the site to start from. Read live through the store,
  * like the trips and pictures lists, so it can't go stale.
+ *
+ * This file gathers the facts; views/Entries.tsx draws the page and runs the search.
  */
 import AdminLayout from '../AdminLayout.astro';
+import Entries from '../views/Entries.tsx';
+import type { EntryGroup } from '../views/entries-view.ts';
+import '../views/entries.css';
 import { getStore } from '../store/index.ts';
 import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -50,239 +55,27 @@ const rows: EntryRow[] = await Promise.all(
   }),
 );
 
-const groups = groupEntries(rows, trips);
-const drafts = rows.filter((r) => r.draft).length;
-const unpinned = rows.filter((r) => !r.pinned).length;
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+// Dates and names are written out here, so the server's HTML and the browser's first drawing agree.
+const groups: EntryGroup[] = groupEntries(rows, trips).map(({ trip, entries }) => ({
+  id: trip.id,
+  title: trip.title,
+  short: trip.short,
+  dates: trip.start ? `${fmtDay(trip.start)} – ${fmtDay(trip.end)}` : null,
+  known: trip.known,
+  entries: entries.map((e) => ({
+    slug: e.slug,
+    title: e.title,
+    date: fmtDay(e.date),
+    day: e.day ?? null,
+    by: byline(e.authors),
+    place: e.place || null,
+    pinned: !!e.pinned,
+    draft: e.draft,
+    hay: haystack(e),
+  })),
+}));
 ---
 
 <AdminLayout title="Entries" current="entries" user={user}>
-  <div class="en-top">
-    <div>
-      <h1 class="ad-h1">Entries</h1>
-      <p class="ad-lede">
-        Everything you've written, newest first. Choose one to change its words,
-        photos, tags or place. A pin marks the ones already on the map.
-      </p>
-    </div>
-    <a href="/admin/new" class="ui en-new">Write a new entry</a>
-  </div>
-
-  <div class="en-filters" role="group" aria-label="Find an entry">
-    <label class="en-find">
-      <span class="mono">Find</span>
-      <input type="search" id="en-q" placeholder="A title, or words it opens with" autocomplete="off" />
-    </label>
-    <label class="en-trip">
-      <span class="mono">Trip</span>
-      <select id="en-trip">
-        <option value="">All trips</option>
-        {groups.map((g) => <option value={g.trip.id}>{g.trip.short}</option>)}
-      </select>
-    </label>
-    {drafts > 0 && (
-      <label class="mono en-drafts"><input type="checkbox" id="en-drafts" /> Drafts only ({drafts})</label>
-    )}
-    {unpinned > 0 && (
-      <label class="mono en-drafts"><input type="checkbox" id="en-nopin" /> Not on the map ({unpinned})</label>
-    )}
-    <span class="mono en-shown" id="en-shown" aria-live="polite">{count(rows.length, 'entry', 'entries')}</span>
-  </div>
-
-  {rows.length === 0 && (
-    <p class="en-empty">Nothing written yet. Start with <a href="/admin/new">Write a new entry</a>.</p>
-  )}
-  <p class="en-empty" id="en-none" hidden>
-    No entry matches that. <button type="button" class="en-clear" id="en-clear">Show them all</button>
-  </p>
-
-  {groups.map((g) => (
-    <section class="en-group" id={`trip-${g.trip.id}`} data-trip={g.trip.id}>
-      <header class="en-group__head">
-        <h2 class="en-group__h">{g.trip.title}</h2>
-        <p class="mono en-group__meta">
-          {g.trip.start && <span>{fmtDay(g.trip.start)} – {fmtDay(g.trip.end)}</span>}
-          <span data-n>{count(g.entries.length, 'entry', 'entries')}</span>
-          {g.trip.known && <a href={`/admin/trips/${g.trip.id}`}>Edit the trip</a>}
-        </p>
-      </header>
-      <ul class="en-list">
-        {g.entries.map((e) => (
-          <li class="en" data-hay={haystack(e)} data-draft={e.draft ? '1' : undefined} data-pin={e.pinned ? '1' : undefined}>
-            <a href={`/admin/entry/${e.trip}/${e.slug}`} class="en__link">
-              <span class="mono en__date">{fmtDay(e.date)}{e.day != null && <span class="en__day">Day {e.day}</span>}</span>
-              <span class="en__body">
-                <span class="en__title">{e.title}</span>
-                <span class="en__meta">
-                  <span>{byline(e.authors)}</span>
-                  {e.place && <span class="en__place">{e.pinned && <span aria-hidden="true">📍 </span>}{e.place}{!e.pinned && ' (no position)'}</span>}
-                  {e.draft && <span class="ui en__draft">Draft — not on the site</span>}
-                </span>
-              </span>
-              <span class="ui en__go">Edit</span>
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-  ))}
+  <Entries client:load groups={groups} />
 </AdminLayout>
-
-<script>
-  import { matches } from '../entries-list.ts';
-
-  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T | null;
-  const q = $<HTMLInputElement>('en-q')!;
-  const trip = $<HTMLSelectElement>('en-trip')!;
-  const drafts = $<HTMLInputElement>('en-drafts');
-  const nopin = $<HTMLInputElement>('en-nopin');
-  const shown = $('en-shown')!;
-  const none = $('en-none')!;
-  const groups = [...document.querySelectorAll<HTMLElement>('.en-group')].map((el) => ({
-    el,
-    id: el.dataset.trip!,
-    n: el.querySelector<HTMLElement>('[data-n]')!,
-    rows: [...el.querySelectorAll<HTMLElement>('.en')],
-  }));
-  const total = groups.reduce((n, g) => n + g.rows.length, 0);
-  const count = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
-
-  function apply() {
-    const text = q.value.trim();
-    const onlyDrafts = !!drafts?.checked;
-    const onlyUnpinned = !!nopin?.checked;
-    let visible = 0;
-    for (const g of groups) {
-      let here = 0;
-      const tripOk = !trip.value || trip.value === g.id;
-      for (const row of g.rows) {
-        const show = tripOk && (!onlyDrafts || row.dataset.draft === '1') && (!onlyUnpinned || row.dataset.pin !== '1')
-          && matches(row.dataset.hay ?? '', text);
-        row.hidden = !show;
-        if (show) here++;
-      }
-      g.el.hidden = here === 0;
-      g.n.textContent = here === g.rows.length ? count(here) : `${here} of ${g.rows.length}`;
-      visible += here;
-    }
-    const filtered = !!text || !!trip.value || onlyDrafts || onlyUnpinned;
-    shown.textContent = filtered ? `${visible} of ${count(total)}` : count(total);
-    none.hidden = visible > 0 || total === 0;
-
-    // Keep the view in the address, so Back from an editor returns to it.
-    const p = new URLSearchParams();
-    if (text) p.set('q', text);
-    if (trip.value) p.set('trip', trip.value);
-    if (onlyDrafts) p.set('drafts', '1');
-    if (onlyUnpinned) p.set('nopin', '1');
-    const s = p.toString();
-    history.replaceState(null, '', `${location.pathname}${s ? `?${s}` : ''}${filtered ? '' : location.hash}`);
-  }
-
-  const from = new URLSearchParams(location.search);
-  q.value = from.get('q') ?? '';
-  const wanted = from.get('trip') ?? '';
-  if ([...trip.options].some((o) => o.value === wanted)) trip.value = wanted;
-  if (drafts) drafts.checked = from.get('drafts') === '1';
-  if (nopin) nopin.checked = from.get('nopin') === '1';
-
-  q.addEventListener('input', apply);
-  trip.addEventListener('change', apply);
-  drafts?.addEventListener('change', apply);
-  nopin?.addEventListener('change', apply);
-  $('en-clear')?.addEventListener('click', () => {
-    q.value = '';
-    trip.value = '';
-    if (drafts) drafts.checked = false;
-    if (nopin) nopin.checked = false;
-    apply();
-    q.focus();
-  });
-  apply();
-</script>
-
-<style>
-  .en-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; max-width: 60rem; }
-  .en-new {
-    display: inline-block; padding: 0.7rem 1.1rem; font-size: 0.875rem; text-decoration: none;
-    background: var(--color-ink); color: var(--color-snow);
-  }
-  .en-new:hover { background: var(--color-rime-on-light); }
-
-  .en-filters {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem 1rem;
-    max-width: 60rem;
-    margin: 1.25rem 0 0;
-    padding: 0.75rem 0;
-    border-bottom: 1px solid var(--color-rule);
-  }
-  .en-filters .mono { font-size: 0.6875rem; color: var(--color-stone); }
-  .en-find, .en-trip { display: grid; gap: 0.25rem; }
-  .en-find { flex: 1 1 16rem; }
-  .en-find input, .en-trip select {
-    font: inherit;
-    /* 16px or more, so a phone doesn't zoom the page when the box is tapped. */
-    font-size: 1rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.7rem;
-    border: 1px solid var(--color-rule);
-    background: var(--color-paper);
-    color: var(--color-ink);
-    width: 100%;
-  }
-  .en-trip select { max-width: 16rem; }
-  .en-drafts { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
-  .en-shown { margin-left: auto; min-height: 2.75rem; display: inline-flex; align-items: center; }
-
-  .en-empty { margin: 1.5rem 0 0; color: var(--color-stone); }
-  .en-clear {
-    font: inherit; padding: 0; border: 0; background: none; cursor: pointer;
-    color: var(--color-rime-on-light); text-decoration: underline;
-  }
-
-  .en-group { max-width: 60rem; margin: 1.75rem 0 0; scroll-margin-top: 9rem; }
-  .en-group__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
-  .en-group__h { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
-  .en-group__meta { margin: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; font-size: 0.6875rem; color: var(--color-stone); }
-  .en-list { list-style: none; margin: 0.5rem 0 0; padding: 0; border-top: 1px solid var(--color-rule); }
-  .en { border-bottom: 1px solid var(--color-rule); }
-  .en[hidden], .en-group[hidden] { display: none; }
-  .en__link {
-    display: grid;
-    grid-template-columns: 7.5rem 1fr auto;
-    gap: 1rem;
-    align-items: center;
-    min-height: 3.25rem;
-    padding: 0.6rem 0.5rem;
-    color: inherit;
-    text-decoration: none;
-  }
-  .en__link:hover { background: var(--color-paper); }
-  .en__link:hover .en__title { text-decoration: underline; }
-  .en__date { font-size: 0.75rem; color: var(--color-stone); display: grid; gap: 0.1rem; }
-  .en__day { font-size: 0.625rem; }
-  .en__body { display: grid; gap: 0.15rem; min-width: 0; }
-  .en__title { font-weight: 600; overflow-wrap: anywhere; }
-  .en__meta { display: flex; flex-wrap: wrap; gap: 0.2rem 0.75rem; font-size: 0.8125rem; color: var(--color-stone); }
-  .en__draft { font-size: 0.75rem; color: var(--color-ink); padding-left: 0.5rem; border-left: 2px solid var(--color-ember); }
-  .en__go {
-    font-size: 0.8125rem;
-    padding: 0.4rem 0.9rem;
-    border: 1px solid var(--color-ink);
-    color: var(--color-ink);
-  }
-  .en__link:hover .en__go, .en__link:focus-visible .en__go { background: var(--color-ink); color: var(--color-snow); }
-  @media (max-width: 899.98px) {
-    .en-group { scroll-margin-top: 1rem; }
-  }
-  @media (max-width: 640px) {
-    .en-top { align-items: flex-start; }
-    .en-shown { margin-left: 0; }
-    .en__link { grid-template-columns: 1fr auto; gap: 0.2rem 0.75rem; }
-    .en__date { grid-column: 1 / -1; display: flex; gap: 0.6rem; }
-    .en__day { font-size: 0.75rem; }
-  }
-</style>

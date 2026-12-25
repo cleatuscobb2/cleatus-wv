@@ -1,0 +1,73 @@
+/*
+ * /admin/pictures/new and /admin/pictures/<slug>: what the picture editor needs beyond the kit
+ * (../ui/kit.css) and the editors' shared parts (./editor/editor.css: the place, adding photos,
+ * the text's problems, the preview, the bar that saves). Colours are the admin's own (--an-*).
+ * Written for 375px first; every control is 40px or more to the touch and 16px in its text.
+ */
+
+/* The form's panels, spaced as the page spaces its own. */
+.pe-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+
+/* ---- Photos: the picture leads, its words beside it, its buttons under them on a phone ---- */
+.pe-photolist { list-style: none; margin: 0 0 0.9rem; padding: 0; }
+.pe-photolist:empty { display: none; }
+.pe-photo {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.6rem 0.8rem; align-items: start;
+  padding: 0.8rem 0; border-top: 1px solid var(--an-rule);
+}
+.pe-photo:first-child { padding-top: 0; border-top: 0; }
+.pe-photo img {
+  display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 2px; background: var(--an-empty);
+}
+.pe-photo__body { display: grid; gap: 0.5rem; min-width: 0; }
+.pe-photo__name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem; margin: 0; }
+.pe-photo__name .mono { font-size: 0.8125rem; color: var(--an-muted); overflow-wrap: anywhere; }
+.pe-photo__tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.pe-photo__tools .ad-btn { min-width: 2.75rem; }
+
+/* ---- Title, web address, date, who wrote it, tags ---- */
+.pe-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.9rem 1rem; }
+.pe-title { font-weight: 600; }
+.pe-slug { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.pe-slug .mono { flex: none; font-size: 0.875rem; color: var(--an-muted); }
+.pe-slug .ad-input { flex: 1 1 8rem; width: auto; }
+/* What is wrong with the address, in words; the colour only helps. */
+.pe-slugmsg { display: block; margin-top: 0.35rem; font-size: 0.8125rem; line-height: 1.45; color: var(--an-down); }
+.pe-slugmsg:empty { display: none; }
+.pe-fixed { display: flex; align-items: center; min-height: 2.75rem; font-size: 0.875rem; overflow-wrap: anywhere; }
+.pe-date { max-width: 13rem; }
+.pe-form .ad-pill i { font-style: normal; }
+
+/* ---- Where, and the trip ---- */
+.pe-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 1.5rem; }
+.pe-taken { margin: 0.5rem 0 0; }
+
+/* ---- Story and preview: one under the other on a phone, side by side from 900px ---- */
+.pe-panes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.pe-body, .pe-panes .ed-preview { height: 45vh; min-height: 16rem; }
+.pe-body { tab-size: 2; }
+.pe-live { display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.875rem; }
+
+/* ---- Updates ---- */
+.pe-uplist { list-style: none; margin: 0 0 0.9rem; padding: 0; display: grid; gap: 0.9rem; }
+.pe-uplist:empty { display: none; }
+.pe-update { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; padding-top: 0.9rem; border-top: 1px solid var(--an-rule); }
+.pe-update:first-child { padding-top: 0; border-top: 0; }
+.pe-update__bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.5rem 1rem; }
+.pe-update__bar .ad-field { flex: 0 1 13rem; }
+.pe-uptext { min-height: 7rem; }
+
+/* ---- The bar that saves: the draft tick takes the room beside the button ---- */
+.pe-draft { flex: 1 1 14rem; min-width: 0; line-height: 1.35; }
+
+@media (min-width: 640px) {
+  .pe-photo { grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem 1rem; }
+  .pe-photo__tools { grid-column: auto; }
+  .pe-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 13rem); align-items: start; }
+  .pe-wide { grid-column: 1 / -1; }
+  .pe-draft { flex: 0 1 auto; }
+}
+@media (min-width: 900px) {
+  .pe-extra { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+  .pe-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}

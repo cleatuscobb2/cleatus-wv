@@ -1,0 +1,75 @@
+/* /admin/places: what the page needs beyond the kit (../ui/kit.css). */
+
+/* A column, not a grid: a grid would pin the save bar to its own row and it could not stick. */
+.mp-work { display: flex; flex-direction: column; gap: 1rem; }
+.mp-find { margin-top: 0.7rem; }
+.mp-find .ad-status { flex: 1 1 12rem; min-width: 0; }
+
+.mp-found, .mp-list { list-style: none; margin: 0; padding: 0; }
+.mp-found { margin-top: 0.9rem; }
+.mp-found > li, .mp-list > li { padding: 0.75rem 0; border-top: 1px solid var(--an-rule); }
+.mp-list > li:first-child { border-top: 0; }
+
+/* A match. */
+.mp-r { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; gap: 0.5rem; align-items: start; }
+.mp-r__keep { display: grid; place-items: center; width: 2.5rem; min-height: 2.75rem; cursor: pointer; }
+.mp-r__keep input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--an-series); }
+.mp-r__main { display: grid; gap: 0.4rem; min-width: 0; }
+.mp-r__name { font-weight: 600; }
+.mp-r__where { font-size: 0.8125rem; color: var(--an-muted); }
+.mp-r__warn { font-size: 0.8125rem; line-height: 1.4; color: var(--an-warn); }
+.mp-r__side { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.9rem; }
+.mp-r > .mp-x { grid-column: 3; grid-row: 1; }
+.mp-r.is-off .mp-r__main, .mp-r.is-off .mp-r__side { opacity: 0.55; }
+.mp-miss { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; color: var(--an-warn); }
+.mp-miss > span { min-width: 0; }
+
+/* The year box: a measurement, at a size a phone won't zoom. */
+.ad-input.mp-when { width: 6.75rem; font-family: var(--font-mono); font-size: 1rem; }
+.mp-dive { color: var(--an-muted); white-space: nowrap; }
+
+/* A place already in the file. */
+.mp-h {
+  display: grid; align-items: center; gap: 0.4rem 0.75rem; grid-template-columns: 6.75rem minmax(0, 1fr) 2.5rem;
+  grid-template-areas: 'name name x' 'cc cc x' 'when dive dive' 'note note note';
+}
+.mp-h__name { grid-area: name; font-weight: 600; }
+.mp-h__cc { grid-area: cc; font-size: 0.8125rem; color: var(--an-muted); }
+.mp-h > .mp-when { grid-area: when; }
+.mp-h > .mp-h__note { grid-area: note; }
+.mp-h > .mp-dive { grid-area: dive; }
+.mp-h > .mp-x { grid-area: x; align-self: start; }
+
+.mp-x {
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0; border: 0; border-radius: 3px; background: none;
+  font: inherit; font-size: 1.25rem; line-height: 1; color: var(--an-muted); cursor: pointer; transition: color 150ms ease-out;
+}
+.mp-x:hover { color: var(--an-down); }
+
+/* What a save would do, always in reach. */
+.mp-save {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem 1rem;
+  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom, 0px)); background: var(--an-ground); border-top: 1px solid var(--an-rule);
+}
+.mp-pending { margin: 0 auto 0 0; font-size: 0.875rem; color: var(--an-muted); }
+.mp-pending.is-bad { color: var(--an-warn); }
+.mp-error { margin: 0; font-size: 0.875rem; color: var(--an-down); }
+.mp-error:empty { margin-left: -1rem; } /* takes no room, but stays in the page to be announced */
+
+.mp-sum { min-height: 2.5rem; padding: 0.4rem 0; font-size: 1.0625rem; cursor: pointer; }
+.mp-entries { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem 1rem; font-size: 0.875rem; color: var(--an-muted); }
+
+@media (min-width: 560px) { .mp-entries { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 640px) {
+  .mp-r { grid-template-columns: 2.5rem minmax(0, 1fr) 6.75rem 2.5rem; }
+  .mp-r__side { grid-column: 3; grid-row: 1; flex-direction: column; align-items: flex-start; }
+  .mp-r > .mp-x { grid-column: 4; }
+}
+@media (min-width: 900px) {
+  .mp-h {
+    grid-template-columns: minmax(0, 1fr) 8rem 6.75rem minmax(0, 1.4fr) auto 2.5rem;
+    grid-template-areas: 'name cc when note dive x';
+  }
+  .mp-h > .mp-x { align-self: center; }
+  .mp-entries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

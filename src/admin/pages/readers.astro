@@ -10,6 +10,7 @@ import AdminLayout from '../AdminLayout.astro';
 import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { ranked, readReport, TIME_ZONE } from '../readers.ts';
+import { dayBefore } from '../analytics/format.ts';
 
 export const prerender = false;
 
@@ -17,7 +18,8 @@ const blocked = guard(Astro.request);
 if (blocked) return blocked;
 const user = HOSTED ? userOf(Astro.request) : null;
 
-const RANGES = [7, 30, 90, 365];
+// 1 is the day in progress alone, as on the analytics page.
+const RANGES = [1, 7, 30, 90, 365];
 const n = RANGES.includes(Number(Astro.url.searchParams.get('days'))) ? Number(Astro.url.searchParams.get('days')) : 30;
 
 let report;
@@ -41,10 +43,11 @@ const countryName = (cc: string) => { try { return cc === 'XX' ? 'Unknown' : reg
 const fmt = new Intl.NumberFormat('en-US');
 const dayLabel = (d: string, long = false) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', long ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const span = n === 1 ? 'day' : `${n} days`;
 function delta(now: number, before: number) {
-  if (!before) return now ? 'new this period' : '';
+  if (!before) return now ? (n === 1 ? 'new on this day' : 'new this period') : '';
   const pct = Math.round(((now - before) / before) * 100);
-  return `${pct > 0 ? '▲' : pct < 0 ? '▼' : '='} ${Math.abs(pct)}% vs the ${n} days before`;
+  return `${pct > 0 ? '▲' : pct < 0 ? '▼' : '='} ${Math.abs(pct)}% vs the ${span} before`;
 }
 
 // ---- the daily chart --------------------------------------------------------
@@ -60,6 +63,27 @@ const half = niceMax * 0.5;
 const ticks = Number.isInteger(half) ? [0, half, niceMax] : [0, niceMax];
 const labelEvery = Math.ceil(days.length / 6);
 // A year of columns is 365 tab stops; past 90 days the keyboard route is the table.
+
+// One day is a single column, which says nothing. It is set beside the day before instead:
+// the day in progress against a whole one, which is why its row says "so far".
+const one = n === 1 && days[0] ? days[0].day : null;
+const pair = (now: number, before: number) => {
+  const top = Math.max(1, now, before);
+  const share = (v: number) => Math.round((v * 100) / top);
+  return one ? [
+    { label: `${dayLabel(one)}, so far`, value: now, pct: share(now) },
+    { label: dayLabel(dayBefore(one)), value: before, pct: share(before) },
+  ] : [];
+};
+const oneDay = report && one ? [
+  { title: 'Page views', rows: pair(report.views, report.prevViews) },
+  { title: 'Visitors (estimate)', rows: pair(report.visitors, report.prevVisitors) },
+] : [];
+const before = report?.prevViews ?? 0;
+const emptyDay = one
+  ? `Nothing counted yet on ${dayLabel(one)}. A day starts at midnight, California time, so this one may have only just begun.`
+    + (before ? ` The day before had ${fmt.format(before)} page ${before === 1 ? 'view' : 'views'}.` : '')
+  : '';
 
 const list = (m: Map<string, number> | undefined, limit = 12) => {
   const rows = m ? ranked(m, limit) : [];
@@ -86,13 +110,13 @@ const countryCount = report ? [...report.countries.keys()].filter((c) => c !== '
   </p>
 
   <nav class="rd-range" aria-label="Period">
-    {RANGES.map((r) => <a href={`?days=${r}`} class="mono" aria-current={r === n ? 'page' : undefined}>{r === 365 ? 'Year' : `${r} days`}</a>)}
+    {RANGES.map((r) => <a href={`?days=${r}`} class="mono" aria-current={r === n ? 'page' : undefined}>{r === 365 ? 'Year' : r === 1 ? '1 day' : `${r} days`}</a>)}
   </nav>
 
   {failed ? (
     <p class="rd-empty">The numbers couldn't be read just now ({failed}). Try again in a minute.</p>
   ) : !report || !report.views ? (
-    <p class="rd-empty">Nothing counted in this period yet. Counting started when this page went live; readers appear here as they arrive.</p>
+    <p class="rd-empty">{emptyDay || 'Nothing counted in this period yet. Counting started when this page went live; readers appear here as they arrive.'}</p>
   ) : (
     <>
       <div class="rd-tiles">
@@ -113,6 +137,27 @@ const countryCount = report ? [...report.countries.keys()].filter((c) => c !== '
         </div>
       </div>
 
+      {one ? (
+      <section class="rd-card">
+        <h2 class="rd-h">This day and the day before</h2>
+        <div class="rd-pair">
+          {oneDay.map((k) => (
+            <div>
+              <h3 class="rd-h3 mono">{k.title}</h3>
+              <ol class="rd-bars">
+                {k.rows.map((r) => (
+                  <li>
+                    <span class="rd-bars__label">{r.label}</span>
+                    <span class="rd-bars__bar"><span style={`width:${r.pct}%`}></span></span>
+                    <span class="rd-bars__n">{fmt.format(r.value)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ))}
+        </div>
+      </section>
+      ) : (
       <section class="rd-card">
         <h2 class="rd-h">Page views per day</h2>
         <!-- HTML, not a scaled SVG: the axis text stays readable at any width. -->
@@ -144,6 +189,7 @@ const countryCount = report ? [...report.countries.keys()].filter((c) => c !== '
           </table>
         </details>
       </section>
+      )}
 
       <div class="rd-grid2">
         <section class="rd-card">
@@ -298,6 +344,9 @@ const countryCount = report ? [...report.countries.keys()].filter((c) => c !== '
   .rd-tip[hidden] { display: none; }
   .rd-tip :global(strong) { font-size: 0.9375rem; }
   .rd-tip :global(.rd-tip__day) { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--color-stone-on-dark); }
+  /* One day: two short lists side by side, stacked on a phone. */
+  .rd-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0.9rem 2rem; }
+  .rd-pair .rd-h3 { margin-top: 0; }
   .rd-table { margin-top: 0.6rem; }
   .rd-table summary { font-size: 0.6875rem; cursor: pointer; color: var(--color-rime-on-light); }
   .rd-table table { margin-top: 0.5rem; border-collapse: collapse; font-size: 0.875rem; }

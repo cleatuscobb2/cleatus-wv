@@ -57,12 +57,18 @@
 .cu-title__in { display: flex; flex-direction: column; align-items: flex-start; }
 .cu-title__text { min-width: 0; max-width: 100%; }
 .cu-title__name { display: block; line-height: 1.35; overflow-wrap: anywhere; }
-.cu-title__name a { display: inline-block; padding: 0.3rem 0 0.15rem; text-decoration: none; }
+/* On a phone the title is tapped with a thumb: a full 40px, with Edit a separate 40px under it. */
+.cu-title__name a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.15rem 0; text-decoration: none; }
 .ad-page .cu-title__name a { color: var(--an-text); }
 .ad-page .cu-title__name a:hover { color: var(--an-link); text-decoration: underline; }
 .cu-title .ad-badge { margin-left: 0; }
-.cu-meta { font-size: 0.75rem; line-height: 1.4; color: var(--an-muted); }
+/* The facts stay on one line at every width: the trip's name gives way (its full name is its title). */
+.cu-meta { flex-wrap: nowrap; font-size: 0.75rem; line-height: 1.4; color: var(--an-muted); }
+.cu-meta > * { flex: none; }
+.cu-meta > .cu-trip { flex: 0 1 auto; min-width: 0; }
 .cu-meta > .mono { font-size: 0.75rem; white-space: nowrap; }
+.cu-trip { display: flex; }
+.cu-trip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-unsaved { font-size: 0.75rem; color: var(--an-link); }
 .cu-edit { display: inline-flex; align-items: center; min-width: 2.5rem; min-height: 2.5rem; font-size: 0.8125rem; }
 @media (min-width: 900px) {
@@ -70,13 +76,8 @@
   .cu-title__in { flex-direction: row; align-items: center; gap: 0.5rem; }
   .cu-title__text { flex: 1; }
   .cu-title__name { display: flex; align-items: center; gap: 0.5rem; }
-  .cu-title__name a { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cu-title__name a { display: block; min-width: 0; min-height: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cu-title__name .ad-badge { flex: none; padding-block: 0; }
-  .cu-meta { flex-wrap: nowrap; }
-  .cu-meta > * { flex: none; }
-  .cu-meta > .cu-trip { flex: 0 1 auto; min-width: 0; }
-  .cu-trip { display: flex; }
-  .cu-trip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cu-edit { flex: none; justify-content: flex-end; }
 }
 

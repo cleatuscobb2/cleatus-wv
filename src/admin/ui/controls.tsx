@@ -1,5 +1,5 @@
 // Buttons, the one-of-several switch, badges and banners: the admin's small controls.
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 
 type Variant = 'default' | 'primary' | 'danger';
 const cls = (variant: Variant = 'default', small?: boolean, extra?: string) =>
@@ -8,6 +8,8 @@ const cls = (variant: Variant = 'default', small?: boolean, extra?: string) =>
 /** `primary` is the one action a view exists for (Save, Publish). Use it once a view. */
 export function Button({ variant, small, className, type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: Variant; small?: boolean;
+  /** For a view that has to put the keyboard on the button (after a row above it is removed, say). */
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return <button type={type} className={cls(variant, small, className)} {...rest} />;
 }

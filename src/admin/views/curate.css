@@ -1,0 +1,131 @@
+/*
+ * /admin/curate: the tagging grid, its filters, and the bar that saves (Curate.tsx).
+ * The grid scrolls inside its own box, with the column names and the entry titles held in place,
+ * so on a phone it is always clear which entry and which tag a tick belongs to.
+ */
+.cu-stat { margin: 0; font-size: 0.875rem; color: var(--an-muted); }
+.cu-stat .mono { color: var(--an-text); }
+.cu-set { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+
+/* Filters */
+.cu-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 0.6rem 1rem; }
+.cu-find, .cu-shown { grid-column: 1 / -1; }
+.cu-shown { margin: 0; font-size: 0.8125rem; color: var(--an-muted); }
+@media (min-width: 900px) {
+  .cu-filters { grid-template-columns: 13rem 8rem minmax(12rem, 20rem) auto auto minmax(0, 1fr); }
+  .cu-find, .cu-shown { grid-column: auto; }
+  .cu-filters .ad-check, .cu-shown { min-height: 2.75rem; }
+  .cu-shown { display: flex; align-items: center; justify-content: flex-end; }
+}
+
+/* The grid. Fixed column widths: hiding rows, or drawing more of them, must not move a column. */
+.cu-wrap {
+  --cu-title: 10.5rem; --cu-by: 5rem; --cu-tag: 2.5rem;
+  max-height: calc(100vh - 10rem); max-height: calc(100dvh - 10rem); min-height: 20rem; overflow: auto;
+  scroll-padding: 11rem 0 0 var(--cu-title);
+  scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent;
+  background: var(--an-panel); border: 1px solid var(--an-rule);
+}
+.cu-table {
+  table-layout: fixed; border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.875rem;
+  min-width: calc(var(--cu-title) + var(--cu-by) + var(--cu-tags) * var(--cu-tag));
+}
+.cu-w-by { width: var(--cu-by); }
+.cu-w-tag { width: var(--cu-tag); }
+@media (min-width: 900px) {
+  .cu-wrap { --cu-title: 16rem; --cu-tag: 2rem; max-height: calc(100vh - 17rem); }
+}
+
+.cu-table th {
+  position: sticky; top: 0; z-index: 2; padding: 0.5rem; text-align: left; vertical-align: bottom; white-space: nowrap;
+  font-size: 0.8125rem; font-weight: 500; color: var(--an-muted); background: var(--an-ground); border-bottom: 1px solid var(--an-axis);
+}
+.cu-table th.cu-tag { padding: 0.5rem 0 0.35rem; text-align: center; }
+.cu-vert { display: block; margin: 0 auto; writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1.3; color: var(--an-text); }
+.cu-n { display: block; margin-top: 0.3rem; font-size: 0.75rem; }
+
+.cu-table td {
+  padding: 0.125rem 0.5rem; vertical-align: middle; border-bottom: 1px solid var(--an-rule); background: var(--an-panel);
+}
+.cu-table tbody tr:last-child td { border-bottom: 0; }
+@media (hover: hover) {
+  .cu-table tbody tr:hover td { background: color-mix(in srgb, var(--an-text) 5%, var(--an-panel)); }
+}
+/* The entry's name stays put while the tags slide past it. */
+.cu-table .cu-title { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--an-rule); }
+.cu-table th.cu-title { z-index: 3; }
+.cu-title__in { display: flex; flex-direction: column; align-items: flex-start; }
+.cu-title__text { min-width: 0; max-width: 100%; }
+.cu-title__name { display: block; line-height: 1.35; overflow-wrap: anywhere; }
+.cu-title__name a { display: inline-block; padding: 0.3rem 0 0.15rem; text-decoration: none; }
+.ad-page .cu-title__name a { color: var(--an-text); }
+.ad-page .cu-title__name a:hover { color: var(--an-link); text-decoration: underline; }
+.cu-title .ad-badge { margin-left: 0; }
+.cu-meta { font-size: 0.75rem; line-height: 1.4; color: var(--an-muted); }
+.cu-meta > .mono { font-size: 0.75rem; white-space: nowrap; }
+.cu-unsaved { font-size: 0.75rem; color: var(--an-link); }
+.cu-edit { display: inline-flex; align-items: center; min-width: 2.5rem; min-height: 2.5rem; font-size: 0.8125rem; }
+@media (min-width: 900px) {
+  /* One line of title and one of facts, so the 44px tick boxes set the row's height. */
+  .cu-title__in { flex-direction: row; align-items: center; gap: 0.5rem; }
+  .cu-title__text { flex: 1; }
+  .cu-title__name { display: flex; align-items: center; gap: 0.5rem; }
+  .cu-title__name a { min-width: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cu-title__name .ad-badge { flex: none; padding-block: 0; }
+  .cu-meta { flex-wrap: nowrap; }
+  .cu-meta > * { flex: none; }
+  .cu-meta > .cu-trip { flex: 0 1 auto; min-width: 0; }
+  .cu-trip { display: flex; }
+  .cu-trip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cu-edit { flex: none; justify-content: flex-end; }
+}
+
+.cu-table td.cu-by { padding-inline: 0.25rem; }
+.cu-by select {
+  display: block; width: 100%; min-height: 2.5rem; padding: 0.25rem 0.1rem 0.25rem 0.25rem; font-family: var(--font-display); font-stretch: 100%; font-size: 1rem;
+  color: var(--an-text); background: var(--an-ground); border: 1px solid var(--an-axis); border-radius: 3px;
+  transition: border-color 150ms ease-out;
+}
+.cu-by select:hover { border-color: var(--an-muted); }
+
+/* A tick fills its cell, so the whole cell can be tapped; the box itself is drawn in the middle. */
+.cu-table td.cu-tag { padding: 0; }
+.cu-tag input {
+  appearance: none; -webkit-appearance: none; display: grid; place-items: center; box-sizing: border-box;
+  width: 100%; height: 2.75rem; margin: 0; border: 0; background: none; cursor: pointer;
+}
+.cu-tag input::before {
+  content: ''; grid-area: 1 / 1; box-sizing: border-box; width: 1.15rem; height: 1.15rem; border: 1px solid var(--an-muted); border-radius: 3px;
+  background: var(--an-ground); transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.cu-tag input:hover::before { border-color: var(--an-text); }
+.cu-tag input:checked::before { background: var(--an-series); border-color: var(--an-series); }
+.cu-tag input:checked::after {
+  content: ''; grid-area: 1 / 1; width: 0.75rem; height: 0.75rem; background: var(--an-ground);
+  clip-path: polygon(14% 47%, 0 61%, 38% 98%, 100% 20%, 85% 7%, 37% 69%);
+}
+.ad-page .cu-tag input:focus-visible { outline-offset: -3px; }
+.cu-table .cu-cried { border-left: 1px solid var(--an-axis); }
+@media (forced-colors: active) {
+  .cu-tag input { appearance: auto; -webkit-appearance: auto; height: 1.5rem; }
+  .cu-tag input::before, .cu-tag input::after { display: none; }
+}
+.cu-set:disabled input, .cu-set:disabled select { cursor: progress; }
+
+/* Unsaved edits show at a glance: the row, the exact cell, and the word under the title. */
+.cu-table tbody tr.is-dirty td { background: color-mix(in srgb, var(--an-link) 9%, var(--an-panel)); }
+.cu-table tbody tr.is-dirty td.cu-title { box-shadow: inset 3px 0 0 var(--an-link); }
+.cu-table tbody td.is-changed { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--an-link) 65%, transparent); }
+
+/* The bar that saves, held at the foot of the screen. */
+.cu-foot {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+  padding: 0.6rem 1rem; font-size: 0.875rem; background: var(--an-panel); border: 1px solid var(--an-axis);
+}
+.cu-foot__note { flex: 1 1 14rem; }
+@media (min-width: 900px) { .cu-foot__note { text-align: right; } }
+@media (max-width: 899.98px) {
+  .cu-foot__n { flex: 1; }
+  .cu-foot__note { flex-basis: 100%; }
+  .cu-foot__note:has(> .ad-status:empty) { display: none; }
+}

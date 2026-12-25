@@ -202,6 +202,9 @@ export function createWhere(deps: WhereDeps, opts: WhereOptions): WhereControlle
   let naming = 0;
   /** Goes up whenever a position is asked for or changed by hand, so the answer to an older question is dropped. */
   let posTurn = 0;
+  /** Goes up with every search, and whenever its list is put away, so a late answer never brings an old list back. */
+  let findTurn = 0;
+  const hideFound = () => { findTurn++; deps.showFound({ state: 'hidden' }); };
 
   const showPos = () => {
     deps.show(viewOf({ pos, note: posNote, busy: posBusy }, !!deps.name.get().trim(), words));
@@ -230,7 +233,7 @@ export function createWhere(deps: WhereDeps, opts: WhereOptions): WhereControlle
     if (!q) { deps.name.focus(); return; }
     if (looksLikePosition(q)) {
       // Numbers in the name box are a position, not a name: they get the same check as the lat/long box, and no search.
-      deps.showFound({ state: 'hidden' });
+      hideFound();
       // This box holds 80 characters. Filled to the brim, the end of what was pasted may be missing, and half a number is a wrong pin.
       const cut = deps.name.get().length >= deps.name.maxLength();
       const typed = cut ? null : parseLatLng(q);
@@ -247,17 +250,18 @@ export function createWhere(deps: WhereDeps, opts: WhereOptions): WhereControlle
     }
     // A fresh search: whatever was said about an earlier try no longer applies.
     if (posNote && !posBusy) { posNote = null; showPos(); }
+    const turn = ++findTurn;
     deps.showFound({ state: 'searching' });
     try {
       const hits = await deps.search(q);
-      if (!hits.length) { deps.showFound({ state: 'none' }); return; }
-      deps.showFound({ state: 'hits', hits });
+      if (turn !== findTurn) return; // a newer search is out, or a place has been picked since
+      deps.showFound(hits.length ? { state: 'hits', hits } : { state: 'none' });
     } catch {
-      deps.showFound({ state: 'failed' });
+      if (turn === findTurn) deps.showFound({ state: 'failed' });
     }
   }
   function pick(h: PlaceHit) {
-    deps.showFound({ state: 'hidden' });
+    hideFound();
     if (opts.focusNameAfterPick) deps.name.focus();
     void usePosition(h.lat, h.lng, 'found');
   }

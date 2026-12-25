@@ -174,7 +174,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
   // the page over: this puts back what was typed into it before then (./editor/kept-typing.ts; each
   // saved update does the same for its own box, in ./picture/Updates.tsx). It is the one place the
   // page finds a box by its id, and it comes before the effect below, which reads every box.
-  useKeptTyping(bodyBox, 'pe-story');
+  const keptStory = useKeptTyping(bodyBox, 'pe-story');
 
   // Once, on arrival. Whatever was typed, ticked or chosen before the script came is on screen
   // already, so it is taken as typed: the boxes are the truth, and what differs from the file
@@ -228,8 +228,8 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
 
   // ---- photographs ---------------------------------------------------------------------------------
   /** Which button takes the keyboard after a photo is moved or removed; `file` is the chooser, when none are left. */
-  const [take, setTake] = useState<FocusPlan | 'file' | null>(null);
-  useEffect(() => { if (take === 'file') fileBox.current?.focus(); }, [take]);
+  const [take, setTake] = useState<FocusPlan | { file: true } | null>(null);
+  useEffect(() => { if (take && 'file' in take) fileBox.current?.focus(); }, [take]);
 
   function movePhoto(act: 'up' | 'down', i: number) {
     const to = act === 'up' ? i - 1 : i + 1;
@@ -240,7 +240,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
   function removePhoto(i: number) {
     dispatch({ do: 'remove', index: i });
     const left = s.photos.length - 1;
-    setTake(left > 0 ? { act: 'remove', index: Math.min(i, left - 1) } : 'file');
+    setTake(left > 0 ? { act: 'remove', index: Math.min(i, left - 1) } : { file: true });
   }
 
   async function addPhotos(files: File[]) {
@@ -358,7 +358,8 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
         setNote({ tone: 'error', text: `Nothing was saved: ${reasonOf(e)}` });
       }
     } finally {
-      live.current.saving = false;
+      // On the way to a new picture's own page the save stays off: a second press could only be refused.
+      if (!live.current.leaving) live.current.saving = false;
       refresh();
     }
   }
@@ -374,7 +375,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
         <Panel id="pe-photos" title="Photos">
           {s.photos.length === 0 ? <p className="ad-empty">None yet. The first one is the cover.</p> : null}
           <PhotoList
-            photos={s.photos} take={take && take !== 'file' ? take : null}
+            photos={s.photos} take={take && !('file' in take) ? take : null}
             holdCaption={(key, box) => hold(captions.current, key, box)}
             onCaption={(key, value) => dispatch({ do: 'caption', key, value })}
             onMove={movePhoto} onRemove={removePhoto}
@@ -462,7 +463,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
             <TextArea
               ref={bodyBox} id="pe-story" className="pe-body" maxLength={200000} spellCheck aria-labelledby="pe-src-h" aria-describedby="pe-problems"
               placeholder={isNew ? 'Write here. A blank line starts a new paragraph.' : undefined}
-              defaultValue={first.body} onInput={(e) => typedBody(e.currentTarget.value)}
+              defaultValue={keptStory ?? first.body} onInput={(e) => typedBody(e.currentTarget.value)}
             />
             <Problems
               id="pe-problems" problems={s.storyProblems} failed={s.storyFailed ? STORY_UNCHECKED : null}

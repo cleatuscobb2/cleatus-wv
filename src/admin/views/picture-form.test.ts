@@ -580,11 +580,17 @@ test('a component in the text is a problem of the picture\'s own', () => {
     assert.deepEqual(checkedOf({ problems: [], html }, no).problems, [{ line: null, message: no }]);
   }
   // A plain quote is Markdown's own.
-  assert.deepEqual(checkedOf({ html: '<blockquote><p>q</p></blockquote>' }, no).problems, []);
+  assert.deepEqual(checkedOf({ problems: [], html: '<blockquote><p>q</p></blockquote>' }, no).problems, []);
   // Text that won't build comes back with no HTML at all.
   const broken = [{ line: 2, message: 'A { is being read as code.' }];
   assert.deepEqual(checkedOf({ problems: broken, html: null }, no), { problems: broken, html: null });
-  assert.deepEqual(checkedOf({}, no), { problems: [], html: null });
+});
+
+test('an answer with no list of problems is a check that failed, never one that passed', () => {
+  const no = 'Pictures take plain text';
+  // What a broken answer is read as (src/admin/ui/api.ts): nothing at all.
+  assert.throws(() => checkedOf({}, no));
+  assert.throws(() => checkedOf({ html: '<p>Fine.</p>' }, no));
 });
 
 /* ---- where ---- */

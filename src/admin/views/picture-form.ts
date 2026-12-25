@@ -188,7 +188,7 @@ export function start(data: PictureData, tagOrder: readonly string[]): Editor {
     authors: AUTHORS.map((a) => a.id as string).filter((a) => meta.authors.includes(a)),
     tags: tagOrder.filter((t) => meta.tags.includes(t)),
     // The trip list holds nothing for a trip that is no longer one, and shows "None".
-    trip: meta.trip != null && Object.hasOwn(data.tripCountries, meta.trip) ? meta.trip : '',
+    trip: meta.trip != null && Object.prototype.hasOwnProperty.call(data.tripCountries, meta.trip) ? meta.trip : '',
     body: inArea(data.body),
     draft: meta.draft,
     photos: meta.photos.map((p, key) => ({ key, name: p.src.split('/').pop()!, w: p.w, h: p.h, caption: inBox(p.caption), url: p.src })),
@@ -497,7 +497,9 @@ const COMPONENT = /<(?:figure class="photo|blockquote class="pull"|aside class="
 
 /** The entries' check, plus pictures' own rule: no components at all. */
 export function checkedOf(out: { problems?: Problem[]; html?: string | null }, noComponents: string): { problems: Problem[]; html: string | null } {
-  const problems: Problem[] = [...(out.problems ?? [])];
+  // An answer with no list in it (cut off on the way) says nothing about the text: it is a check that failed, not one that passed.
+  if (!Array.isArray(out.problems)) throw new Error('no answer');
+  const problems: Problem[] = [...out.problems];
   if (out.html && COMPONENT.test(out.html)) problems.push({ line: null, message: noComponents });
   return { problems, html: out.html ?? null };
 }

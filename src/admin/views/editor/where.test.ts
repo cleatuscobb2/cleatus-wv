@@ -28,6 +28,8 @@ function page(opts: Partial<WhereOptions> & { name?: string; noLatLng?: boolean 
     found: { state: 'hidden' } as Found,
     changed: 0,
     hits: [] as PlaceHit[] | Error,
+    /** Set to a list to hold every search's answer until the test gives it. */
+    held: null as null | ((answer: PlaceHit[] | Error) => void)[],
   };
   const log: string[] = [];
   const checks: Check[] = [];
@@ -42,7 +44,12 @@ function page(opts: Partial<WhereOptions> & { name?: string; noLatLng?: boolean 
       checks.push({ lat, lng, source, countries, answer: ok, fail: () => no(new Error('offline')) });
     }),
     countries: () => s.countries,
-    search: async (q) => { searches.push(q); if (s.hits instanceof Error) throw s.hits; return s.hits; },
+    search: async (q) => {
+      searches.push(q);
+      if (s.held) return new Promise<PlaceHit[]>((ok, no) => { s.held!.push((a) => (a instanceof Error ? no(a) : ok(a))); });
+      if (s.hits instanceof Error) throw s.hits;
+      return s.hits;
+    },
     nameAt: (lat, lng) => new Promise((ok) => { log.push('name'); lookups.push({ lat, lng, answer: ok }); }),
     geolocation: () => s.geo,
     show: (v) => { s.view = v; },
@@ -380,6 +387,44 @@ test('a search with nothing found, or no answer, says so; a new search clears an
   await q.where.find();
   assert.equal(q.s.view?.bad, false);
   assert.equal(q.s.view?.text, WHERE_WORDS.entry.noPosition);
+});
+
+test('a search answer that comes after a newer search, a pick or a pasted position never brings its list back', async () => {
+  const hit = { name: 'Hanoi', label: 'Hanoi, Vietnam', ...HANOI };
+  // Two searches out: only the second one's answer is shown.
+  const p = page({ name: 'Hanoi' });
+  p.s.held = [];
+  void p.where.find();
+  void p.where.find();
+  p.s.held[0]([]);
+  await settle();
+  assert.deepEqual(p.s.found, { state: 'searching' });
+  p.s.held[1]([hit]);
+  await settle();
+  assert.deepEqual(p.s.found, { state: 'hits', hits: [hit] });
+
+  // A pick puts the list away for good: the answer to a search still out, or its failure, changes nothing.
+  void p.where.find();
+  p.where.pick(hit);
+  p.s.held[2]([hit]);
+  await settle();
+  assert.deepEqual(p.s.found, { state: 'hidden' });
+  void p.where.find();
+  p.where.pick(hit);
+  p.s.held[3](new Error('down'));
+  await settle();
+  assert.deepEqual(p.s.found, { state: 'hidden' });
+
+  // So does a position pasted into the name box while a search is out.
+  const q = page({ name: 'Hanoi' });
+  q.s.held = [];
+  void q.where.find();
+  q.s.name = '16.0544, 108.2022';
+  void q.where.find();
+  q.s.held[0]([hit]);
+  await settle();
+  assert.deepEqual(q.s.found, { state: 'hidden' });
+  assert.deepEqual(q.searches, ['Hanoi']);
 });
 
 // ---- naming a position -------------------------------------------------------------------

@@ -149,7 +149,7 @@ export default function TripEditor({
   const titleBox = useRef<HTMLInputElement>(null);
   // As it arrives, React puts a textarea's saved text back into the box: this keeps what was typed
   // in those first moments, and the effect below then reads the box like any other.
-  useKeptTyping(summaryBox, SUMMARY_BOX);
+  const keptSummary = useKeptTyping(summaryBox, SUMMARY_BOX);
   const gr = useGrammar({
     targets: () => [{ id: 'summary', label: 'Summary', el: summaryBox.current! }, { id: 'title', label: 'Title', el: titleBox.current! }],
     storageKey: `trips/${id}`,
@@ -269,7 +269,7 @@ export default function TripEditor({
             : null}
           <TextArea
             ref={summaryBox} id={SUMMARY_BOX} name="summary" rows={4} maxLength={600} aria-labelledby="te-summary-h" aria-describedby="te-count"
-            defaultValue={initial.summary} onInput={(e) => typedSummary(e.currentTarget.value)}
+            defaultValue={keptSummary ?? initial.summary} onInput={(e) => typedSummary(e.currentTarget.value)}
           />
           <div className="te-row">
             <Check ref={needsBox} label="Still a placeholder" checked={boxes.needs} onChange={(e) => change({ needs: e.target.checked })} />

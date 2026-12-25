@@ -4,8 +4,10 @@
  * This is the one file in the admin's views that puts HTML on the page (it is named for it in
  * ../../ui/api.test.ts). The HTML is the site's own rendering of the text, made on the server
  * by `renderPreview` (../../mdx.ts): the first one arrives as a prop, each later one from
- * /api/admin/preview. It goes into an element React draws with no children and then leaves
- * alone, through a ref and `innerHTML`; nothing else is ever written that way, here or anywhere.
+ * /api/admin/preview. The first is drawn with the page, so it can be read before the script
+ * arrives; React is given that same text on every render and so never writes it again. Each
+ * later one goes into the same element through a ref and `innerHTML`. Nothing else is ever
+ * written either way, here or anywhere.
  *
  * It is also the one light surface in the admin, on purpose (DESIGN.md §8): it keeps the public
  * site's snow ground, ink text and reading type so the preview looks like the page it previews.
@@ -14,7 +16,7 @@
  *   <Preview ref={pane} html={firstHtml} title={title || 'Untitled'} label="How the page will look (scrollable)" />
  *   pane.current?.show(html);   pane.current?.stale(true);   pane.current?.title('New title');
  */
-import { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState } from 'react';
 import type { Ref } from 'react';
 
 export interface PreviewHandle {
@@ -44,11 +46,9 @@ export function Preview({ ref, html, title, label }: {
   const content = useRef<HTMLDivElement>(null);
   const [heading, setHeading] = useState(title);
   const [stale, setStale] = useState(false);
-  const first = useRef(html);
-
-  useEffect(() => {
-    if (content.current) content.current.innerHTML = first.current;
-  }, []);
+  // The same object for the life of the pane: React compares it, finds nothing new, and leaves
+  // alone whatever `show` has put there since.
+  const [first] = useState(() => ({ __html: html }));
 
   useImperativeHandle(ref, () => ({
     show(next) { if (content.current) content.current.innerHTML = next; },
@@ -68,7 +68,10 @@ export function Preview({ ref, html, title, label }: {
     // The grammar check hangs its card inside the scroller, and looks for this class on it.
     <div ref={scroller} className="ed-preview gr-scroller" tabIndex={0} role="region" aria-label={label}>
       {heading !== undefined ? <p className="ed-preview__title">{heading}</p> : null}
-      <div ref={content} className={stale ? 'prose-entry ed-preview__body is-stale' : 'prose-entry ed-preview__body'} />
+      <div
+        ref={content} className={stale ? 'prose-entry ed-preview__body is-stale' : 'prose-entry ed-preview__body'}
+        dangerouslySetInnerHTML={first} suppressHydrationWarning
+      />
     </div>
   );
 }

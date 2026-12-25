@@ -240,17 +240,12 @@ export default function EntryEditor(props: EntryEditorProps) {
     pending.current++;
     refresh();
     try {
-      type Checked = { problems?: Problem[]; html?: string | null };
-      let out: Checked;
-      try {
-        out = await adminPost<Checked>('/api/admin/preview', { body: bodyNow(), marks: gr.marks('body') });
-      } catch (e) {
-        // A refusal that still says something is read as the answer, as the old page read any answer it could.
-        if (e instanceof AdminError && Object.keys(e.body).length) out = e.body as Checked;
-        else throw e;
-      }
+      const out = await adminPost<{ problems?: Problem[]; html?: string | null }>('/api/admin/preview', { body: bodyNow(), marks: gr.marks('body') });
       if (mine !== seq.current) return; // a newer check is already on its way
-      showProblems(out.problems ?? []);
+      // Only a list of problems is an answer. A refusal, an answer cut off on the way or a session that has
+      // ended says nothing about the text, so the last check stands and the page says it could not check.
+      if (!Array.isArray(out.problems)) throw new Error('no answer');
+      showProblems(out.problems);
       if (out.html != null) { pane.current?.show(out.html); showStagedPhotos(); gr.rendered(); }
       pane.current?.stale(out.html == null);
     } catch {
@@ -488,7 +483,7 @@ export default function EntryEditor(props: EntryEditorProps) {
   act.current = { syncSlug, refresh, schedulePreview };
 
   // Text typed into the box before the script arrived (or put back by the browser) is kept, and then treated as typed.
-  useKeptTyping(bodyRef, BODY_BOX, () => act.current.schedulePreview());
+  const typedBody = useKeptTyping(bodyRef, BODY_BOX, () => act.current.schedulePreview());
 
   /**
    * The boxes are the truth as the page starts, as they were for the old page, which read them
@@ -675,7 +670,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       <div className="ee-panes">
         <Panel title="Text" id="ee-text" className="ee-pane" actions={<FormattingHelp components />}>
           <TextArea
-            ref={bodyRef} id={BODY_BOX} className="ee-body" defaultValue={props.body} spellCheck
+            ref={bodyRef} id={BODY_BOX} className="ee-body" defaultValue={typedBody ?? props.body} spellCheck
             aria-labelledby="ee-text-h" aria-describedby="ee-problems"
             placeholder={isNew ? 'Write here. A blank line starts a new paragraph.' : undefined}
           />

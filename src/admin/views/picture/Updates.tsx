@@ -27,7 +27,7 @@ function Update({ update: u, index: i, holdText, holdDate, onDate, onText, onRem
   // page over: this puts back what was typed into it before then. PictureEditor.tsx reads the
   // box as the page mounts, and takes what it finds there as typed. An update added later in
   // the browser has nothing from before, and nothing is read for it.
-  useKeptTyping(box, boxId);
+  const kept = useKeptTyping(box, boxId);
   return (
     <li className="pe-update">
       <div className="pe-update__bar">
@@ -39,7 +39,7 @@ function Update({ update: u, index: i, holdText, holdDate, onDate, onText, onRem
       {/* The grammar check reads and rewrites this box itself, so it keeps its own text and reports it. */}
       <TextArea
         ref={(el) => { box.current = el; holdText(u.id, el); }} id={boxId} className="pe-uptext" maxLength={20000} spellCheck
-        aria-label={`Update ${i + 1}`} defaultValue={u.text} onInput={(e) => onText(u.id, e.currentTarget.value)}
+        aria-label={`Update ${i + 1}`} defaultValue={kept ?? u.text} onInput={(e) => onText(u.id, e.currentTarget.value)}
       />
       <Problems
         live={false} problems={u.problems} failed={u.failed ? UPDATE_UNCHECKED : null}

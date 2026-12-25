@@ -1,0 +1,69 @@
+/*
+ * /admin/readers: the period row, the daily column chart and the one-day pair.
+ * Everything else on the page is the kit's (../ui/kit.css). Phone first.
+ */
+/* Five periods on one line at 375px. */
+.rd-range .ad-seg > a { padding-inline: 0.55rem; }
+
+.rd-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0.9rem 2rem; max-width: 56rem; }
+.rd-kind + .rd-kind { margin-top: 0.9rem; }
+.rd-note { margin: 0; max-width: 70ch; font-size: 0.875rem; color: var(--an-muted); }
+
+/* A title in a list is one short line; the area that takes the tap is 40px. */
+.rd-link { position: relative; display: inline-block; text-decoration: none; }
+.rd-link::after { content: ''; position: absolute; inset: -0.6rem 0; }
+.rd-link:hover { text-decoration: underline; }
+
+/* The chart: a grid line and its number, then one slot a day. */
+.rd-chart { padding: 0.5rem 0 0 2.75rem; }
+.rd-plot { position: relative; height: 180px; }
+.rd-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--an-rule); }
+.rd-tick {
+  position: absolute; right: calc(100% + 0.5rem); top: 0; transform: translateY(-50%);
+  font-size: 0.6875rem; line-height: 1; color: var(--an-muted); white-space: nowrap;
+}
+.rd-cols { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* Each day's slot is the hit target; the column inside is the mark. */
+.rd-hit { min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.rd-hit.is-on { background: color-mix(in srgb, var(--an-text) 8%, transparent); }
+.ad-page .rd-hit:focus-visible { outline-offset: 0; }
+.rd-col { display: block; width: min(24px, calc(100% - 2px)); min-width: 1px; background: var(--an-series); border-radius: 4px 4px 0 0; }
+.rd-xlabels { position: relative; height: 1rem; margin-top: 0.4rem; }
+.rd-xlabels span {
+  position: absolute; top: 0; transform: translateX(-50%);
+  font-size: 0.6875rem; line-height: 1rem; color: var(--an-muted); white-space: nowrap;
+}
+.rd-xlabels .rd-xlabels__end { right: 0; transform: none; }
+/* Six dates do not fit across a phone: of five or more, every other one is left out there. The last always stays. */
+@media (max-width: 559.98px) {
+  .rd-xlabels span:first-child:nth-last-child(n + 5) ~ span:nth-child(even):not(.rd-xlabels__end) { display: none; }
+}
+
+/* The analytics page's tooltip: the value bold first, its name after. */
+.rd-tip {
+  position: absolute; z-index: 2; bottom: calc(100% + 0.4rem); transform: translateX(-50%); pointer-events: none;
+  display: grid; padding: 0.4rem 0.6rem; font-size: 0.8125rem; line-height: 1.4; white-space: nowrap;
+  background: var(--an-ground); color: var(--an-text); border: 1px solid var(--an-axis); border-radius: 3px;
+}
+.rd-tip[hidden] { display: none; }
+.rd-tip strong { font-weight: 700; }
+.rd-tip__day { font-size: 0.75rem; color: var(--an-muted); }
+
+.rd-table { margin-top: 0.5rem; }
+.rd-table > summary {
+  display: flex; align-items: center; gap: 0.35rem; width: max-content; max-width: 100%; min-height: 2.5rem;
+  font-size: 0.8125rem; cursor: pointer; list-style: none; color: var(--an-link); transition: color 150ms ease-out;
+}
+.rd-table > summary:hover { color: var(--an-text); }
+.rd-table > summary::-webkit-details-marker { display: none; }
+.rd-table > summary::before {
+  content: ''; width: 0; height: 0; border-style: solid; border-width: 0.3rem 0 0.3rem 0.45rem;
+  border-color: transparent transparent transparent currentColor;
+}
+.rd-table[open] > summary::before { transform: rotate(90deg); }
+.rd-table .ad-table { max-width: 28rem; }
+
+@media (min-width: 560px) {
+  .rd-range .ad-seg > a { padding-inline: 0.75rem; }
+  .rd-plot { height: 220px; }
+}

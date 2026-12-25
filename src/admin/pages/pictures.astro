@@ -5,8 +5,12 @@
  * Read live through the store, like the trips list, so it can't go stale. A
  * file that no longer reads as a picture (edited by hand, say) is listed with
  * what's wrong rather than left out, so it can't quietly vanish from the site.
+ *
+ * This file gathers the facts; views/Pictures.tsx draws the page, on the server.
  */
 import AdminLayout from '../AdminLayout.astro';
+import Pictures, { type PictureRow } from '../views/Pictures.tsx';
+import '../views/views.css';
 import { getStore } from '../store/index.ts';
 import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -20,7 +24,7 @@ const user = HOSTED ? userOf(Astro.request) : null;
 const store = getStore();
 
 const paths = await store.list('src/content/pictures', '.mdx').catch(() => [] as string[]);
-const rows = await Promise.all(paths.map(async (p) => {
+const read = await Promise.all(paths.map(async (p) => {
   const slug = p.split('/').pop()!.replace(/\.mdx$/, '');
   try {
     return { slug, meta: readPicture((await store.read(p)).text).meta as PictureMeta | null, error: null };
@@ -29,98 +33,18 @@ const rows = await Promise.all(paths.map(async (p) => {
   }
 }));
 // Newest first; the unreadable ones last.
-rows.sort((a, b) => (b.meta?.date ?? '').localeCompare(a.meta?.date ?? '') || a.slug.localeCompare(b.slug));
+read.sort((a, b) => (b.meta?.date ?? '').localeCompare(a.meta?.date ?? '') || a.slug.localeCompare(b.slug));
 
 const fmt = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const rows: PictureRow[] = read.map((r) => r.meta ? {
+  slug: r.slug, error: null,
+  title: r.meta.title, when: fmt(r.meta.date), place: r.meta.location?.name ?? null,
+  thumb: r.meta.photos[0]?.src ?? null,
+  photos: r.meta.photos.length, updates: r.meta.updates.length, draft: r.meta.draft,
+} : { slug: r.slug, error: r.error ?? 'unreadable' });
 ---
 
 <AdminLayout title="Pictures" current="pictures" user={user}>
-  <div class="pc-top">
-    <div>
-      <h1 class="ad-h1">Pictures</h1>
-      <p class="ad-lede">
-        Single photographs with a story, whether or not they belong to a trip.
-        Open one to change it, add more photos, or add a dated update.
-      </p>
-    </div>
-    <a href="/admin/pictures/new" class="ui pc-new">New picture</a>
-  </div>
-
-  {rows.length ? (
-    <ul class="pc-list">
-      {rows.map((r) => r.meta ? (
-        <li class="pc">
-          <a href={`/admin/pictures/${r.slug}`} class="pc__link">
-            <span class="pc__thumb">
-              <img src={r.meta.photos[0]?.src} alt="" loading="lazy" decoding="async" />
-            </span>
-            <span class="pc__body">
-              <span class="pc__title">{r.meta.title}</span>
-              <span class="readout pc__meta">
-                <span class="mono">{fmt(r.meta.date)}</span>
-                {r.meta.location && <span>{r.meta.location.name}</span>}
-                <span class="mono">{count(r.meta.photos.length, 'photo', 'photos')}</span>
-                <span class="mono">{count(r.meta.updates.length, 'update', 'updates')}</span>
-              </span>
-              {r.meta.draft && <span class="ui pc__draft">Draft — not on the site</span>}
-            </span>
-            <span class="ui pc__go" aria-hidden="true">Edit</span>
-          </a>
-        </li>
-      ) : (
-        <li class="pc pc--bad">
-          <span class="pc__body">
-            <span class="pc__title mono">{`src/content/pictures/${r.slug}.mdx`}</span>
-            <span class="pc__err">This file can't be read as a picture ({r.error}). Fix it by hand, then reload.</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p class="pc-empty">No pictures yet. Start the first one with <a href="/admin/pictures/new">New picture</a>.</p>
-  )}
+  <Pictures rows={rows} />
 </AdminLayout>
-
-<style>
-  .pc-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1rem; max-width: 60rem; }
-  .pc-new {
-    display: inline-block; padding: 0.7rem 1.1rem; font-size: 0.875rem; text-decoration: none;
-    background: var(--color-ink); color: var(--color-snow);
-  }
-  .pc-new:hover { background: var(--color-rime-on-light); }
-  .pc-empty { margin: 1.5rem 0 0; color: var(--color-stone); }
-  .pc-list { list-style: none; margin: 1.5rem 0 0; padding: 0; max-width: 60rem; border-top: 1px solid var(--color-rule); }
-  .pc { border-bottom: 1px solid var(--color-rule); }
-  .pc__link {
-    display: grid;
-    grid-template-columns: 9rem 1fr auto;
-    gap: 1.1rem;
-    align-items: start;
-    padding: 1rem 0.5rem;
-    color: inherit;
-    text-decoration: none;
-  }
-  .pc__link:hover { background: var(--color-paper); }
-  .pc__link:hover .pc__title { text-decoration: underline; }
-  .pc__thumb { display: block; aspect-ratio: 3 / 2; background: var(--color-rule); overflow: hidden; }
-  .pc__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pc__body { display: grid; gap: 0.3rem; min-width: 0; justify-items: start; }
-  .pc__title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; }
-  .pc__meta { font-size: 0.875rem; color: var(--color-stone); }
-  .pc__meta .mono { font-size: 0.75rem; }
-  .pc__draft {
-    font-size: 0.75rem;
-    padding-left: 0.6rem;
-    border-left: 2px solid var(--color-ember);
-  }
-  .pc__go { font-size: 0.8125rem; color: var(--color-stone); align-self: center; }
-  .pc--bad .pc__body { padding: 1rem 0.5rem; }
-  .pc--bad .pc__title { font-size: 0.8125rem; }
-  .pc__err { font-size: 0.875rem; color: #9b1c1c; }
-  @media (max-width: 640px) {
-    .pc__link { grid-template-columns: 6rem 1fr; }
-    .pc__go { display: none; }
-  }
-</style>

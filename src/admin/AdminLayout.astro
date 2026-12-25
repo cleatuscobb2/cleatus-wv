@@ -2,8 +2,13 @@
 /**
  * Shell for admin pages. Shares the site's tokens and type, but none of its
  * public chrome: no analytics, no search, never indexed.
+ *
+ * The whole admin wears the analytics page's look (DESIGN.md §8): the colours are
+ * palette.ts's, set here on <body>, and ui/kit.css draws the shared pieces.
  */
 import '../styles/tokens.css';
+import './ui/kit.css';
+import { vizVars } from './analytics/palette.ts';
 import { HOSTED } from './mode.ts';
 import { sessionSecondsLeft, type User } from './session.ts';
 import { editorMark } from '../lib/edit-link.ts';
@@ -19,6 +24,7 @@ const { title, current, user } = Astro.props;
 Astro.response.headers.set('cache-control', 'no-store');
 Astro.response.headers.set('x-robots-tag', 'noindex, nofollow');
 const showNav = !HOSTED || !!user;
+const palette = Object.entries(vizVars()).map(([name, value]) => `${name}:${value}`).join(';');
 
 // Hosted only. While someone is signed in, leave the mark that lets the site's own
 // pages show them an Edit button (src/lib/edit-link.ts), for exactly as long as
@@ -58,7 +64,7 @@ const nav = [
     <meta name="referrer" content="same-origin" />
     <title>{title} — Admin</title>
   </head>
-  <body class="admin">
+  <body class="admin" style={palette}>
     <header class="ad-bar">
       <a href="/admin" class="ad-mark">
         <span class="display">Cleatus</span><span class="ad-amp" aria-hidden="true">&amp;</span><span class="display">WV</span>
@@ -85,10 +91,6 @@ const nav = [
 </html>
 
 <style is:global>
-  body.admin {
-    background: var(--color-snow);
-    font-size: 16px;
-  }
   .ad-bar {
     position: sticky;
     top: 0;
@@ -153,60 +155,6 @@ const nav = [
     font-size: clamp(1.6rem, 3vw, 2.1rem);
     margin: 0;
   }
-  .ad-lede { color: var(--color-stone); margin: 0.4rem 0 0; max-width: 70ch; }
-
-  /* Shared by every admin screen: buttons and the review-before-save dialog. */
-  .btn {
-    font: inherit;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.04em;
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--color-stone-on-dark);
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--color-headlamp); }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-  .btn--primary { background: var(--color-headlamp); color: var(--color-ink); border-color: var(--color-headlamp); }
-
-  dialog {
-    margin: auto; /* the site's reset zeroes it, which pins a modal top-left */
-    width: min(46rem, 92vw);
-    max-height: 85vh;
-    padding: 1.25rem 1.4rem;
-    border: 0;
-    border-top: 3px solid var(--color-headlamp);
-    background: var(--color-paper);
-    color: var(--color-ink);
-  }
-  dialog::backdrop { background: rgb(18 22 28 / 0.55); }
-  .dlg-h { font-size: 1.3rem; }
-  .dlg-list {
-    list-style: none;
-    margin: 0.9rem 0;
-    padding: 0;
-    max-height: 40vh;
-    overflow: auto;
-    border-top: 1px solid var(--color-rule);
-  }
-  .dlg-list li { padding: 0.45rem 0; border-bottom: 1px solid var(--color-rule); }
-  .dlg-title { display: block; }
-  .dlg-diff { display: block; color: var(--color-stone); font-size: 0.6875rem; margin-top: 0.1rem; }
-  .dlg-msg { display: block; color: var(--color-stone); font-size: 0.6875rem; }
-  .dlg-msg textarea {
-    display: block;
-    width: 100%;
-    margin-top: 0.3rem;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    text-transform: none;
-    letter-spacing: 0;
-    padding: 0.5rem;
-    border: 1px solid var(--color-rule);
-  }
-  .dlg-err { color: #9b1c1c; font-size: 0.8125rem; min-height: 1em; }
-  .dlg-actions { display: flex; justify-content: flex-end; gap: 0.6rem; }
-  .dlg-actions .btn:not(.btn--primary) { color: var(--color-ink); border-color: var(--color-rule); }
+  .ad-lede { margin: 0.4rem 0 0; max-width: 70ch; }
+  /* Buttons, fields, panels and dialogs: ui/kit.css. */
 </style>

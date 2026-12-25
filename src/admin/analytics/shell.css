@@ -4,8 +4,7 @@
  * Colours come from palette.ts as --an-* variables (set on .an-root); lanes
  * style their own panels in their own CSS files.
  */
-body.admin:has([data-analytics-root]) { background: var(--color-ink); color: var(--color-snow); }
-body.admin:has([data-analytics-root]) .ad-lede { color: #7b8592; }
+/* The ground and its text colour are the whole admin's now: ../ui/kit.css. */
 /* On a phone the admin bar wraps to several lines; sticky, it would cover the filter row and
    the page detail. On this page it scrolls away with the page until there is room for it. */
 @media (max-width: 899.98px) {

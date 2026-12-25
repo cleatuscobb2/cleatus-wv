@@ -1,0 +1,260 @@
+/*
+ * The admin's shared look, taken from the analytics page (DESIGN.md §8): night ground,
+ * panels one step lighter behind a hairline, interface words in Archivo at text width,
+ * measurements in mono. Every admin page is built from these pieces (src/admin/ui/*.tsx).
+ *
+ * Colours are palette.ts's --an-* variables, which AdminLayout sets on <body>.
+ * Written for 375px first; breakpoints 560 / 900 / 1100px. Touch targets are 40px or more.
+ */
+body.admin { background: var(--an-ground); color: var(--an-text); color-scheme: dark; font-size: 16px; }
+.ad-main { max-width: calc(86rem + 2 * clamp(1rem, 3vw, 2rem)); margin-inline: auto; }
+.ad-lede { color: var(--an-muted); }
+
+/* A page: its heading, then panels in one column with the same gap everywhere. */
+.ad-page { font-family: var(--font-display); font-stretch: 100%; line-height: 1.5; display: grid; gap: 1rem; min-width: 0; }
+.ad-page > * { min-width: 0; }
+.ad-page--narrow { max-width: 56rem; }
+.ad-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.ad-head__text { min-width: 0; }
+.ad-head__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ad-back { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--an-muted); }
+.ad-page :focus-visible, dialog.ad-dialog :focus-visible { outline: 2px solid var(--an-link); outline-offset: 2px; }
+.ad-page a, dialog.ad-dialog a { color: var(--an-link); }
+.ad-page a:hover, dialog.ad-dialog a:hover { color: var(--an-text); }
+
+.ad-sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.ad-muted { color: var(--an-muted); }
+
+/* Panels. */
+.ad-panel {
+  background: var(--an-panel); border: 1px solid var(--an-rule); padding: 0.9rem 1rem 1rem;
+  min-width: 0; overflow-wrap: anywhere;
+}
+.ad-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.6rem; margin-bottom: 0.6rem; }
+.ad-panel__title { font-size: 1.0625rem; line-height: 1.3; margin: 0; color: var(--an-text); }
+.ad-panel__count { font-size: 0.8125rem; color: var(--an-muted); }
+.ad-panel__actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.ad-note { font-size: 0.8125rem; line-height: 1.5; color: var(--an-muted); margin: 0 0 0.6rem; max-width: 70ch; }
+.ad-empty { font-size: 0.875rem; color: var(--an-muted); margin: 0.3rem 0; }
+.ad-h3 { font-size: 0.875rem; line-height: 1.3; font-weight: 500; color: var(--an-muted); margin: 0.9rem 0 0.3rem; }
+.ad-h3:first-child { margin-top: 0; }
+
+/* Layout groups. */
+.ad-two, .ad-three { display: grid; gap: 1rem; }
+.ad-two > *, .ad-three > * { min-width: 0; }
+.ad-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+@media (min-width: 900px) {
+  .ad-two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .ad-three { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+}
+
+/* Buttons. One primary action a view, in the beam's gold; everything else stays quiet. */
+.ad-btn, .btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; font-weight: 500; line-height: 1.2;
+  letter-spacing: 0; min-height: 2.5rem; padding: 0.35rem 0.9rem; cursor: pointer; border-radius: 3px; text-decoration: none;
+  color: var(--an-text); background: transparent; border: 1px solid var(--an-axis);
+  transition: border-color 150ms ease-out, color 150ms ease-out, background-color 150ms ease-out, opacity 150ms ease-out;
+}
+.ad-page a.ad-btn, dialog.ad-dialog a.ad-btn { color: var(--an-text); }
+.ad-btn:hover:not(:disabled), .btn:hover:not(:disabled),
+.ad-page a.ad-btn:hover { border-color: var(--an-link); color: var(--an-link); }
+.ad-btn:disabled, .btn:disabled { opacity: 0.45; cursor: default; }
+.ad-btn--primary, .btn--primary,
+.ad-page a.ad-btn--primary { background: var(--an-beam); border-color: var(--an-beam); color: var(--an-ground); font-weight: 600; }
+.ad-btn--primary:hover:not(:disabled), .btn--primary:hover:not(:disabled),
+.ad-page a.ad-btn--primary:hover { background: #ffd27a; border-color: #ffd27a; color: var(--an-ground); }
+.ad-btn--danger { color: var(--an-down); border-color: color-mix(in srgb, var(--an-down) 55%, transparent); }
+.ad-btn--danger:hover:not(:disabled) { color: var(--an-down); border-color: var(--an-down); }
+.ad-btn--small { min-height: 2rem; padding: 0.2rem 0.65rem; font-size: 0.8125rem; }
+/* A button that reads as a link: "remove position", "show all". */
+.ad-linkbtn {
+  font: inherit; font-size: 0.8125rem; padding: 0.15rem 0; min-height: 1.5rem; color: var(--an-link); background: none; border: 0;
+  cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.18em; transition: color 150ms ease-out;
+}
+.ad-linkbtn:hover { color: var(--an-text); }
+
+/* A choice of one: the period switch on the analytics page, as links or as buttons. */
+.ad-seg { display: inline-flex; flex-wrap: wrap; }
+.ad-seg > a, .ad-seg > button {
+  display: inline-flex; align-items: center; font: inherit; font-size: 0.875rem; min-height: 2.5rem; padding: 0.3rem 0.75rem;
+  margin-left: -1px; cursor: pointer; text-decoration: none;
+  color: var(--an-muted); background: var(--an-panel); border: 1px solid var(--an-rule);
+  transition: color 150ms ease-out, background-color 150ms ease-out;
+}
+.ad-page .ad-seg > a { color: var(--an-muted); }
+.ad-seg > :first-child { margin-left: 0; border-radius: 3px 0 0 3px; }
+.ad-seg > :last-child { border-radius: 0 3px 3px 0; }
+.ad-seg > a:hover, .ad-seg > button:hover { color: var(--an-text); }
+.ad-seg > [aria-pressed='true'], .ad-seg > [aria-current='page'],
+.ad-page .ad-seg > a[aria-current='page'] { color: var(--an-text); background: var(--an-rule); border-color: var(--an-axis); position: relative; }
+
+/* Badges and banners. */
+.ad-badge {
+  display: inline-block; font-size: 0.75rem; font-weight: 500; line-height: 1.2; padding: 0.15rem 0.45rem;
+  border: 1px solid currentColor; border-radius: 3px; color: var(--an-muted); white-space: nowrap;
+}
+.ad-badge--link { color: var(--an-link); }
+.ad-badge--warn { color: var(--an-warn); }
+.ad-badge--good { color: var(--an-up); }
+.ad-badge--poor { color: var(--an-down); }
+.ad-banner {
+  margin: 0; padding: 0.65rem 0.9rem; font-size: 0.875rem; line-height: 1.5; background: var(--an-panel);
+  border: 1px solid var(--an-rule); border-left: 3px solid var(--an-link); color: var(--an-text);
+}
+.ad-banner--error { border-left-color: var(--an-down); }
+.ad-banner--warn { border-left-color: var(--an-warn); }
+.ad-banner--good { border-left-color: var(--an-up); }
+.ad-status { font-size: 0.8125rem; line-height: 1.5; color: var(--an-muted); margin: 0; min-height: 1.25rem; }
+.ad-status--error { color: var(--an-down); }
+.ad-status--good { color: var(--an-up); }
+
+/* Form fields. 16px text in every control: anything smaller makes an iPhone zoom the page on focus. */
+.ad-field { display: block; min-width: 0; }
+.ad-label { display: block; font-size: 0.8125rem; font-weight: 500; line-height: 1.3; color: var(--an-muted); margin-bottom: 0.3rem; }
+.ad-label em { font-style: normal; font-weight: 400; }
+.ad-hint { display: block; font-size: 0.8125rem; line-height: 1.5; color: var(--an-muted); margin: 0.35rem 0 0; max-width: 70ch; }
+.ad-input {
+  display: block; width: 100%; min-width: 0; font-family: var(--font-display); font-stretch: 100%; font-size: 1rem; line-height: 1.4;
+  min-height: 2.75rem; padding: 0.5rem 0.7rem; color: var(--an-text); background: var(--an-ground);
+  border: 1px solid var(--an-axis); border-radius: 3px; transition: border-color 150ms ease-out;
+}
+textarea.ad-input { line-height: 1.55; resize: vertical; }
+select.ad-input { padding-right: 0.4rem; }
+.ad-input::placeholder { color: var(--an-muted); opacity: 1; }
+.ad-input:hover:not(:disabled) { border-color: var(--an-muted); }
+.ad-input:disabled { opacity: 0.5; }
+.ad-input[aria-invalid='true'] { border-color: var(--an-down); }
+.ad-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ad-fieldset > legend { padding: 0; }
+.ad-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.5rem; font-size: 0.875rem; cursor: pointer; }
+.ad-check input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--an-series); }
+/* A tick box drawn as a pill: tags, filters. Selected is teal, never the beam: several can be on at once. */
+.ad-pills { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ad-pill {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0.3rem 0.75rem; cursor: pointer;
+  font-size: 0.875rem; color: var(--an-muted); background: var(--an-panel); border: 1px solid var(--an-rule); border-radius: 1.25rem;
+  transition: color 150ms ease-out, border-color 150ms ease-out, background-color 150ms ease-out;
+}
+.ad-pill input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.ad-pill:hover { color: var(--an-text); }
+.ad-pill:has(input:checked) { color: var(--an-text); border-color: var(--an-series); background: color-mix(in srgb, var(--an-series) 16%, var(--an-panel)); }
+.ad-pill:has(input:focus-visible) { outline: 2px solid var(--an-link); outline-offset: 2px; }
+.ad-pill:has(input:disabled) { opacity: 0.5; cursor: default; }
+
+/* Rows: a list where each line is a thing you can open. */
+.ad-rows { list-style: none; margin: 0; padding: 0; }
+.ad-rows > li { border-top: 1px solid var(--an-rule); }
+.ad-rows > li:first-child { border-top: 0; }
+.ad-rows__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.15rem 1rem;
+  min-height: 2.75rem; padding: 0.5rem 0.4rem; border-radius: 3px; text-decoration: none; transition: background-color 150ms ease-out;
+}
+.ad-page a.ad-rows__row { color: var(--an-text); }
+a.ad-rows__row:hover { background: color-mix(in srgb, var(--an-text) 5%, transparent); }
+.ad-rows__main { min-width: 0; }
+.ad-rows__title { display: block; overflow-wrap: anywhere; }
+.ad-rows__sub { display: block; font-size: 0.8125rem; color: var(--an-muted); }
+.ad-rows__end { font-size: 0.8125rem; color: var(--an-muted); white-space: nowrap; }
+a.ad-rows__row .ad-rows__go { color: var(--an-link); }
+
+/* Tables: numbers (.is-n, td.mono) sit right. */
+.ad-table-wrap { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent; }
+.ad-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.ad-table caption { text-align: left; caption-side: top; margin: 0 0 0.3rem; color: var(--an-muted); font-size: 0.8125rem; }
+.ad-table th, .ad-table td {
+  text-align: left; padding: 0.45rem 0.75rem 0.45rem 0; border-bottom: 1px solid var(--an-rule);
+  vertical-align: top; overflow-wrap: anywhere;
+}
+.ad-table th:last-child, .ad-table td:last-child { padding-right: 0; }
+.ad-table thead th { font-size: 0.8125rem; font-weight: 500; color: var(--an-muted); }
+.ad-table tbody th { font-weight: 500; }
+.ad-table .is-n, .ad-table td.mono { text-align: right; white-space: nowrap; }
+.ad-table tbody tr:last-child > * { border-bottom: 0; }
+
+/* Headline numbers. */
+.ad-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: 1rem 1.5rem; }
+.ad-stat { min-width: 0; }
+.ad-stat__name { margin: 0; font-size: 0.9375rem; line-height: 1.3; color: var(--an-text); }
+.ad-stat__name small { font-size: 0.8125rem; color: var(--an-muted); margin-left: 0.35rem; }
+.ad-stat__figure {
+  margin: 0.2rem 0 0; font-weight: 700; font-size: var(--text-step-3); line-height: 1.1; letter-spacing: -0.01em;
+  font-variant-numeric: proportional-nums; white-space: nowrap;
+}
+.ad-stat__delta { margin: 0.25rem 0 0; font-size: 0.8125rem; line-height: 1.35; color: var(--an-muted); }
+.ad-stat__delta--up { color: var(--an-up); }
+.ad-stat__delta--down { color: var(--an-down); }
+@media (min-width: 560px) { .ad-stat__figure { font-size: var(--text-step-4); } }
+
+/* Bars: a ranked list with a thin bar under each row. */
+.ad-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.ad-bars__row { display: block; padding: 0.25rem 0.4rem 0.35rem; font-size: 0.875rem; }
+.ad-bars__text { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.ad-bars__label { min-width: 0; overflow-wrap: anywhere; }
+.ad-bars__label small { display: block; font-size: 0.75rem; color: var(--an-muted); }
+.ad-bars__n { flex: none; white-space: nowrap; }
+.ad-bars__track { display: block; height: 6px; margin-top: 0.3rem; }
+.ad-bars__fill { display: block; height: 100%; min-width: 2px; background: var(--an-series); border-radius: 0 4px 4px 0; }
+
+/* How far along something is. */
+.ad-progress { display: block; height: 6px; background: var(--an-rule); border-radius: 3px; overflow: hidden; }
+.ad-progress > span { display: block; height: 100%; background: var(--an-series); }
+
+/* Dialogs: the review before a save. .dlg-* are the names the page scripts already use. */
+dialog.ad-dialog, body.admin dialog {
+  margin: auto; /* the site's reset zeroes it, which pins a modal top-left */
+  width: min(46rem, 92vw); max-height: 85vh; padding: 1.1rem 1.25rem 1.25rem; overflow: auto;
+  font-family: var(--font-display); font-stretch: 100%; line-height: 1.5;
+  background: var(--an-panel); color: var(--an-text); border: 1px solid var(--an-axis); border-top: 3px solid var(--an-beam);
+}
+body.admin dialog::backdrop { background: rgb(6 8 11 / 0.7); }
+.ad-dialog__title, .dlg-h { font-family: var(--font-display); font-stretch: 112%; font-weight: 700; font-size: 1.3rem; line-height: 1.25; margin: 0; }
+.ad-dialog__actions, .dlg-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; }
+.dlg-list { list-style: none; margin: 0.9rem 0; padding: 0; max-height: 40vh; overflow: auto; border-top: 1px solid var(--an-rule); }
+.dlg-list li { padding: 0.45rem 0; border-bottom: 1px solid var(--an-rule); }
+.dlg-title { display: block; }
+.dlg-diff, .dlg-msg { display: block; color: var(--an-muted); font-size: 0.8125rem; margin-top: 0.1rem; }
+.dlg-err { color: var(--an-down); font-size: 0.875rem; min-height: 1em; margin: 0.6rem 0 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ad-page *, .ad-page *::before, .ad-page *::after, body.admin dialog * { transition: none !important; animation: none !important; }
+}
+
+/* Rows with a picture: trips, pictures. The picture leads; the words sit beside it. */
+.ad-media { list-style: none; margin: 0; padding: 0; }
+.ad-media > li { border-top: 1px solid var(--an-rule); }
+.ad-media > li:first-child { border-top: 0; }
+.ad-media__row {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 0.75rem 1rem; align-items: start;
+  padding: 0.9rem 0.4rem; border-radius: 3px; text-decoration: none; transition: background-color 150ms ease-out;
+}
+.ad-page a.ad-media__row { color: var(--an-text); }
+a.ad-media__row:hover { background: color-mix(in srgb, var(--an-text) 5%, transparent); }
+.ad-media__thumb { display: block; aspect-ratio: 3 / 2; background: var(--an-empty); overflow: hidden; border-radius: 2px; }
+.ad-media__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ad-media__none { display: grid; place-items: center; height: 100%; font-size: 0.75rem; color: var(--an-muted); }
+.ad-media__body { display: grid; gap: 0.25rem; min-width: 0; justify-items: start; }
+.ad-media__title { font-weight: 700; font-size: 1.0625rem; line-height: 1.3; overflow-wrap: anywhere; }
+.ad-media__meta { font-size: 0.8125rem; color: var(--an-muted); }
+.ad-media__text { font-size: 0.9375rem; line-height: 1.5; color: var(--an-muted); }
+.ad-media__end { display: none; align-self: center; font-size: 0.8125rem; color: var(--an-link); white-space: nowrap; }
+@media (min-width: 640px) {
+  .ad-media__row { grid-template-columns: 9rem minmax(0, 1fr) auto; }
+  .ad-media__end { display: block; }
+}
+
+/* What still wants doing, and the all-clear. The words carry it; the colour only helps. */
+.ad-todo { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.2rem; }
+.ad-todo li { font-size: 0.8125rem; line-height: 1.4; padding-left: 0.6rem; border-left: 2px solid var(--an-warn); }
+.ad-ok { font-size: 0.8125rem; color: var(--an-up); }
+.ad-bad { font-size: 0.875rem; color: var(--an-down); }
+
+/* The lede keeps the site's reading face, as on the analytics page: the one line of prose on a page of controls. */
+.ad-page .ad-lede { font-family: var(--font-body); line-height: 1.6; }
+
+/* The page behind a short admin page: the site's own ground is snow, which would show below the last panel. */
+html:has(> body.admin) { background: var(--color-ink); }

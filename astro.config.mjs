@@ -22,8 +22,8 @@ export default defineConfig({
   security: { allowedDomains: [{ hostname: 'cleatusandthewestvirginian.com', protocol: 'https' }] },
   integrations: [
     mdx(),
-    // React runs on /admin/analytics only; scripts/verify-build.ts fails the build if it reaches a public page.
-    react({ include: ['**/src/admin/analytics/**'] }),
+    // React draws the admin and nothing else; scripts/verify-build.ts fails the build if it reaches a public page.
+    react({ include: ['**/src/admin/**'] }),
     // The sitemap would otherwise list the admin's server routes too.
     sitemap({ filter: (page) => !/^\/(admin|api)(\/|$)/.test(new URL(page).pathname) }),
     cleatusAdmin(),

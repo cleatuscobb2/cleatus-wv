@@ -1,0 +1,29 @@
+/*
+ * What single pages need beyond the shared kit (../ui/kit.css). One block a page, named for it.
+ * A page with more than a few rules of its own gets its own file beside its view.
+ */
+
+/* Overview */
+.ov-start__hint { margin: 0.7rem 0 0; }
+.ov-all { font-size: 0.8125rem; }
+.ov-todo { list-style: none; margin: 0; padding: 0; }
+.ov-todo li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.3rem 1rem;
+  padding: 0.65rem 0.4rem; border-top: 1px solid var(--an-rule); font-size: 0.9375rem;
+}
+.ov-todo li:first-child { border-top: 0; }
+.ov-todo__n { text-align: right; }
+.ov-todo__go { grid-column: 1; font-size: 0.8125rem; }
+.ov-todo__bar { grid-column: 1 / -1; }
+
+/* Sign in */
+.si { max-width: 30rem; margin: clamp(1rem, 8vh, 5rem) auto 0; }
+.si__panel { padding: 1.4rem 1.25rem 1.5rem; }
+.si__lede { margin-bottom: 1rem; }
+.si__form { display: grid; gap: 1rem; justify-items: start; margin: 1rem 0 0; }
+.si__form .ad-field { width: 100%; }
+
+/* Trips */
+.tv-stat { margin: 0; font-size: 0.875rem; color: var(--an-muted); }
+.tv-stat .mono { color: var(--an-text); }
+.tv-new { margin: 0; }

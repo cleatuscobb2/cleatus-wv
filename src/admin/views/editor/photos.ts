@@ -1,0 +1,81 @@
+/**
+ * Adding photographs, the parts every editor does the same way: put them in the order they
+ * were taken, and send one to the server.
+ *
+ * A photograph is shrunk and re-encoded in the browser first (`prepare`, ../../photo-client.ts),
+ * which also drops its EXIF, GPS included; the server cleans it again and holds it until the
+ * save. Where the camera recorded a position it is read before that (`readExif`) and kept
+ * apart from the file. The page keeps its own loop: what it does with an uploaded photo is its
+ * own business (an entry writes a <Photo> line, a picture adds to its list).
+ */
+import { ADMIN_HEADERS, reasonOf } from '../../ui/api.ts';
+import type { PhotoFacts } from '../../photo-client.ts';
+
+export type { PhotoFacts };
+
+/** The file types the "Add photos" button offers. */
+export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
+
+/** Whether a dropped file is a photograph (a phone's HEIC often arrives with no type at all). */
+export const isPhotoFile = (f: { type: string; name: string }) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name);
+
+export interface TimedPhoto { file: File; facts: PhotoFacts }
+
+/** Capture order, as the laptop importer does; file date when there's no EXIF. */
+export async function byCapture(files: File[], read: (file: File) => Promise<PhotoFacts>): Promise<TimedPhoto[]> {
+  const timed = await Promise.all(files.map(async (file) => {
+    const facts = await read(file);
+    return { file, facts, at: facts.taken ?? file.lastModified };
+  }));
+  timed.sort((a, b) => a.at - b.at);
+  return timed.map(({ file, facts }) => ({ file, facts }));
+}
+
+/** What the server says of a photograph it has taken in and is holding. */
+export interface StagedPhoto { token: string; width: number; height: number; bytes: number }
+
+type Send = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Sends one prepared JPEG to /api/admin/photo. Throws an Error whose message is fit to show
+ * beside the photo's name: the server's own words, or that the site couldn't be reached.
+ */
+export async function sendPhoto(jpeg: Blob, send: Send = fetch): Promise<StagedPhoto> {
+  let res: Response;
+  try {
+    res = await send('/api/admin/photo', {
+      method: 'POST',
+      headers: { 'content-type': 'image/jpeg', ...ADMIN_HEADERS },
+      body: jpeg,
+    });
+  } catch (e) {
+    throw new Error(reasonOf(e));
+  }
+  const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(String(out?.error ?? `HTTP ${res.status}`));
+  return out as StagedPhoto;
+}
+
+/** What a save sends for a photograph: where it goes, the server's token, and its position and time when the camera recorded them. */
+export function photoSent(src: string, token: string, facts: PhotoFacts): { src: string; token: string; lat?: number; lng?: number; taken?: string } {
+  return {
+    src, token,
+    ...(facts.lat != null ? { lat: facts.lat, lng: facts.lng, ...(facts.taken ? { taken: new Date(facts.taken).toISOString() } : {}) } : {}),
+  };
+}
+
+/** One line of the list under the button. */
+export interface UploadRow {
+  id: number;
+  /** The file's own name. */
+  name: string;
+  /** "shrinking…", "uploading…", or why it failed. */
+  state: string;
+  bad?: boolean;
+  /** The browser's own copy, once it is uploaded. */
+  thumb?: string;
+  /** In place of `state` when it is in: each fact its own item ("added", "position saved for the map"). */
+  facts?: UploadFact[];
+}
+/** A plain word or two, or a measurement (set in mono): `{ measure: '412 KB' }`. */
+export type UploadFact = string | { measure: string };

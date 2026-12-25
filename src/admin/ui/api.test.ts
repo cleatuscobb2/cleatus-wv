@@ -61,7 +61,9 @@ test('reasonOf: a known code in plain words, a lost connection, anything else as
 // What the admin shows comes from files and from readers (titles, comments, place names). It is
 // drawn as text, never as HTML. The few files that must hold server-made HTML are named here,
 // each for one reason; nothing else may.
-const HTML_HOLDERS: Record<string, string> = {};
+const HTML_HOLDERS: Record<string, string> = {
+  'src/admin/views/editor/Preview.tsx': 'the editors\' preview pane: the site\'s own rendering of the text, made on the server by renderPreview',
+};
 const BANNED = ['dangerouslySetInnerHTML', 'innerHTML', 'outerHTML', 'insertAdjacentHTML', 'setHTML('];
 
 function walk(dir: string): string[] {

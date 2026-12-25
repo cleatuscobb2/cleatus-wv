@@ -415,7 +415,7 @@ export function grammar(opts: Options): Grammar {
 
   const card = (item: Item) => `
     <button type="button" class="gr-where" data-show title="Show where this is">
-      <span class="mono gr-label">${esc(item.label)} · ${KIND_LABEL[item.kind]}</span>
+      <span class="gr-label">${esc(item.label)} — ${KIND_LABEL[item.kind]}</span>
       <span class="gr-ctx">${esc(item.before.length >= 40 ? `…${item.before.slice(-40)}` : item.before)}<b>${esc(item.text)}</b>${esc(item.after.length >= 40 ? `${item.after.slice(0, 40)}…` : item.after)}</span>
     </button>
     ${acts(item)}`;
@@ -432,7 +432,7 @@ export function grammar(opts: Options): Grammar {
       const counts = [
         todo ? `${todo} to look at` : '',
         namesOpen ? `${namesOpen} ${namesOpen === 1 ? 'name or foreign word' : 'names or foreign words'}` : '',
-      ].filter(Boolean).join(' · ');
+      ].filter(Boolean).join(' and ');
       say([
         checked === 'stale' ? 'The text has changed since this check — check again when you’re ready.' : '',
         counts ? `${counts}.` : items.length ? 'Nothing left to look at.' : 'Nothing to fix.',

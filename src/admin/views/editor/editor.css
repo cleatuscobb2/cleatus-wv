@@ -1,0 +1,172 @@
+/*
+ * The parts the entry, picture and trip editors share (src/admin/views/editor/*.tsx): the
+ * "Where" field, adding photos, the text's problems, the formatting note, the review before a
+ * save, the bar that saves, and the preview.
+ *
+ * Dark like the rest of the admin, from the same --an-* colours (DESIGN.md §8), with one
+ * exception made on purpose: .ed-preview keeps the public site's light ground and reading type,
+ * so the preview looks like the page it previews. Light tokens appear nowhere else in this file.
+ * Written for 375px first; controls are 40px or more to the touch and 16px in every input.
+ */
+
+/* ---- Where ---- */
+.ed-where__row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.ed-where__row + .ed-where__row, .ed-found + .ed-where__row { margin-top: 0.5rem; }
+.ed-where__row > .ad-input { flex: 1 1 14rem; width: auto; }
+.ed-where__row > .ad-btn { flex: none; min-height: 2.75rem; white-space: nowrap; }
+/* Two numbers: a measurement, so the box that holds them is in mono. */
+.ad-input.ed-where__ll { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.ed-where__coords {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.9rem; margin: 0.4rem 0 0;
+  font-size: 0.875rem; line-height: 1.5; color: var(--an-text);
+}
+.ed-where__say.is-bad { color: var(--an-down); }
+.ed-where__coords a, .ed-where__coords .ad-linkbtn { display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.8125rem; }
+.ed-found {
+  list-style: none; margin: 0.5rem 0 0; padding: 0; max-height: 15rem; overflow: auto;
+  background: var(--an-ground); border: 1px solid var(--an-rule); border-radius: 3px;
+  scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent;
+}
+.ed-found[hidden] { display: none; }
+.ed-found li { padding: 0.6rem 0.7rem; border-top: 1px solid var(--an-rule); font-size: 0.875rem; color: var(--an-muted); }
+.ed-found li:first-child { border-top: 0; }
+.ed-found li:has(> button) { padding: 0; }
+.ed-found button {
+  display: block; width: 100%; min-height: 2.75rem; padding: 0.45rem 0.7rem; text-align: left; font: inherit;
+  color: var(--an-text); background: none; border: 0; cursor: pointer; transition: background-color 150ms ease-out;
+}
+.ed-found button:hover { background: color-mix(in srgb, var(--an-text) 6%, transparent); }
+.ed-found button b { font-weight: 600; }
+.ed-found button span { display: block; font-size: 0.8125rem; color: var(--an-muted); overflow-wrap: anywhere; }
+
+/* ---- Adding photos ---- */
+.ed-photos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
+.ed-photos--drop {
+  padding: 0.7rem 0.8rem; border: 1px dashed var(--an-axis); border-radius: 3px;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out;
+}
+.ed-photos--drop.is-over { border-color: var(--an-link); background: color-mix(in srgb, var(--an-link) 10%, transparent); }
+/* The file chooser lies over the whole button, unseen: a tap anywhere on it opens the phone's photos. */
+.ed-add { position: relative; }
+.ed-add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 1rem; }
+.ed-add:focus-within { outline: 2px solid var(--an-link); outline-offset: 2px; }
+.ed-photos__help { flex: 1 1 12rem; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); }
+.ed-uploads { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 0.4rem; }
+.ed-uploads li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; font-size: 0.875rem; }
+.ed-uploads img { width: 3rem; height: 2rem; object-fit: cover; border-radius: 2px; background: var(--an-empty); }
+.ed-up__name { min-width: 0; overflow-wrap: anywhere; }
+.ed-up__state { font-size: 0.8125rem; color: var(--an-muted); }
+.ed-up__state.is-ok { color: var(--an-up); }
+.ed-uploads li.is-bad .ed-up__state { color: var(--an-down); }
+
+/* ---- What is wrong with the text ---- */
+.ed-problems { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.ed-problems:not(:empty) { margin-top: 0.5rem; }
+.ed-problems li {
+  padding: 0.35rem 0.6rem; font-size: 0.875rem; line-height: 1.45; color: var(--an-text);
+  background: color-mix(in srgb, var(--an-down) 9%, var(--an-panel)); border-left: 3px solid var(--an-down);
+}
+.ed-problems button {
+  font: inherit; font-size: 0.8125rem; font-weight: 500; min-height: 2.5rem; padding: 0 0.6rem; margin-right: 0.4rem;
+  color: var(--an-down); background: none; border: 1px solid currentColor; border-radius: 3px; cursor: pointer;
+}
+
+/* ---- "Formatting" ---- */
+.ed-help { position: relative; }
+.ed-help summary { box-sizing: border-box; min-height: 2.5rem; padding: 0.7rem 0; font-size: 0.875rem; line-height: 1.25; color: var(--an-link); cursor: pointer; }
+.ed-help dl {
+  position: absolute; right: 0; z-index: 6; width: min(34rem, 80vw); margin: 0; padding: 0.9rem 1rem;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.15rem;
+  background: var(--an-panel); border: 1px solid var(--an-axis); border-radius: 3px; box-shadow: 0 8px 24px rgb(6 8 11 / 0.55);
+  font-size: 0.875rem; line-height: 1.45;
+}
+.ed-help dt { font-family: var(--font-mono); font-size: 0.75rem; color: var(--an-text); overflow-wrap: anywhere; }
+.ed-help dd { margin: 0 0 0.5rem; color: var(--an-muted); }
+.ed-help dd code { font-family: var(--font-mono); font-size: 0.75rem; color: var(--an-text); }
+.ed-help dd strong { color: var(--an-text); font-weight: 600; }
+@media (min-width: 560px) {
+  .ed-help dl { grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 0.45rem 0.9rem; }
+  .ed-help dd { margin: 0; }
+}
+
+/* ---- The review before a save ---- */
+.ed-legend { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.6rem; font-size: 0.8125rem; }
+.ed-legend span { padding: 0.05rem 0.4rem; border-radius: 2px; }
+/* Added and removed are never told apart by colour alone: one is underlined, the other struck through. */
+.ed-legend__add, .ed-diff ins {
+  color: var(--an-text); background: color-mix(in srgb, var(--an-up) 22%, transparent);
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--an-up) 75%, transparent); text-underline-offset: 0.2em;
+}
+.ed-legend__del, .ed-diff del {
+  color: var(--an-text); background: color-mix(in srgb, var(--an-down) 22%, transparent);
+  text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--an-down) 85%, transparent);
+}
+.ed-diff {
+  max-height: 55vh; overflow: auto; padding: 0.6rem 0.8rem; color: var(--an-text);
+  background: var(--an-ground); border: 1px solid var(--an-rule); border-radius: 3px;
+  font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere;
+  scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent;
+}
+.ed-diff:empty { display: none; }
+.ed-diff__ctx { color: var(--an-muted); }
+.ed-diff__gap {
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0; white-space: normal;
+  font-family: var(--font-display); font-size: 0.75rem; color: var(--an-muted);
+}
+.ed-diff__gap::before, .ed-diff__gap::after { content: ''; flex: 1; height: 1px; background: var(--an-rule); }
+.ed-diff__chg { margin: 0.15rem 0; }
+.ed-change { margin: 0 0 0.6rem; white-space: normal; font-family: var(--font-display); font-size: 0.9375rem; line-height: 1.5; }
+.ed-change__label { margin-right: 0.4rem; font-size: 0.8125rem; font-weight: 500; color: var(--an-muted); }
+.ed-change__facts { margin-top: 0.15rem; font-size: 0.875rem; color: var(--an-muted); }
+.ed-thumbs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: -0.2rem 0 0.8rem; white-space: normal; }
+.ed-thumbs img { width: 4.5rem; height: 3rem; object-fit: cover; border-radius: 2px; background: var(--an-empty); }
+.ed-nudge { margin: 0.7rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); }
+.ed-nudge .ad-linkbtn { font-size: inherit; min-height: 2.5rem; }
+
+/* ---- The bar that saves ---- */
+/* Fixed to the window, so the save is in reach wherever the writing is. .ed-foot-room keeps the
+   page's last lines clear of it: EditorFoot sets its height to the bar's own. */
+.ed-foot-room { height: 4.5rem; }
+.ed-foot {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
+  padding: 0.5rem clamp(1rem, 3vw, 2rem) calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; line-height: 1.4; color: var(--an-text);
+  background: var(--an-panel); border-top: 1px solid var(--an-axis);
+}
+.ed-foot__line { flex: 1 1 100%; }
+.ed-foot .ad-btn--primary { margin-left: auto; }
+.ed-foot__note { flex: 1 1 100%; min-width: 0; font-size: 0.8125rem; color: var(--an-muted); }
+.ed-foot__note:empty { flex: 0 0 0; }
+@media (min-width: 640px) {
+  .ed-foot__line { flex: 0 1 auto; }
+  .ed-foot .ad-btn--primary { margin-left: 0; }
+  .ed-foot__note { flex: 1 1 14rem; text-align: right; }
+}
+
+/*
+ * ---- The preview: the one light surface in the admin ----
+ * The public site's snow ground, ink text and reading type inside a hairline frame, so what is
+ * seen here is what a reader will see. The light tokens (--color-*) are allowed in this block
+ * only. The page gives it its height.
+ */
+.ed-preview {
+  overflow: auto; padding: 1rem 1.1rem; border: 1px solid var(--an-axis); border-radius: 3px;
+  background: var(--color-snow); color: var(--color-ink); color-scheme: light;
+  font-family: var(--font-body); font-size: 17px; line-height: 1.7;
+}
+@media (min-width: 481px) { .ed-preview { padding: 1.25rem 1.5rem; font-size: 19px; line-height: 1.65; } }
+.ed-preview__title { margin: 0 0 1.25rem; font-family: var(--font-display); font-weight: 700; font-size: 1.8rem; line-height: 1.15; overflow-wrap: anywhere; }
+.ed-preview__body.is-stale { opacity: 0.45; }
+/* The admin's link colour and focus ring are made for the dark ground; in here they are the site's. */
+.ad-page .ed-preview a, .ad-page .ed-preview a:hover { color: inherit; }
+.ad-page .ed-preview :focus-visible { outline-color: var(--color-rime-on-light); }
+/* The site's components carry their own scoped styles, so the preview restates them. */
+.ed-preview .photo { margin-block: 1.5rem; }
+.ed-preview .photo img { display: block; width: 100%; height: auto; background: var(--color-rule); }
+.ed-preview .photo figcaption { margin-top: 0.5rem; font-size: 0.9375rem; font-style: italic; color: var(--color-stone); }
+.ed-preview .pull { margin-block: 2rem; padding-left: 1.25rem; border-left: 3px solid var(--color-headlamp); }
+.ed-preview .pull__text { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 1.4rem; line-height: 1.28; }
+.ed-preview .pull__cite { display: block; margin-top: 0.6rem; color: var(--color-stone); font-style: normal; font-family: var(--font-mono); font-size: 0.75rem; }
+.ed-preview .note { margin-block: 1.5rem; padding: 1rem 1.15rem; background: var(--color-paper); border: 1px solid var(--color-rule); border-left: 3px solid var(--color-rime); }
+.ed-preview .note__term { margin: 0 0 0.4rem; color: var(--color-stone); font-family: var(--font-mono); font-size: 0.75rem; text-transform: uppercase; }

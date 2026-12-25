@@ -1,30 +1,39 @@
 /*
- * The grammar check (grammar-ui.ts). Global on purpose: the list and the
- * underlines are written by script, which Astro's scoped styles can't reach.
- * Used by the entry, picture and trip editors.
+ * The grammar check (grammar-ui.ts). Global on purpose: the list, the status line and the
+ * underlines are written by script. Used by the entry, picture and trip editors.
+ *
+ * Dark like the rest of the admin, from the same --an-* colours (DESIGN.md §8). One part sits
+ * on the editors' light preview and so keeps light-ground inks: the underlines (mark.gr). The
+ * card that opens under a tapped underline is an admin card laid over the preview, and is dark
+ * like the list. Each suggestion says its kind in words (its label), so the colour of its edge
+ * and underline never stands alone.
  */
-.gr-tools { display: inline-flex; align-items: baseline; gap: 0.9rem; }
+.gr-tools { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.4rem 0.9rem; }
+.gr-tools a { display: inline-flex; align-items: center; min-height: 2.5rem; font-size: 0.875rem; }
 .gr-btn {
-  font: inherit; font-family: var(--font-mono); font-size: 0.6875rem; letter-spacing: 0.04em;
-  padding: 0.3rem 0.7rem; border: 1px solid var(--color-rime-on-light); background: transparent;
-  color: var(--color-rime-on-light); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; font-weight: 500; line-height: 1.2; letter-spacing: 0;
+  min-height: 2.5rem; padding: 0.35rem 0.9rem; cursor: pointer; border-radius: 3px;
+  color: var(--an-text); background: transparent; border: 1px solid var(--an-axis);
+  transition: color 150ms ease-out, border-color 150ms ease-out;
 }
-.gr-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--color-rime) 16%, transparent); }
+.gr-btn:hover:not(:disabled) { color: var(--an-link); border-color: var(--an-link); }
 .gr-btn:disabled { opacity: 0.55; cursor: default; }
-.gr-status { margin: 0 0 0.4rem; font-size: 0.8125rem; color: var(--color-stone); }
+.gr-status { margin: 0 0 0.5rem; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); }
 .gr-status:empty { display: none; }
-.gr-status.is-bad { color: #9b1c1c; }
-.gr-about { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--color-stone); }
+.gr-status.is-bad { color: var(--an-down); }
+.gr-about { margin: 0.6rem 0 0; max-width: 70ch; font-size: 0.8125rem; line-height: 1.5; color: var(--an-muted); }
+.gr-about strong { font-weight: 600; color: var(--an-text); }
 
-/* ---- underlines in the preview ---- */
+/* ---- underlines in the preview: on the light ground, so in its inks ---- */
 mark.gr {
   background: none; color: inherit; cursor: pointer; border-radius: 2px;
   text-decoration: underline wavy var(--gr-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
   text-decoration-skip-ink: none;
 }
-mark.gr, .gr-item { --gr-ink: var(--color-rime-on-light); }
-mark.gr--spelling, mark.gr--name, .gr-item--spelling, .gr-item--name { --gr-ink: #9b1c1c; }
-mark.gr--punctuation, .gr-item--punctuation { --gr-ink: var(--color-ember); }
+mark.gr { --gr-ink: var(--color-rime-on-light); }
+mark.gr--spelling, mark.gr--name { --gr-ink: var(--an-poor); }
+mark.gr--punctuation { --gr-ink: var(--color-ember); }
 mark.gr:hover, mark.gr:focus-visible { background: color-mix(in srgb, var(--gr-ink) 14%, transparent); }
 mark.gr:focus-visible { outline: 2px solid var(--gr-ink); outline-offset: 1px; }
 mark.gr.is-flash { animation: gr-flash 1.4s ease-out; }
@@ -37,69 +46,95 @@ mark.gr.is-flash { animation: gr-flash 1.4s ease-out; }
 }
 
 /* ---- the list ---- */
-.gr-list { margin-top: 0.6rem; }
+.gr-list { margin-top: 0.75rem; }
+.gr-list[hidden] { display: none; }
 .gr-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.gr-item { --gr-ink: var(--an-link); }
+.gr-item--spelling, .gr-item--name { --gr-ink: var(--an-down); }
+.gr-item--punctuation { --gr-ink: var(--an-warn); }
 .gr-item {
-  padding: 0.55rem 0.7rem; background: var(--color-paper); border: 1px solid var(--color-rule);
-  border-left: 3px solid var(--gr-ink); font-family: var(--font-body, inherit); font-size: 0.875rem; line-height: 1.45;
-  font-style: normal; color: var(--color-ink);
+  padding: 0.6rem 0.75rem; background: var(--an-ground); border: 1px solid var(--an-rule);
+  border-left: 3px solid var(--gr-ink); border-radius: 3px;
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; line-height: 1.45; font-style: normal; font-weight: 400;
+  color: var(--an-text);
 }
-.gr-item.is-fixed, .gr-item.is-kept { border-left-color: var(--color-rule); }
+.gr-item.is-fixed, .gr-item.is-kept { border-left-color: var(--an-axis); }
 .gr-where {
-  display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  display: block; width: 100%; min-height: 2.5rem; padding: 0; border: 0; background: none; color: inherit; font: inherit;
   text-align: left; cursor: pointer;
 }
-.gr-label { display: block; font-size: 0.625rem; color: var(--color-stone); margin-bottom: 0.15rem; }
-.gr-ctx { display: block; overflow-wrap: anywhere; color: var(--color-stone); }
+/* "Text — Spelling": words, so the interface face, not the measuring one. */
+.gr-label {
+  display: block; margin-bottom: 0.15rem;
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.75rem; font-weight: 500; color: var(--an-muted);
+}
+.gr-ctx { display: block; overflow-wrap: anywhere; color: var(--an-muted); }
 .gr-ctx b {
-  color: var(--color-ink); font-weight: 600;
+  color: var(--an-text); font-weight: 600;
   text-decoration: underline wavy var(--gr-ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
 }
 .gr-item.is-fixed .gr-ctx, .gr-item.is-kept .gr-ctx { display: none; }
 .gr-msg { margin: 0.35rem 0 0; }
-.gr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; margin-top: 0.45rem; }
+.gr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin-top: 0.5rem; }
+/* A fix is one of several on a page, so it is teal like every other "one of many", never the beam. */
 .gr-fix {
-  font: inherit; font-weight: 600; min-height: 2.25rem; padding: 0.3rem 0.8rem; cursor: pointer;
-  border: 1px solid var(--color-rime-on-light); background: color-mix(in srgb, var(--color-rime) 22%, var(--color-paper));
-  color: var(--color-ink);
+  font: inherit; font-weight: 600; min-height: 2.5rem; padding: 0.3rem 0.85rem; cursor: pointer; border-radius: 3px;
+  color: var(--an-text); background: color-mix(in srgb, var(--an-series) 18%, var(--an-panel)); border: 1px solid var(--an-series);
+  transition: background-color 150ms ease-out;
 }
-.gr-fix:hover { background: color-mix(in srgb, var(--color-rime) 40%, var(--color-paper)); }
+.gr-fix:hover { background: color-mix(in srgb, var(--an-series) 32%, var(--an-panel)); }
 .gr-quiet {
-  font: inherit; font-size: 0.8125rem; min-height: 2.25rem; padding: 0.3rem 0.2rem; border: 0; background: none;
-  color: var(--color-stone); text-decoration: underline; cursor: pointer;
+  font: inherit; font-size: 0.8125rem; min-width: 2.5rem; min-height: 2.5rem; padding: 0.3rem 0.2rem; border: 0; background: none;
+  color: var(--an-link); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.18em; cursor: pointer; transition: color 150ms ease-out;
 }
-.gr-quiet:hover { color: var(--color-ink); }
-.gr-byhand { flex-basis: 100%; color: var(--color-stone); }
-.gr-byhand b { color: var(--color-ink); }
-.gr-done { margin: 0.2rem 0 0; color: var(--color-stone); }
-.gr-done del { background: color-mix(in srgb, #9b1c1c 14%, transparent); }
-.gr-done ins { background: color-mix(in srgb, var(--color-rime-on-light) 18%, transparent); text-decoration: none; }
-.gr-done b { color: var(--color-ink); }
-.gr-where:focus-visible, .gr-fix:focus-visible, .gr-quiet:focus-visible, .gr-btn:focus-visible {
-  outline: 3px solid var(--color-rime-on-light); outline-offset: 2px;
+.gr-quiet:hover { color: var(--an-text); }
+.gr-byhand { flex-basis: 100%; color: var(--an-muted); }
+.gr-byhand b { color: var(--an-text); }
+.gr-done { margin: 0.2rem 0 0; color: var(--an-muted); }
+/* What went and what came, told apart by more than colour: one struck through, the other underlined. */
+.gr-done del { color: var(--an-text); background: color-mix(in srgb, var(--an-down) 22%, transparent); text-decoration: line-through; }
+.gr-done ins {
+  color: var(--an-text); background: color-mix(in srgb, var(--an-up) 22%, transparent);
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--an-up) 75%, transparent); text-underline-offset: 0.2em;
+}
+.gr-done b { color: var(--an-text); }
+.gr-where:focus-visible, .gr-fix:focus-visible, .gr-quiet:focus-visible, .gr-btn:focus-visible, .gr-pop__close:focus-visible {
+  outline: 2px solid var(--an-link); outline-offset: 2px;
 }
 
-.gr-names, .gr-kept { margin-top: 0.6rem; font-size: 0.875rem; }
-.gr-names summary, .gr-kept summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--color-stone); padding: 0.3rem 0; }
-.gr-hint { margin: 0.2rem 0 0.5rem; font-size: 0.8125rem; color: var(--color-stone); }
-.gr-all { color: var(--color-ink); border-color: var(--color-rule); margin-bottom: 0.5rem; }
-.gr-kept ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem; }
-.gr-kept li { padding: 0.1rem 0.2rem 0.1rem 0.55rem; background: var(--color-paper); border: 1px solid var(--color-rule); }
-.gr-kept li button { font: inherit; border: 0; background: none; color: var(--color-stone); cursor: pointer; padding: 0.2rem 0.45rem; }
-.gr-kept li button:hover { color: #9b1c1c; }
+.gr-names, .gr-kept { margin-top: 0.75rem; font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; color: var(--an-text); }
+.gr-names summary, .gr-kept summary {
+  display: flex; align-items: center; min-height: 2.5rem; cursor: pointer;
+  font-family: var(--font-display); font-stretch: 100%; font-size: 0.875rem; font-weight: 500; color: var(--an-link);
+}
+.gr-hint { margin: 0.2rem 0 0.6rem; max-width: 70ch; font-size: 0.8125rem; line-height: 1.5; color: var(--an-muted); }
+.gr-all { margin-bottom: 0.6rem; }
+.gr-kept ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.gr-kept li {
+  display: inline-flex; align-items: center; padding: 0 0 0 0.7rem;
+  background: var(--an-ground); border: 1px solid var(--an-rule); border-radius: 1.25rem;
+}
+.gr-kept li button {
+  font: inherit; min-width: 2.5rem; min-height: 2.5rem; padding: 0 0.6rem; border: 0; background: none;
+  color: var(--an-muted); cursor: pointer; transition: color 150ms ease-out;
+}
+.gr-kept li button:hover { color: var(--an-down); }
 
 /* ---- the card under a tapped underline ---- */
 .gr-scroller { position: relative; }
 .gr-pop {
-  position: absolute; z-index: 4; box-sizing: border-box; padding-right: 2rem;
-  box-shadow: 0 8px 24px rgb(18 22 28 / 0.18); text-align: left;
+  position: absolute; z-index: 4; box-sizing: border-box; padding-right: 2.75rem;
+  background: var(--an-panel); border-color: var(--an-axis); border-left-color: var(--gr-ink);
+  box-shadow: 0 8px 24px rgb(6 8 11 / 0.45); text-align: left;
   /* Clear of the page's fixed bar when it is scrolled into view. */
   scroll-margin-bottom: 5.5rem;
 }
 /* The words are right above it; the card needn't repeat them. */
 .gr-pop .gr-ctx { display: none; }
-.gr-pop .gr-where { cursor: default; }
+.gr-pop .gr-where { cursor: default; min-height: 0; }
 .gr-pop__close {
-  position: absolute; top: 0.1rem; right: 0.1rem; width: 2rem; height: 2rem; border: 0; background: none;
-  font: inherit; font-size: 1.1rem; line-height: 1; color: var(--color-stone); cursor: pointer;
+  position: absolute; top: 0; right: 0; width: 2.5rem; height: 2.5rem; border: 0; background: none;
+  font: inherit; font-size: 1.2rem; line-height: 1; color: var(--an-muted); cursor: pointer; transition: color 150ms ease-out;
 }
+.gr-pop__close:hover { color: var(--an-text); }

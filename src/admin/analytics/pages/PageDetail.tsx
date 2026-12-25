@@ -5,7 +5,7 @@ import { Panel } from '../ui/Panel.tsx';
 import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
 import { useReducedMotion } from '../ui/hooks.ts';
-import { dur, fmt } from '../format.ts';
+import { dur, fmt, inPeriod } from '../format.ts';
 import { validSelection } from '../selection.ts';
 import { KIND_LABEL, defaultDevice } from './clickmap.ts';
 import { COLUMNS } from './pages-table.ts';
@@ -68,7 +68,7 @@ export default function PageDetail() {
   if (!path) body = null;
   else if (mine && sel.error && !page) body = <p className="an-empty" role="alert">{sel.error}</p>;
   else if (!page) body = <p className="an-empty">Reading the numbers…</p>;
-  else if (!views && !page.views) body = <p className="an-empty">Nothing counted for this page in the last {view.days} days.</p>;
+  else if (!views && !page.views) body = <p className="an-empty">Nothing counted for this page {inPeriod(view.days)}.</p>;
   else {
     const targets = page.targets.slice(0, 12).map((t) => ({
       key: `${t.kind}|${t.label}`, value: t.value,

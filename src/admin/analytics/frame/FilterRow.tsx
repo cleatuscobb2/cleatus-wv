@@ -1,10 +1,7 @@
 // The one row of filters above everything: the period, and the current selection as a chip.
 import { PERIODS } from '../selection.ts';
-import type { Days } from '../selection.ts';
 import { useAnalytics } from '../store.tsx';
-import { clip } from '../format.ts';
-
-const periodName = (d: Days) => (d === 365 ? '1 year' : `${d} days`);
+import { clip, periodName } from '../format.ts';
 
 export function FilterRow() {
   const { view, dispatch, label } = useAnalytics();

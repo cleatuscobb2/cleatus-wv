@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { Panel } from '../ui/Panel.tsx';
 import { Bars } from '../ui/Bars.tsx';
 import { useAnalytics } from '../store.tsx';
-import { countryName, dayLabel, fmt, sourceName } from '../format.ts';
+import { countryName, dayLabel, fmt, inPeriod, sourceName } from '../format.ts';
 import { makeGate } from '../data.ts';
 import { vercelCompare } from './panel-data.ts';
 import type { Days } from '../selection.ts';
@@ -77,19 +77,33 @@ function Body({ v }: { v: VercelResult }) {
   if (!c) {
     return (
       <Card title="Vercel has no views to show yet"
-        note={`Vercel answered, but has nothing for the last ${v.days} days. New views can take a little while to appear.`} />
+        note={`Vercel answered, but has nothing ${v.days === 1 ? 'for the last 24 hours' : inPeriod(v.days)}. New views can take a little while to appear.`} />
     );
   }
   const named = (rows: Row[], name: (k: string) => string): BarRow[] => rows.map((r) => ({ ...r, label: name(r.key) }));
   return (
     <>
-      <p className="readout an-vercel__readout">
-        <span><b className="mono">{fmt(c.theirs)}</b> Vercel's views since {dayLabel(c.first)}</span>
-        <span><b className="mono">{fmt(c.visitors)}</b> Vercel's visitors, added up by day</span>
-        <span><b className="mono">{fmt(c.ours)}</b> views on this site, same days</span>
-        <span><b className="mono">{c.apartPct}%</b> apart</span>
-      </p>
-      <p className="an-note">The two treat bots and blockers differently.</p>
+      {v.days === 1 ? (
+        // Vercel is asked for the last 24 hours; this site's day starts at its own midnight.
+        // The two windows differ, so they are not set against each other.
+        <>
+          <p className="readout an-vercel__readout">
+            <span><b className="mono">{fmt(c.theirs)}</b> Vercel's views, last 24 hours</span>
+            <span><b className="mono">{fmt(c.visitors)}</b> Vercel's visitors, added up by day</span>
+          </p>
+          <p className="an-note">These are Vercel's last 24 hours, not this site's day, so the two aren't compared here. Pick 7 days or more to see them side by side.</p>
+        </>
+      ) : (
+        <>
+          <p className="readout an-vercel__readout">
+            <span><b className="mono">{fmt(c.theirs)}</b> Vercel's views since {dayLabel(c.first)}</span>
+            <span><b className="mono">{fmt(c.visitors)}</b> Vercel's visitors, added up by day</span>
+            <span><b className="mono">{fmt(c.ours)}</b> views on this site, same days</span>
+            <span><b className="mono">{c.apartPct}%</b> apart</span>
+          </p>
+          <p className="an-note">The two treat bots and blockers differently.</p>
+        </>
+      )}
       {view.days > v.days ? (
         <p className="an-note">Vercel's numbers cover the last {v.days} days at most, because its free plan keeps one month.</p>
       ) : null}

@@ -45,10 +45,21 @@ export function change(now: number, before: number): Change {
   if (p === 0) return { dir: 'same', pct: 0 };
   return { dir: now > before ? 'up' : 'down', pct: p };
 }
+/** A period as its button names it: "1 day", "30 days", "1 year". */
+export function periodName(days: Days): string {
+  return days === 365 ? '1 year' : days === 1 ? '1 day' : `${days} days`;
+}
+/** A period as the end of a sentence: "in the last 30 days", "on this day". */
+export function inPeriod(days: number): string {
+  return days === 1 ? 'on this day' : `in the last ${days} days`;
+}
+/** Shown wherever a single day is named. It must say what TIME_ZONE in ../readers.ts says; format.test.ts holds the two together. */
+export const DAY_NOTE = 'A day here runs midnight to midnight, Pacific time.';
+
 export function changeText(c: Change, days: Days): string {
   if (c.dir === 'none') return '';
-  if (c.dir === 'new') return 'New this period';
-  const span = days === 365 ? 'the year' : `the ${days} days`;
+  if (c.dir === 'new') return days === 1 ? 'New on this day' : 'New this period';
+  const span = days === 365 ? 'the year' : days === 1 ? 'the day' : `the ${days} days`;
   const mark = c.dir === 'up' ? '▲' : c.dir === 'down' ? '▼' : '=';
   return `${mark} ${c.pct}% vs ${span} before`;
 }
@@ -61,6 +72,10 @@ function parts(day: string): { d: number; m: number; y: number } {
 export function dayLabel(day: string): string {
   const { d, m } = parts(day);
   return `${d} ${MONTHS[m]}`;
+}
+/** The day before `day`, as the same kind of string. */
+export function dayBefore(day: string): string {
+  return new Date(Date.parse(day + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10);
 }
 export function rangeLabel(a: string, b: string): string {
   if (a === b) return dayLabel(a);

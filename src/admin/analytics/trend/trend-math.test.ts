@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { niceMax, yTicks, dateTicks, linePath, nearestIndex, zoomSlice, brushRange, busiest, dateTickLabels, seriesFor, seriesState, MISMATCH } from './trend-math.ts';
+import { niceMax, yTicks, dateTicks, linePath, nearestIndex, zoomSlice, brushRange, busiest, dateTickLabels, seriesFor, seriesState, MISMATCH, dayRows } from './trend-math.ts';
 
 test('niceMax rounds up to 1, 2, 5 or 10 times a power of ten', () => {
   const cases: [number, number][] = [[0, 1], [1, 1], [7, 10], [10, 10], [12, 20], [230, 500], [501, 1000], [1000, 1000]];
@@ -93,4 +93,16 @@ test('seriesState waits while the overview for the new period is still loading',
   assert.deepEqual(seriesState(de, settled, 90, false), { series: s90 });
   // Both settled, different lengths: say so.
   assert.deepEqual(seriesState(de, settled, 30, false), { error: MISMATCH });
+});
+
+test('a single day is set beside the day before it', () => {
+  assert.deepEqual(dayRows('2026-12-25', 12, 30), [
+    { key: '2026-12-25', value: 12, label: '25 Dec, so far' },
+    { key: '2026-12-24', value: 30, label: '24 Dec' },
+  ]);
+  // The day before New Year's Day is in the year before; nothing counted, or not a number, is 0.
+  assert.deepEqual(dayRows('2027-01-01', Number.NaN, -3), [
+    { key: '2027-01-01', value: 0, label: '1 Jan, so far' },
+    { key: '2026-12-31', value: 0, label: '31 Dec' },
+  ]);
 });

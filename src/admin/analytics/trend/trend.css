@@ -4,6 +4,10 @@
  */
 .an-trend { display: grid; gap: 0.5rem; min-width: 0; }
 .an-trend__busiest, .an-trend__name { margin: 0; font-size: 0.875rem; color: var(--an-muted); }
+/* One day: two short lists of bars side by side, stacked on a phone. */
+.an-oneday { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 0.75rem 2rem; max-width: 56rem; }
+.an-oneday__set { min-width: 0; }
+.an-oneday h3.an-trend__name { font-weight: 400; margin-bottom: 0.25rem; }
 .an-trend__busiest b { font-weight: 600; color: var(--an-text); }
 
 .an-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; color: var(--an-muted); }

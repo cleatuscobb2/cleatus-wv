@@ -18,6 +18,8 @@ body.admin { background: var(--an-ground); color: var(--an-text); color-scheme: 
 .ad-head__text { min-width: 0; }
 .ad-head__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .ad-back { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--an-muted); }
+/* A 40px target for a thumb; the negative margin keeps the line where it was. */
+.ad-back a { display: inline-flex; align-items: center; min-height: 2.5rem; margin-block: -0.75rem; padding-right: 0.75rem; }
 .ad-page :focus-visible, dialog.ad-dialog :focus-visible { outline: 2px solid var(--an-link); outline-offset: 2px; }
 .ad-page a, dialog.ad-dialog a { color: var(--an-link); }
 .ad-page a:hover, dialog.ad-dialog a:hover { color: var(--an-text); }

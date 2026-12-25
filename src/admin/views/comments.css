@@ -1,0 +1,22 @@
+/* /admin/comments, beyond the kit: one card a comment, its tick box or its button beside the words. */
+.cm-list { list-style: none; margin: 0.4rem 0 0; padding: 0; }
+.cm-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.4rem; align-items: start;
+  padding: 0.7rem 0.4rem; border-top: 1px solid var(--an-rule); transition: background-color 150ms ease-out;
+}
+/* Ticked: teal, since several can be at once. The box itself says it too. */
+.cm-card--on { background: color-mix(in srgb, var(--an-series) 14%, transparent); }
+.cm-card--pub { grid-template-columns: minmax(0, 1fr); gap: 0.6rem 1rem; justify-items: start; }
+.cm-pick { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin: -0.5rem 0 0 -0.4rem; cursor: pointer; }
+.cm-pick input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--an-series); }
+.cm-main { min-width: 0; }
+.cm-meta { margin: 0 0 0.35rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.9rem; font-size: 0.9375rem; }
+.cm-meta strong { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.cm-when, .cm-on { font-size: 0.8125rem; color: var(--an-muted); }
+/* A 40px touch height that takes no room: padding on an inline link doesn't move the lines. */
+.cm-on a { padding-block: 0.8rem; }
+/* A stranger's text, shown exactly as sent: line breaks kept, nothing interpreted. */
+.cm-body { margin: 0; font-family: var(--font-body); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 640px) {
+  .cm-card--pub { grid-template-columns: minmax(0, 1fr) auto; }
+}

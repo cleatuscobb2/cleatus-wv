@@ -1,0 +1,276 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
+import {
+  conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, readFlash, retarget, reviewChanges,
+  savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug,
+  type NewTrip, type ReviewFacts,
+} from './entry-logic.ts';
+
+// ---- web addresses -----------------------------------------------------------------------
+
+test('a title is saved with single spaces and none at the ends', () => {
+  assert.equal(titleOf('  Day  one:\tthe\n walk in  '), 'Day one: the walk in');
+  assert.equal(titleOf('   '), '');
+});
+
+test('an entry web address comes from its title', () => {
+  assert.equal(slugify('A quick night layover in Taipei'), 'a-quick-night-layover-in-taipei');
+  assert.equal(slugify('  ¡Hola! Día 2 — Bogotá  '), 'hola-d-a-2-bogot');
+  assert.equal(slugify('---'), '');
+  assert.equal(slugify('x'.repeat(120)).length, 80);
+});
+
+test('a web address already used in the trip gets a number', () => {
+  assert.equal(uniqueSlug('hanoi', []), 'hanoi');
+  assert.equal(uniqueSlug('hanoi', ['hanoi']), 'hanoi-2');
+  assert.equal(uniqueSlug('hanoi', ['hanoi', 'hanoi-2', 'hanoi-3']), 'hanoi-4');
+  // No title yet: it is "entry" until there is one.
+  assert.equal(uniqueSlug('', []), 'entry');
+});
+
+test('with no title and "entry" taken the address is one the page refuses, as it always was', () => {
+  // The old page did this too: the bar then says what is wrong, and nothing can be saved until there is a title.
+  const slug = uniqueSlug('', ['entry']);
+  assert.equal(slug, '-2');
+  assert.equal(slugProblem(slug, ['entry']), 'The web address can only use a–z, 0–9 and single hyphens.');
+});
+
+test('what is wrong with a web address, in the order the page checks', () => {
+  assert.equal(slugProblem('', []), 'Give it a title (or a web address).');
+  assert.equal(slugProblem('two--hyphens', []), 'The web address can only use a–z, 0–9 and single hyphens.');
+  assert.equal(slugProblem('-leading', []), 'The web address can only use a–z, 0–9 and single hyphens.');
+  assert.equal(slugProblem('trailing-', []), 'The web address can only use a–z, 0–9 and single hyphens.');
+  assert.equal(slugProblem('hanoi', ['hanoi']), 'That web address is already used in this trip.');
+  assert.equal(slugProblem('hanoi', ['hue']), null);
+  assert.equal(slugProblem('day-2', []), null);
+});
+
+test('a trip web address is made by the same rule as the server uses', () => {
+  for (const title of [
+    'Torres del Paine 2027', 'Côte d’Ivoire & São Tomé', '  --Ünïcödé--  ', 'x'.repeat(59) + ' y z', '北京', '', 'K2 & SE Asia', 'A/B: c_d',
+    `${'ab '.repeat(19)}ab-`,
+  ]) {
+    assert.equal(tripSlugOf(title), serverTripSlugOf(title), title);
+  }
+  assert.equal(tripSlugOf('Torres del Paine 2027'), 'torres-del-paine-2027');
+  assert.equal(tripSlugOf('Côte d’Ivoire'), 'cote-d-ivoire');
+});
+
+test('a new trip takes an address nobody has used', () => {
+  assert.equal(newTripId('Japan', []), 'japan');
+  assert.equal(newTripId('Japan', ['japan']), 'japan-2');
+  assert.equal(newTripId('Japan', ['japan', 'japan-2']), 'japan-3');
+  assert.equal(newTripId('北京', []), 'trip');
+  assert.equal(newTripId('', ['trip']), 'trip-2');
+});
+
+test('what is missing from a new trip, in the order the form asks', () => {
+  const ok = { title: 'Torres del Paine 2027', shortTitle: 'Patagonia III', start: '2027-01-10', end: '2027-02-01', countries: ['CL'] };
+  assert.equal(newTripProblem(ok), null);
+  assert.equal(newTripProblem({ ...ok, end: '' }), null);
+  assert.equal(newTripProblem({ ...ok, end: ok.start }), null);
+  assert.equal(newTripProblem({ ...ok, title: '', shortTitle: '', start: '', countries: [] }), 'Give the trip a title.');
+  assert.equal(newTripProblem({ ...ok, shortTitle: 'x'.repeat(41), start: '', countries: [] }), 'That title is long for menus — give it a short name (40 characters at most).');
+  assert.equal(newTripProblem({ ...ok, shortTitle: 'x'.repeat(40) }), null);
+  assert.equal(newTripProblem({ ...ok, start: '', countries: [] }), 'When does it start?');
+  assert.equal(newTripProblem({ ...ok, end: '2027-01-09', countries: [] }), 'It ends before it starts.');
+  assert.equal(newTripProblem({ ...ok, countries: [] }), 'Add at least one country.');
+});
+
+test('a trip the form lets through is one the server takes', () => {
+  // The form's own checks are for the author's sake; the server's are the rule. What passes here must pass there.
+  const title = 'Torres del Paine 2027';
+  const trip: NewTrip = {
+    id: newTripId(title, ['patagonia']), title, shortTitle: title, dateStart: '2027-01-10', dateEnd: '2027-01-10', countries: ['CL'], summary: '',
+  };
+  assert.equal(newTripProblem({ title: trip.title, shortTitle: trip.shortTitle, start: trip.dateStart, end: '', countries: trip.countries }), null);
+  const taken = validateNewTrip(trip, ['patagonia']);
+  assert.equal(taken.id, 'torres-del-paine-2027');
+  assert.equal(taken.title, title);
+});
+
+// ---- how it felt ---------------------------------------------------------------------------
+
+test('only rated feelings are sent, as numbers, in the meters\' own order', () => {
+  const order = ['stress', 'danger', 'effort', 'awe', 'fun'];
+  assert.deepEqual(metersOf({ stress: '', danger: '', effort: '', awe: '', fun: '' }, order), {});
+  assert.equal(JSON.stringify(metersOf({ fun: '3', stress: '0', awe: '', danger: '', effort: '2' }, order)), '{"stress":0,"effort":2,"fun":3}');
+  // A box that isn't there counts as not rated.
+  assert.deepEqual(metersOf({ awe: '1' }, order), { awe: 1 });
+});
+
+// ---- photographs ---------------------------------------------------------------------------
+
+test('the next photo number is one past everything in the folder, the text and the uploads', () => {
+  assert.equal(nextNumber([], '', []), 1);
+  assert.equal(nextNumber(['01-a.jpg', '02-b.jpg', '_coords.json'], '', []), 3);
+  assert.equal(nextNumber(['01-a.jpg'], '<Photo src="/photos/t/s/07-old.jpg" caption="" />', []), 8);
+  assert.equal(nextNumber(['01-a.jpg'], '', ['/photos/t/s/04-new.jpg', '/photos/t/s/05-new.jpg']), 6);
+  assert.equal(nextNumber(['03-a.JPG'], 'see /photos/t/s/012-b.PNG" and /photos/t/s/9-c.jpg"', ['/photos/t/s/02-x.jpg']), 13);
+  // A number in the prose is not a photo.
+  assert.equal(nextNumber([], 'We walked 40 km and climbed 3000 m.', []), 1);
+});
+
+test('a photo line goes in as its own paragraph where the cursor is', () => {
+  const line = '<Photo src="/photos/t/s/01-a.jpg" caption="" />';
+  assert.deepEqual(insertAt('', 0, line), { value: `${line}\n`, caret: line.length });
+  assert.deepEqual(insertAt('First.', 6, line), { value: `First.\n\n${line}\n`, caret: 8 + line.length });
+  assert.deepEqual(insertAt('First.\n\nSecond.', 6, line), { value: `First.\n\n${line}\n\nSecond.`, caret: 8 + line.length });
+  // Space either side of the cursor is tidied away, so there is exactly one blank line each side.
+  assert.deepEqual(insertAt('First.  \n\n\n  Second.', 9, line), { value: `First.\n\n${line}\n\nSecond.`, caret: 8 + line.length });
+  assert.deepEqual(insertAt('Second.', 0, line), { value: `${line}\n\nSecond.`, caret: line.length });
+  // The cursor lands just after what went in: the next thing typed follows the photo.
+  const out = insertAt('First.\n\nSecond.', 6, line);
+  assert.equal(out.value.slice(0, out.caret), `First.\n\n${line}`);
+});
+
+test('photo paths in the text follow the entry when its address changes', () => {
+  const body = 'Text\n\n<Photo src="/photos/t/entry/01-a.jpg" caption="" />\n\n<Photo src="/photos/t/other/02-b.jpg" caption="/photos/t/entry/" />\n';
+  assert.equal(
+    retarget(body, '/photos/t/entry/', '/photos/t/hanoi/'),
+    'Text\n\n<Photo src="/photos/t/hanoi/01-a.jpg" caption="" />\n\n<Photo src="/photos/t/other/02-b.jpg" caption="/photos/t/entry/" />\n',
+  );
+  assert.equal(retarget(body, '/photos/x/', '/photos/y/'), body);
+});
+
+// ---- what a save says ----------------------------------------------------------------------
+
+test('what a save says afterwards', () => {
+  assert.equal(savedNote({}, false, true), 'Nothing needed saving.');
+  assert.equal(savedNote({ commit: 'abc1234' }, true, true), "Saved as a draft (abc1234). It isn't on the site until you untick Draft.");
+  assert.equal(savedNote({ commit: 'abc1234' }, true, false), "Saved as a draft (abc1234). It isn't on the site until you untick Draft.");
+  assert.equal(savedNote({ commit: 'abc1234' }, false, true), 'Published as abc1234. The live site updates in a minute or two.');
+  assert.equal(savedNote({ commit: 'abc1234' }, false, false), 'Saved on this laptop as abc1234. Publish from the Tags page.');
+});
+
+test('photo positions left off the map are owned up to, with why', () => {
+  assert.equal(keptNote({ commit: 'a' }), '');
+  assert.equal(keptNote({ positionsLeftOff: 0 }), '');
+  assert.equal(keptNote({ positionsLeftOff: 1 }), " One photo's position was left off the map: outside this trip's countries, or too close to home.");
+  assert.equal(keptNote({ positionsLeftOff: 3 }), " 3 photos' positions were left off the map: outside this trip's countries, or too close to home.");
+  assert.equal(
+    keptNote({ positionsLeftOff: 2, positionsLeftOffWhy: 'config' }),
+    " 2 photos' positions were left off the map: the HOME_ZONES setting can't be read, so nothing could be checked against it.",
+  );
+});
+
+test('why nothing was saved when something was in the way', () => {
+  assert.match(conflictNote(false, false), /^Nothing was saved: someone else changed this entry since the page loaded\./);
+  assert.match(conflictNote(true, false), /^Nothing was saved: an entry with that web address — or one of those photo names — already exists\./);
+  assert.match(conflictNote(true, true), /^Nothing was saved: someone has just started a trip at that web address\. Choose New trip… again/);
+  // An entry that exists is never told about a new trip.
+  assert.equal(conflictNote(false, true), conflictNote(false, false));
+});
+
+test('a new entry\'s save leaves a note for the editor it moves to', () => {
+  const at = 1_800_000_000_000;
+  const raw = flashFor(at, '/admin/entry/t/hanoi', 'Published as abc1234. The live site updates in a minute or two.');
+  assert.equal(raw, `${at}|/admin/entry/t/hanoi|Published as abc1234. The live site updates in a minute or two.`);
+  // Still on /admin/new a moment later (the dev server reloaded the page first): go on to the entry.
+  assert.deepEqual(readFlash(raw, at + 2_000, true), { kind: 'forward', href: '/admin/entry/t/hanoi' });
+  // Arrived: show it, and keep it without the address so a fresh "New entry" right after stays put.
+  const there = readFlash(raw, at + 2_000, false);
+  assert.deepEqual(there, {
+    kind: 'note', note: 'Published as abc1234. The live site updates in a minute or two.',
+    keep: `${at}||Published as abc1234. The live site updates in a minute or two.`,
+  });
+  assert.equal(there.kind === 'note' && readFlash(there.keep, at + 3_000, true).kind, 'note');
+  // Fifteen seconds on it is forgotten.
+  assert.deepEqual(readFlash(raw, at + 15_000, false), { kind: 'stale' });
+  assert.deepEqual(readFlash(raw, at + 14_999, false).kind, 'note');
+  assert.deepEqual(readFlash(null, at, true), { kind: 'stale' });
+  assert.deepEqual(readFlash('', at, false), { kind: 'stale' });
+});
+
+test('a note with a bar in it comes through whole, and only an editor address is followed', () => {
+  const at = 1_800_000_000_000;
+  const there = readFlash(flashFor(at, '/admin/entry/t/s', 'a | b | c'), at, false);
+  assert.equal(there.kind === 'note' && there.note, 'a | b | c');
+  // An address that is not an entry's editor is never gone to.
+  assert.equal(readFlash(flashFor(at, 'https://example.com/', 'x'), at, true).kind, 'note');
+  assert.equal(readFlash(flashFor(at, '/admin/pictures', 'x'), at, true).kind, 'note');
+});
+
+// ---- the review ----------------------------------------------------------------------------
+
+const tagLabel = (t: string) => ({ food: '🍜 Food', cities: '🏙️ Cities' })[t] ?? t;
+const meterLabel = (m: string) => ({ stress: '😬 Stress', fun: '🎉 Fun' })[m] ?? m;
+const base: ReviewFacts = {
+  isNew: false, title: 'Hanoi', origTitle: 'Hanoi', trip: 'vietnam', slug: 'hanoi', newTrip: null,
+  countryName: (c) => ({ VN: 'Vietnam', LA: 'Laos' })[c] ?? c,
+  tags: ['food'], cried: false, origTags: ['food'], origCried: false, tagLabel,
+  meters: { fun: 2 }, origMeters: { fun: 2 }, meterOrder: ['stress', 'fun'], meterLabel,
+  place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, origPlace: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 },
+  draft: false, origDraft: false, photos: [],
+};
+
+test('an entry with nothing changed but its text has no lines in the review', () => {
+  assert.deepEqual(reviewChanges(base), []);
+});
+
+test('each thing that changed in an entry is one line: what it was, what it is', () => {
+  const out = reviewChanges({
+    ...base,
+    title: 'Hanoi, at last', tags: ['food', 'cities'], cried: true, meters: { stress: 1, fun: 3 },
+    place: { name: 'Old Quarter' }, draft: true,
+    photos: [{ url: 'blob:a', placed: true }, { url: 'blob:b', placed: false }],
+  });
+  assert.deepEqual(out, [
+    { label: 'Title', was: 'Hanoi', now: 'Hanoi, at last' },
+    { label: 'Tags', was: '🍜 Food', now: '🍜 Food, 🏙️ Cities, Beth cried' },
+    { label: 'How it felt', was: '🎉 Fun 2', now: '😬 Stress 1, 🎉 Fun 3' },
+    { label: 'Where', was: 'Hanoi (on the map)', now: 'Old Quarter' },
+    { label: 'Status', plain: 'Draft — kept off the site' },
+    { label: 'Photos', now: '2 new', facts: ['1 with a position for the map'], thumbs: ['blob:a', 'blob:b'] },
+  ]);
+});
+
+test('nothing where there was something is said in words', () => {
+  const out = reviewChanges({ ...base, tags: [], meters: {}, place: null, origDraft: true });
+  assert.deepEqual(out, [
+    { label: 'Tags', was: '🍜 Food', now: 'none' },
+    { label: 'How it felt', was: '🎉 Fun 2', now: 'not rated' },
+    { label: 'Where', was: 'Hanoi (on the map)', now: 'nowhere' },
+    { label: 'Status', now: 'Published on the site' },
+  ]);
+});
+
+test('photos with no positions say only how many', () => {
+  assert.deepEqual(reviewChanges({ ...base, photos: [{ url: 'blob:a', placed: false }] }), [{ label: 'Photos', now: '1 new', thumbs: ['blob:a'] }]);
+});
+
+test('a new entry says where it will live, its tags and its status, whatever they are', () => {
+  const fresh: ReviewFacts = {
+    ...base, isNew: true, title: 'Hanoi', origTitle: '', tags: [], origTags: [], meters: {}, origMeters: {}, place: null, origPlace: null, draft: false,
+  };
+  assert.deepEqual(reviewChanges(fresh), [
+    { label: 'New', now: 'Hanoi', after: 'at /vietnam/hanoi/' },
+    { label: 'Tags', plain: 'none' },
+    { label: 'Status', now: 'Published on the site' },
+  ]);
+  // What it has is shown as new: nothing "was".
+  assert.deepEqual(reviewChanges({ ...fresh, tags: ['food'], meters: { fun: 3 }, place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, draft: true }), [
+    { label: 'New', now: 'Hanoi', after: 'at /vietnam/hanoi/' },
+    { label: 'Tags', plain: '🍜 Food' },
+    { label: 'How it felt', now: '🎉 Fun 3' },
+    { label: 'Where', now: 'Hanoi (on the map)' },
+    { label: 'Status', plain: 'Draft — kept off the site' },
+  ]);
+});
+
+test('a new trip is the second line, with its dates, its countries and what is still to write', () => {
+  const trip: NewTrip = { id: 'indochina-2027', title: 'Indochina 2027', shortTitle: 'Indochina', dateStart: '2027-03-01', dateEnd: '2027-04-02', countries: ['VN', 'LA'], summary: '' };
+  const fresh: ReviewFacts = {
+    ...base, isNew: true, trip: trip.id, newTrip: trip, origTitle: '', origTags: [], tags: [], meters: {}, origMeters: {}, place: null, origPlace: null,
+  };
+  const out = reviewChanges(fresh);
+  assert.deepEqual(out.map((c) => c.label), ['New', 'New trip', 'Tags', 'Status']);
+  assert.deepEqual(out[1], {
+    label: 'New trip', now: 'Indochina 2027', after: 'at /indochina-2027/',
+    facts: ['2027-03-01 → 2027-04-02', 'Vietnam, Laos', 'summary to write later'],
+  });
+  // One day, and a summary already written: just the day and the countries.
+  const day = reviewChanges({ ...fresh, newTrip: { ...trip, dateEnd: trip.dateStart, summary: 'Two sentences.' } })[1];
+  assert.deepEqual(day.facts, ['2027-03-01', 'Vietnam, Laos']);
+});

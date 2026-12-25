@@ -1,0 +1,80 @@
+/*
+ * The entry editor (src/admin/views/EntryEditor.tsx): /admin/new and /admin/entry/<trip>/<slug>.
+ *
+ * What the editors share (the "Where" field, adding photos, the preview, the review, the bar
+ * that saves) is in editor/editor.css; this is what is the entry's own. Dark, from the --an-*
+ * colours (DESIGN.md §8). Written for 375px first: title, the new entry's fields, tags, how it
+ * felt, where, the text, photos, the preview, one under the other; the text and the preview
+ * sit side by side from 900px. Every control is 40px or more to the touch and 16px to type in.
+ */
+
+/* Under the heading of an entry that exists: its trip, date and day, and the way to the live page. */
+.ee-facts { margin: -0.5rem 0 0; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); }
+.ee-facts a { display: inline-flex; align-items: center; min-height: 2.5rem; }
+
+/* The title is the one large box on the page. */
+.ad-input.ee-title { font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
+
+/* A new entry's trip, date, day, byline and web address. */
+.ee-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 0.9rem; margin-top: 0.9rem; }
+.ee-meta > :first-child, .ee-meta__slug { grid-column: 1 / -1; }
+@media (min-width: 900px) {
+  .ee-meta { grid-template-columns: minmax(0, 1.4fr) 11rem 7rem 8rem minmax(0, 2fr); align-items: end; }
+  .ee-meta > :first-child, .ee-meta__slug { grid-column: auto; }
+}
+/* "/trip/" and the box after it read as one field. A long trip address must not push the page wider than a phone. */
+.ee-slug {
+  display: flex; align-items: center; min-width: 0; background: var(--an-ground); border: 1px solid var(--an-axis); border-radius: 3px;
+  transition: border-color 150ms ease-out;
+}
+.ee-slug:hover { border-color: var(--an-muted); }
+.ee-slug__prefix {
+  flex: 0 1 auto; min-width: 0; max-width: 55%; padding-left: 0.7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 1rem; color: var(--an-muted);
+}
+.ee-slug .ad-input { flex: 1 1 6rem; min-width: 6rem; padding-left: 0.1rem; border: 0; background: none; }
+
+/* Tags. The tick says "on" in more than colour, as it always has. */
+.ee-tags .ad-pill i, .ee-meter i { font-style: normal; }
+.ee-tags .ad-pill:has(input:checked) > span::before { content: '✓ '; }
+.ee-cried { margin-left: 0.6rem; }
+
+/* How it felt: one small list to a feeling. */
+.ee-feel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.8rem; }
+@media (min-width: 560px) { .ee-feel { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); } }
+.ee-meter { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.875rem; color: var(--an-text); }
+
+/* The text and its preview. */
+.ee-panes { display: grid; gap: 1rem; }
+.ee-panes > * { min-width: 0; }
+@media (min-width: 900px) { .ee-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+/* The text as it is stored, so in the face that shows every mark: mono, as it has always been. */
+.ad-input.ee-body {
+  height: 60vh; min-height: 22rem; padding: 0.8rem 0.9rem;
+  font-family: var(--font-mono); font-size: 1rem; line-height: 1.6; tab-size: 2;
+}
+.ee-pane .ed-preview { height: 60vh; min-height: 22rem; }
+@media (min-width: 900px) {
+  .ad-input.ee-body, .ee-pane .ed-preview { height: calc(100vh - 22rem); }
+}
+.ee-pane .ed-photos { margin-top: 0.6rem; }
+
+/* "New trip": a small form over the page. */
+.ee-nt__lede { margin: 0.4rem 0 1rem; font-size: 0.9375rem; line-height: 1.5; color: var(--an-muted); }
+.ee-nt__lede strong { font-weight: 600; color: var(--an-text); }
+.ee-nt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.8rem 1rem; }
+@media (min-width: 560px) { .ee-nt { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ee-nt__wide { grid-column: 1 / -1; }
+.ee-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.ee-chips:not(:empty) { margin-bottom: 0.5rem; }
+.ee-chips li {
+  display: inline-flex; align-items: center; padding-left: 0.75rem; font-size: 0.875rem; color: var(--an-text);
+  background: var(--an-ground); border: 1px solid var(--an-rule); border-radius: 1.25rem;
+}
+.ee-chips button {
+  min-width: 2.5rem; min-height: 2.5rem; padding: 0; font: inherit; font-size: 1.1rem; line-height: 1;
+  color: var(--an-muted); background: none; border: 0; border-radius: 1.25rem; cursor: pointer; transition: color 150ms ease-out;
+}
+.ee-chips button:hover { color: var(--an-down); }
+.ee-nt__addr { margin: 0; font-size: 0.8125rem; color: var(--an-muted); }
+.ee-nt__addr span { color: var(--an-text); overflow-wrap: anywhere; }

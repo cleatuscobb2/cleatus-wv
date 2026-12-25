@@ -298,5 +298,15 @@ night surfaces everywhere; the public pages are untouched.
 - **Text, not HTML.** What the admin shows comes from files and from readers. It is drawn as
   text; the editor preview is the only place server-made HTML is put on the page, in one
   named file (`src/admin/ui/api.test.ts` keeps the list).
+- **The three editors** (entry, trip, picture) are built from the same parts, in
+  `src/admin/views/editor`: the place box and its position checks, photo adding, the grammar
+  check, the preview, the list of problems, and the review of changes before a save.
+  - **The bar at the foot** stays on screen. It says where things stand in one line (unsaved
+    changes, a problem to fix, a position still being checked) and holds the one gold button.
+  - **Review before a save.** The gold button opens a list of what will change, struck
+    through and underlined as well as coloured; the save itself is in that dialog.
+  - **Typed text is the box's own.** The long text boxes are not redrawn per key, and what
+    was typed before the script arrived is kept (`kept-typing.ts`): React would otherwise
+    put the saved text back when it wakes the page.
 - §7's rules hold here as everywhere: mono means a measurement, no trailing arrows, no
   facts joined with middle dots.

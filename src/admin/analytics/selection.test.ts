@@ -51,13 +51,17 @@ test('decodeHash', () => {
   assert.deepEqual(decodeHash('#days=7&country=DE'), { days: 7, sel: { kind: 'country', key: 'DE' }, zoom: null });
   assert.deepEqual(decodeHash(''), INITIAL);
   assert.equal(decodeHash('#days=12').days, 30);
+  assert.equal(decodeHash('#days=1').days, 1);
+  assert.equal(decodeHash('#days=0').days, 30);
+  assert.equal(decodeHash('#days=1.5').days, 30);
+  assert.equal(encodeHash(V({ days: 1, sel: null })), 'days=1');
   assert.equal(decodeHash('#country=de').sel, null);
   assert.deepEqual(decodeHash('#days=90&tab=heat&page=/k2/day-9/&device=phone'), { days: 90, sel: { kind: 'page', key: '/k2/day-9/' }, zoom: null });
   assert.equal(decodeHash('#page=/admin/').sel, null);
   assert.deepEqual(decodeHash('#source=%28direct%29').sel, { kind: 'source', key: '(direct)' });
   assert.deepEqual(decodeHash('#page=/a/&country=DE').sel, { kind: 'page', key: '/a/' });
   assert.doesNotThrow(() => decodeHash('#days=30&page=%E0%A4%A'));
-  for (const v of [V({ days: 7, sel: { kind: 'country', key: 'DE' } }), V({ days: 365, sel: { kind: 'source', key: '(direct)' } }), V({ days: 90, sel: { kind: 'page', key: '/k2/day-9/' } })]) {
+  for (const v of [V({ days: 1, sel: { kind: 'page', key: '/k2/day-9/' } }), V({ days: 7, sel: { kind: 'country', key: 'DE' } }), V({ days: 365, sel: { kind: 'source', key: '(direct)' } }), V({ days: 90, sel: { kind: 'page', key: '/k2/day-9/' } })]) {
     assert.deepEqual(decodeHash(encodeHash(v)), { ...v, zoom: null });
   }
 });

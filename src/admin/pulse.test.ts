@@ -49,7 +49,7 @@ test('a series has exactly as many days as the overview, for every period', () =
   // readOverview and readReport draw the period from periodWindows(n).current, readSeries the same,
   // and seriesFrom keeps one point per current day; the page draws a series only when they match.
   for (const now of [new Date('2026-12-22T00:00:01Z'), new Date('2026-12-22T23:59:59Z'), new Date('2024-03-01T12:00:00Z')]) {
-    for (const n of [7, 30, 90, 365]) {
+    for (const n of [1, 7, 30, 90, 365]) {
       const { current, previous } = periodWindows(n, now);
       assert.equal(current.length, n, `current ${n}`);
       assert.equal(previous.length, n, `previous ${n}`);

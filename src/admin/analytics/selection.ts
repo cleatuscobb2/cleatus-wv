@@ -1,5 +1,6 @@
-export const PERIODS = [7, 30, 90, 365] as const;
-export type Days = 7 | 30 | 90 | 365;
+// 1 is the day in progress alone: the newest of the site's days (see TIME_ZONE in ../readers.ts).
+export const PERIODS = [1, 7, 30, 90, 365] as const;
+export type Days = 1 | 7 | 30 | 90 | 365;
 export type SelKind = 'country' | 'source' | 'page';
 export type Sel = { kind: SelKind; key: string };
 export type Selection = Sel | null;

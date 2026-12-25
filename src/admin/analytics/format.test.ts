@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fmt, compact, dur, pct, change, changeText, dayLabel, rangeLabel, countryName, langName, sourceName, clip, withUnit } from './format.ts';
+import { fmt, compact, dur, pct, change, changeText, dayLabel, dayBefore, rangeLabel, countryName, langName, sourceName, clip, withUnit, periodName, inPeriod, DAY_NOTE } from './format.ts';
+import { PERIODS } from './selection.ts';
+import { TIME_ZONE } from '../readers.ts';
 
 test('fmt, compact, dur, pct', () => {
   assert.equal(fmt(1284), '1,284');
@@ -31,6 +33,23 @@ test('changeText', () => {
   assert.equal(changeText({ dir: 'same', pct: 0 }, 30), '= 0% vs the 30 days before');
   assert.equal(changeText({ dir: 'new' }, 30), 'New this period');
   assert.equal(changeText({ dir: 'none' }, 30), '');
+  // One day is compared with one day.
+  assert.equal(changeText({ dir: 'up', pct: 12 }, 1), '▲ 12% vs the day before');
+  assert.equal(changeText({ dir: 'down', pct: 40 }, 1), '▼ 40% vs the day before');
+  assert.equal(changeText({ dir: 'new' }, 1), 'New on this day');
+  assert.equal(changeText({ dir: 'none' }, 1), '');
+});
+
+test('every period has a name, and a single day reads as one', () => {
+  assert.deepEqual(PERIODS.map(periodName), ['1 day', '7 days', '30 days', '90 days', '1 year']);
+  assert.equal(inPeriod(1), 'on this day');
+  assert.equal(inPeriod(30), 'in the last 30 days');
+  assert.equal(dayBefore('2026-12-25'), '2026-12-24');
+  assert.equal(dayBefore('2027-01-01'), '2026-12-31');
+  assert.equal(dayBefore('2024-03-01'), '2024-02-29');
+  // The note on the single-day view names the zone the counter's days are cut in.
+  assert.equal(TIME_ZONE, 'America/Los_Angeles');
+  assert.match(DAY_NOTE, /Pacific time/);
 });
 
 test('days and names', () => {

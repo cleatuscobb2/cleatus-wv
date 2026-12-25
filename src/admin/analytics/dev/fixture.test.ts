@@ -10,7 +10,7 @@ test('makeOverview is deterministic', () => {
 });
 
 test('every breakdown adds up to the views', () => {
-  for (const d of [7, 30, 90, 365] as const) {
+  for (const d of [1, 7, 30, 90, 365] as const) {
     const o = makeOverview(d, { end });
     assert.ok(o.views > 0);
     assert.equal(o.days.length, d);

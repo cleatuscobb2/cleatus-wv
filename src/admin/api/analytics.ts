@@ -14,7 +14,8 @@ import { readVercel } from '../vercel-analytics.ts';
 
 export const prerender = false;
 
-const RANGES = [7, 30, 90, 365];
+// The same list as PERIODS in ../analytics/selection.ts; 1 is the day in progress alone.
+const RANGES = [1, 7, 30, 90, 365];
 
 export const GET: APIRoute = async ({ request, url }) => {
   const blocked = guard(request);

@@ -1,4 +1,5 @@
 // Geometry for the trend chart: the axis, the line, the crosshair, the brush and zoom.
+import { dayBefore, dayLabel } from '../format.ts';
 
 export type TrendPoint = { day: string; views: number; visitors?: number };
 
@@ -89,6 +90,19 @@ export function seriesFor<S extends { kind: string; key: string; days: unknown[]
   if (series.kind !== sel.kind || series.key !== sel.key) return null;
   if (!Array.isArray(series.days) || series.days.length !== periodDays) return null;
   return series;
+}
+
+/**
+ * A single day beside the day before it, as two rows of bars. The day itself is still in
+ * progress, so its row says "so far"; a count that isn't a number shows as 0.
+ */
+export function dayRows(day: string, now: number, before: number): { key: string; value: number; label: string }[] {
+  const n = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
+  const prev = dayBefore(day);
+  return [
+    { key: day, value: n(now), label: `${dayLabel(day)}, so far` },
+    { key: prev, value: n(before), label: dayLabel(prev) },
+  ];
 }
 
 export const MISMATCH = "These numbers didn't line up. Try again.";

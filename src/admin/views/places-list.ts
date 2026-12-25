@@ -78,7 +78,20 @@ export async function search(q: string, names: Names, get: (url: string) => Prom
  */
 export function searchLine(whole: string, names: Names, get?: (url: string) => Promise<Response>): Promise<Hit[]> {
   if (looksLikePosition(whole)) return Promise.resolve([]);
-  return search(parseLine(whole).q, names, get);
+  const { q } = parseLine(whole);
+  // A name has a letter in it. A line of digits alone is half of something else.
+  if (!/\p{L}/u.test(q)) return Promise.resolve([]);
+  return search(q, names, get);
+}
+
+/**
+ * Which pasted lines may go to the place search at all. A position can arrive over two lines
+ * ("21.0285", then "105.8542"), and each half alone looks harmless: so every line is also read
+ * together with the one before it and the one after it, and both halves are held back.
+ */
+export function searchable(lines: readonly string[]): boolean[] {
+  const pair = (i: number) => i >= 0 && i + 1 < lines.length && looksLikePosition(`${lines[i]}\n${lines[i + 1]}`);
+  return lines.map((line, i) => !looksLikePosition(line) && !pair(i - 1) && !pair(i));
 }
 
 /** A line with its matches: the first one picked, and ticked if there is one. */
@@ -142,7 +155,7 @@ const toAdd = (w: Work): Hand[] => w.rows.map((k) => k.it).filter((r) => r.keep 
 export const next = (w: Work): Hand[] => [...w.hand.map((k) => k.it), ...toAdd(w)];
 
 /** What a save would do, in words, and whether there is one to make. */
-export function pending(w: Work, saved: readonly Hand[]): { text: string; bad: boolean; canSave: boolean } {
+export function pending(w: Work, saved: readonly Hand[]): { text: string; bad: boolean; canSave: boolean; dirty: boolean } {
   const hand = w.hand.map((k) => k.it);
   const adding = toAdd(w).length;
   const ids = new Set(hand.map((p) => p.id));
@@ -160,6 +173,8 @@ export function pending(w: Work, saved: readonly Hand[]): { text: string; bad: b
       : parts.length ? `Will ${parts.join(', ')}.` : 'No changes.',
     bad: bad.length > 0,
     canSave: parts.length > 0 && !bad.length,
+    // Something would be lost by leaving, whether or not it can be saved as it stands.
+    dirty: parts.length > 0,
   };
 }
 

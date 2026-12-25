@@ -1,7 +1,7 @@
 // /admin/places — paste a list of places, tick the right matches, and save them all to the map at once.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { AdminError, Button, Check, Empty, Page, Panel, Select, Status, TextArea, TextInput, adminPost, reasonOf } from '../ui/index.ts';
-import { ccOf, foundFor, inOrder, nearby, next, pending, searchLine, startWork, work } from './places-list.ts';
+import { ccOf, foundFor, inOrder, nearby, next, pending, searchLine, searchable, startWork, work } from './places-list.ts';
 import type { Act, Found, FromEntry, Hand, Names } from './places-list.ts';
 
 const EXAMPLE = 'Prague, Czech Republic 1988\nKyoto, Japan 2023-01\nLuang Prabang 2007 — the night market\nCozumel, Mexico (dive)';
@@ -45,7 +45,8 @@ export default function Places({ hosted, version, hand: saved, fromEntries, know
     history.replaceState(null, '', '/admin/places');
   }, []);
 
-  const unsaved = plan.canSave && !finding;
+  // Asked about whenever leaving would lose something: also while a year still needs fixing, or a search is running.
+  const unsaved = plan.dirty;
   useEffect(() => {
     if (!unsaved) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -63,11 +64,13 @@ export default function Places({ hosted, version, hand: saved, fromEntries, know
     if (!lines.length) { box.current?.focus(); return; }
     setFinding(true);
     const fresh: Found[] = [];
+    // Decided for every line before the first request: a position pasted over two lines is searched for by neither.
+    const ok = searchable(lines);
     // Nominatim's usage policy: about one search a second, started by a person.
     for (let i = 0; i < lines.length; i++) {
       setStatus(`Finding ${i + 1} of ${lines.length}…`);
-      fresh.push(foundFor(lines[i], await searchLine(lines[i], names)));
-      if (i < lines.length - 1) await wait(1100);
+      fresh.push(foundFor(lines[i], ok[i] ? await searchLine(lines[i], names) : []));
+      if (ok[i] && i < lines.length - 1) await wait(1100);
     }
     act({ do: 'found', fresh, fromEntries });
     setStatus(`Found ${fresh.filter((r) => r.hits.length).length} of ${lines.length}. Untick any you don't want, then save.`);
@@ -87,8 +90,7 @@ export default function Places({ hosted, version, hand: saved, fromEntries, know
       setError(e instanceof AdminError && e.status === 409
         ? 'Nothing was saved: the list changed since this page loaded. Copy your new places, reload, and paste them again.'
         : `Nothing was saved: ${reasonOf(e)}`);
-    } finally {
-      setSaving(false);
+      setSaving(false); // after a save that worked the button stays off: the page is on its way to reloading
     }
   }
 

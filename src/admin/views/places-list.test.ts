@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { foundFor, inOrder, nearby, next, parseLine, pending, search, searchLine, startWork, work } from './places-list.ts';
+import { foundFor, inOrder, nearby, next, parseLine, pending, search, searchLine, searchable, startWork, work } from './places-list.ts';
 import type { Hand, Hit } from './places-list.ts';
 
 const names = { VN: 'Vietnam', LA: 'Laos', JP: 'Japan' };
@@ -38,6 +38,20 @@ test('a position split by a dash, a year or a dive mark never reaches the place 
   assert.equal(asked, 1);
 });
 
+test('a position pasted over two lines is searched for by neither line', async () => {
+  assert.deepEqual(searchable(['Hanoi, Vietnam 2019', '21.0285', '105.8542', 'Hue']), [true, false, false, true]);
+  assert.deepEqual(searchable(['Lat: 21.0285', 'Lng: 105.8542']), [false, false]);
+  assert.deepEqual(searchable(['21.0285,', '105.8542', 'Luang Prabang 2007']), [false, false, true]);
+  // Years and ordinary names side by side are still names.
+  assert.deepEqual(searchable(['Hanoi 2019', 'Hue 2019', 'Lisbon 2019-04', 'Route 66']), [true, true, true, true]);
+  assert.deepEqual(searchable([]), []);
+  // A line with no letter in its name is not a name, whatever sits beside it.
+  let asked = 0;
+  const get = async () => { asked++; return new Response('[]'); };
+  for (const line of ['21.0285', '105', '2019', '(dive)', '12 - 2019']) assert.deepEqual(await searchLine(line, names, get), [], line);
+  assert.equal(asked, 0);
+});
+
 test('the search keeps known countries and treats a failure as nothing found', async () => {
   const odd = { ...hanoi, address: { country_code: 'zz' } };
   assert.deepEqual(await search('Hanoi', names, reply([odd, hanoi, { ...hanoi, address: undefined }])), [hanoi]);
@@ -55,7 +69,7 @@ test('nearby names an entry first, then the list, within 25 km', () => {
 
 test('found places are ticked unless already on the map, and only ticked ones are sent', () => {
   let w = startWork(stored);
-  assert.deepEqual(pending(w, stored), { text: 'No changes.', bad: false, canSave: false });
+  assert.deepEqual(pending(w, stored), { text: 'No changes.', bad: false, canSave: false, dirty: false });
   w = work(w, { do: 'found', fresh: [foundFor('Hanoi 2019 - pho', [hanoi, hue]), foundFor('Nowhere', [])], fromEntries: [] });
   assert.equal(pending(w, stored).text, 'Will add 1.');
   assert.deepEqual(next(w), [...stored, { name: 'Hanoi', country: 'VN', lat: 21.0285, lng: 105.8542, when: '2019', note: 'pho' }]);
@@ -74,9 +88,10 @@ test('pending counts removals and changes, and a bad year stops the save', () =>
   let w = startWork(stored);
   w = work(w, { do: 'hand', key: 0, set: { note: 'tubing' } });
   w = work(w, { do: 'dropHand', key: 1 });
-  assert.deepEqual(pending(w, stored), { text: 'Will remove 1, change 1.', bad: false, canSave: true });
+  assert.deepEqual(pending(w, stored), { text: 'Will remove 1, change 1.', bad: false, canSave: true, dirty: true });
   w = work(w, { do: 'hand', key: 0, set: { when: '2007-13' } });
-  assert.deepEqual(pending(w, stored), { text: 'Fix the year on Vang Vieng — YYYY or YYYY-MM.', bad: true, canSave: false });
+  // Not saveable as it stands, and still something to lose by leaving.
+  assert.deepEqual(pending(w, stored), { text: 'Fix the year on Vang Vieng — YYYY or YYYY-MM.', bad: true, canSave: false, dirty: true });
   w = work(w, { do: 'hand', key: 0, set: { when: '2007', note: undefined } });
   assert.equal(pending(w, stored).text, 'Will remove 1.');
 });

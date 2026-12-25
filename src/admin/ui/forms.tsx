@@ -32,20 +32,20 @@ export function Select({ className, ref, ...rest }: SelectHTMLAttributes<HTMLSel
 }
 
 /** A tick box with its words beside it. */
-export function Check({ label, className, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode }) {
+export function Check({ label, className, ref, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode; ref?: Ref<HTMLInputElement> }) {
   return (
     <label className={join('ad-check', className)}>
-      <input type="checkbox" {...rest} />
+      <input type="checkbox" ref={ref} {...rest} />
       <span>{label}</span>
     </label>
   );
 }
 
 /** A tick box drawn as a pill, for a set where several can be on: tags. Wrap a group in `<Pills>`. */
-export function Pill({ label, className, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode }) {
+export function Pill({ label, className, ref, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode; ref?: Ref<HTMLInputElement> }) {
   return (
     <label className={join('ad-pill', className)}>
-      <input type="checkbox" {...rest} />
+      <input type="checkbox" ref={ref} {...rest} />
       <span>{label}</span>
     </label>
   );

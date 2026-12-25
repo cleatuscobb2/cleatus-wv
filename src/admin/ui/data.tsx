@@ -116,17 +116,17 @@ export function MediaRows({ items, empty = 'Nothing here yet.' }: { items: Media
       {items.map((m) => {
         const inner = (
           <>
-            <span className="ad-media__thumb">
+            <div className="ad-media__thumb">
               {m.thumb
                 ? <img src={m.thumb} alt="" loading="lazy" decoding="async" />
                 : <span className="ad-media__none">{m.noThumb ?? 'No picture'}</span>}
-            </span>
-            <span className="ad-media__body">
-              <span className="ad-media__title">{m.title}</span>
-              {m.meta ? <span className="ad-media__meta">{m.meta}</span> : null}
+            </div>
+            <div className="ad-media__body">
+              <div className="ad-media__title">{m.title}</div>
+              {m.meta ? <div className="ad-media__meta">{m.meta}</div> : null}
               {m.children}
-            </span>
-            {m.end ? <span className="ad-media__end ui" aria-hidden="true">{m.end}</span> : null}
+            </div>
+            {m.end ? <div className="ad-media__end ui" aria-hidden="true">{m.end}</div> : null}
           </>
         );
         return <li key={m.key}>{m.href ? <a className="ad-media__row" href={m.href}>{inner}</a> : <div className="ad-media__row">{inner}</div>}</li>;

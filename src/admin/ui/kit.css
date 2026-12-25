@@ -258,3 +258,13 @@ a.ad-media__row:hover { background: color-mix(in srgb, var(--an-text) 5%, transp
 
 /* The page behind a short admin page: the site's own ground is snow, which would show below the last panel. */
 html:has(> body.admin) { background: var(--color-ink); }
+
+/* On a phone the picture shrinks to a marker beside the title, and the words below it take the full width. */
+@media (max-width: 639.98px) {
+  .ad-media__row { grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.3rem 0.8rem; }
+  .ad-media__body { display: contents; }
+  .ad-media__thumb { grid-row: span 2; }
+  .ad-media__title { grid-column: 2; align-self: end; }
+  .ad-media__meta { grid-column: 2; align-self: start; }
+  .ad-media__body > :not(.ad-media__title):not(.ad-media__meta) { grid-column: 1 / -1; }
+}

@@ -265,10 +265,38 @@ and trailing arrows were defaults rather than choices, and those are what this p
 
 ## 8. Admin analytics
 
-The admin analytics page is the one dark, data-dense page; it breaks §6.4's counter ban on purpose.
+The admin analytics page is the dark, data-dense page; it breaks §6.4's counter ban on purpose.
+Since December 2026 the rest of the admin wears its look too (§9).
 
 - **Surfaces.** Page ground `#12161c`, panels `#171c23` with a 1px `#2a323c` border. Text `#edf1f3`, secondary text `#7b8592`, clickable text rime `#7fd8e8`.
 - **Colour roles** (`VIZ` in `src/admin/analytics/palette.ts`, exposed as `--an-*`): `series` teal for the one thing plotted, `context` grey for comparison and de-emphasis, a five-step `heat` ramp for intensity, and `good`/`warn`/`poor` for status (always with an icon and a label), `up`/`down` for a change on the period before (with ▲/▼), and `hot`, the click map's red, drawn only over the light page preview.
 - **Headlamp.** Gold `#ffc24b` marks only the current selection: the chip, the selected row, bar, node or globe dots. Never decoration.
 - **Count-up.** The KPI numbers count up over 700ms with an ease-out, once per change of value. This overrides §6.4's counter ban for this page only; `prefers-reduced-motion` turns it off.
 - **Changing colours.** Edit `palette.ts` only, then re-check with the dataviz skill's `scripts/validate_palette.js` (dark mode, surface `#171c23`).
+
+## 9. The admin
+
+Andy asked for every admin page to look and feel like the analytics page, built from React
+components (December 2026). The admin is the instrument side of the site, so it takes the
+night surfaces everywhere; the public pages are untouched.
+
+- **One kit.** `src/admin/ui` holds the building blocks (`Page`, `Panel`, buttons, the
+  one-of-several switch, fields, rows, bars, figures, `Dialog`) and `kit.css` draws them.
+  A page is a React component in `src/admin/views`; its `.astro` route only checks the
+  session, reads the content and hands over plain facts. A page with nothing to do is drawn
+  on the server and sends no script.
+- **Surfaces and colour.** §8's, from `palette.ts`, set on `<body>` by `AdminLayout`. No
+  light-theme token appears in an admin view.
+- **The one light surface** is an editor's preview: it shows the page as readers will see
+  it, so it keeps the snow ground and the reading type inside a hairline frame.
+- **Gold is one thing.** The primary button of a view (Save, Publish), or the current
+  selection. States that can be on several at once (ticked tags, chosen rows) are teal.
+- **Type.** Interface words in Archivo at text width (`.ui` for headings and buttons), mono
+  for measurements, and the page's lede in the reading face, as on the analytics page.
+- **Touch.** Written for 375px first. Anything tapped is 40px tall or more; every field is
+  16px text, so a phone never zooms on focus.
+- **Text, not HTML.** What the admin shows comes from files and from readers. It is drawn as
+  text; the editor preview is the only place server-made HTML is put on the page, in one
+  named file (`src/admin/ui/api.test.ts` keeps the list).
+- §7's rules hold here as everywhere: mono means a measurement, no trailing arrows, no
+  facts joined with middle dots.

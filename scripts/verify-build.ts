@@ -13,7 +13,7 @@
  *   - a static HTML page links to /admin (the owners' Edit button must build its
  *     address in the browser, so no crawler is ever pointed at the admin)
  *   - a public page loads React, inline or through any /_astro chunk it reaches
- *     (React belongs to /admin/analytics only), or the check can no longer see React
+ *     (React draws the admin and nothing else), or the check can no longer see React
  *   - the analytics dev fixture reaches /_astro
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -79,8 +79,8 @@ for (const f of htmlFiles) {
   }
 }
 
-// React is for /admin/analytics only (a server route, so none of its HTML is in
-// STATIC). No public page may load it, directly or through any chunk it imports.
+// React is for the admin only (server routes, so none of their HTML is in STATIC).
+// No public page may load it, directly or through any chunk it imports.
 const ASTRO = join(STATIC, '_astro');
 const assets: ReadonlySet<string> = new Set(existsSync(ASTRO) ? readdirSync(ASTRO).filter((f) => /\.m?js$/.test(f)) : []);
 const texts = new Map<string, string>();

@@ -5,7 +5,7 @@
 
 /* Overview */
 .ov-start__hint { margin: 0.7rem 0 0; }
-.ov-all { font-size: 0.8125rem; }
+.ov-all { font-size: 0.8125rem; display: inline-flex; align-items: center; min-height: 2.5rem; }
 .ov-todo { list-style: none; margin: 0; padding: 0; }
 .ov-todo li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.3rem 1rem;
@@ -13,7 +13,8 @@
 }
 .ov-todo li:first-child { border-top: 0; }
 .ov-todo__n { text-align: right; }
-.ov-todo__go { grid-column: 1; font-size: 0.8125rem; }
+.ov-todo__go { grid-column: 1; justify-self: start; font-size: 0.8125rem; }
+a.ov-todo__go { display: inline-flex; align-items: center; min-height: 2.5rem; }
 .ov-todo__bar { grid-column: 1 / -1; }
 
 /* Sign in */

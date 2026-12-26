@@ -12,7 +12,7 @@ import { esc } from './map-kit.ts';
 
 export interface CameoPhoto {
   lat: number; lng: number; caption: string; when: string; place: string; icon?: string;
-  media: { src: string; thumb?: string; poster?: string; video?: boolean }[];
+  media: { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean }[];
 }
 
 interface Group<P> { lat: number; lng: number; posts: P[]; best: P; pics: string[]; title: string; score: number }
@@ -47,8 +47,8 @@ function groupsOf<P extends CameoPhoto>(photos: P[]): Group<P>[] {
   return groups.flatMap(({ at, posts }) => {
     const ranked = [...posts].sort((a, b) => scoreOf(b) - scoreOf(a));
     const best = ranked[0];
-    // Every picture from the place, the best post's first: stills as they are, videos by their poster.
-    const pics = [...new Set(ranked.flatMap((p) => p.media.map((m) => (m.video ? m.poster : (m.thumb ?? m.src)))))]
+    // Every picture from the place, the best post's first: videos by their still, small where there's a small one.
+    const pics = [...new Set(ranked.flatMap((p) => p.media.map((m) => (m.thumb ?? (m.video ? m.poster : m.src)))))]
       .filter((x): x is string => Boolean(x))
       .slice(0, MAX_PICS);
     if (!pics.length) return [];

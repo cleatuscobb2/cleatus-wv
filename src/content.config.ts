@@ -175,6 +175,8 @@ const instagram = defineCollection({
       w: z.number(),
       h: z.number(),
       video: z.boolean().optional(),
+      /** A video's light, silent clip, which the map plays (scripts/instagram-clips.ts). */
+      clip: z.string().optional(),
     })).min(1),
   }),
 });
@@ -205,6 +207,15 @@ const pictures = defineCollection({
       w: z.number(),
       h: z.number(),
       caption: z.string().default(''),
+      /** Set when the item is a video: `src` above is then its still. PictureVideo in src/admin/video-rules.ts. */
+      video: z.object({
+        src: z.string(),
+        clip: z.string(),
+        secs: z.number(),
+        bytes: z.number(),
+        parts: z.number(),
+        sound: z.boolean(),
+      }).optional(),
     })).min(1),
     updates: z.array(z.object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

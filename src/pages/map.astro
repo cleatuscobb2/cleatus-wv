@@ -1270,9 +1270,22 @@ const globeConfig = {
   :global(.globe-pop .adv-chip--3) { background: #f2994a; }
   :global(.globe-pop .adv-chip--4) { background: #eb5757; }
   :global(.globe-pop .gpop__ig) { display: block; margin-top: 0.5rem; padding: 0.25rem 0.5rem; font: inherit; font-size: 0.75rem; color: var(--color-rime); background: transparent; border: 1px solid currentColor; cursor: pointer; }
-  :global(.igp__media) { background: #000; margin-bottom: 0.45rem; }
+  :global(.igp__media) { position: relative; background: #000; margin-bottom: 0.45rem; }
   :global(.igp__media a) { display: block; cursor: zoom-in; }
   :global(.igp__media img), :global(.igp__media video) { display: block; width: 100%; max-height: min(36vh, 280px); object-fit: contain; }
+  /* A video: the whole clip is the button, and the label on it says what a tap does. */
+  :global(.igp__play) {
+    position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center;
+    width: 100%; min-height: 2.75rem; padding: 0 0 0.6rem; border: 0; background: transparent; cursor: pointer;
+  }
+  :global(.igp__play span) {
+    display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1rem;
+    font-size: 0.875rem; color: #fff; background: rgba(18, 22, 28, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.45); border-radius: 999px; transition: background-color 150ms;
+  }
+  :global(.igp__play span::before) { content: ''; border: solid transparent; border-width: 0.35rem 0 0.35rem 0.6rem; border-left-color: currentColor; }
+  :global(.igp__play:hover span) { background: #2a323b; }
+  :global(.igp__play:focus-visible) { outline: 2px solid #ffc24b; outline-offset: -2px; }
   :global(.igp__nav) { display: flex; align-items: center; justify-content: space-between; font-size: 0.75rem; margin-bottom: 0.3rem; }
   :global(.igp__nav button) { font: inherit; font-size: 1.1rem; line-height: 1; min-width: 2.25rem; min-height: 2rem; color: var(--color-rime); background: transparent; border: 1px solid currentColor; cursor: pointer; }
   :global(.igp__caption) { margin: 0; font-size: 0.8125rem; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; max-height: 9rem; overflow-y: auto; }

@@ -25,7 +25,8 @@ interface Place {
 interface Photo {
   lat: number; lng: number; author: string; caption: string; when: string; place: string;
   link: { href: string; title: string } | null;
-  media: { src: string; thumb?: string; poster?: string; video?: boolean }[];
+  /** For a video, `src` is the full file: heavy, so it is only ever fetched when asked for. The card plays `clip`. */
+  media: { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean; silent?: boolean }[];
   /** Marks a moment worth flagging in place of the camera. */
   icon?: string;
 }
@@ -328,10 +329,10 @@ async function start(stage: HTMLElement) {
   // --- Instagram posts, under the events so a photo never hides a story -------------------
   // A post can flag a moment with its own emoji (🤥 for the whales off Nordreisa).
   const igIcons = [...new Set(data.photos.map((p) => p.icon).filter((x): x is string => Boolean(x)))];
-  addEmojiIcons(map, { 'ig-photo': '📷', ...Object.fromEntries(igIcons.map((e, n) => [`ig-m${n}`, e])) }, '#ff8fb8');
+  addEmojiIcons(map, { 'ig-photo': '📷', 'ig-video': '🎥', ...Object.fromEntries(igIcons.map((e, n) => [`ig-m${n}`, e])) }, '#ff8fb8');
   const igFeature = (p: Photo, i: number) => ({
     type: 'Feature' as const,
-    properties: { i, icon: p.icon ? `ig-m${igIcons.indexOf(p.icon)}` : 'ig-photo' },
+    properties: { i, icon: p.icon ? `ig-m${igIcons.indexOf(p.icon)}` : p.media.some((m) => m.video) ? 'ig-video' : 'ig-photo' },
     geometry: { type: 'Point' as const, coordinates: [p.lng, p.lat] },
   });
   map.addSource('ig', {
@@ -357,7 +358,7 @@ async function start(stage: HTMLElement) {
   });
   map.addLayer({
     id: 'ig-icon', type: 'symbol', source: 'ig', filter: ['!', ['has', 'point_count']],
-    layout: { 'icon-image': 'ig-photo', 'icon-size': 0.5, 'icon-allow-overlap': true },
+    layout: { 'icon-image': ['get', 'icon'], 'icon-size': 0.5, 'icon-allow-overlap': true },
   });
   // Drawn larger than a plain photo, and above the photo clusters.
   map.addLayer({
@@ -580,6 +581,16 @@ async function start(stage: HTMLElement) {
     const seen = new Set<number>();
     return near.map((f) => f.properties!.i as number).filter((i) => !seen.has(i) && seen.add(i)).map((i) => data.photos[i]);
   }
+  /**
+   * A video on the card: its light clip, silent and going round, or its still where there is no
+   * clip or the reader asks for less motion. The whole of it is the button that opens the full one.
+   */
+  const videoCard = (m: Photo['media'][number]) => {
+    const still = esc(m.thumb ?? m.poster ?? '');
+    return `${m.clip && !reducedMotion()
+      ? `<video src="${esc(m.clip)}" poster="${still}" muted loop playsinline autoplay disablepictureinpicture tabindex="-1" aria-hidden="true"></video>`
+      : `<img src="${still}" alt="" />`}<button type="button" class="igp__play"><span class="ui">${m.silent ? 'Play video' : 'Play with sound'}</span></button>`;
+  };
   const showPhotos = (list: Photo[], at: [number, number]) => {
     const slides = list.flatMap((post) => post.media.map((m) => ({ post, m })));
     let n = 0;
@@ -591,7 +602,7 @@ async function start(stage: HTMLElement) {
       // The lightbox sets its line as plain text, so there it reads as a list rather than a readout.
       const meta = about.filter(Boolean).join(', ');
       root.innerHTML = `<div class="igp__media">${m.video
-        ? `<video src="${esc(m.src)}" poster="${esc(m.poster ?? '')}" controls playsinline preload="metadata"></video>`
+        ? videoCard(m)
         : `<a href="${esc(m.src)}" aria-label="Enlarge photo"><img src="${esc(m.src)}" alt="" /></a>`}</div>
         ${slides.length > 1 ? `<div class="igp__nav"><button type="button" data-d="-1" aria-label="Previous">‹</button><span class="mono">${n + 1} / ${slides.length}</span><button type="button" data-d="1" aria-label="Next">›</button></div>` : ''}
         ${post.caption ? `<p class="igp__caption">${esc(post.caption)}</p>` : ''}
@@ -603,6 +614,20 @@ async function start(stage: HTMLElement) {
         e.preventDefault();
         const photos = post.media.filter((x) => !x.video);
         openLightbox(photos.map((x) => ({ src: x.src, caption: post.caption, meta })), photos.indexOf(m));
+      });
+      const clip = root.querySelector<HTMLVideoElement>('.igp__media video');
+      if (clip) {
+        // iOS goes by the property. A phone saving power may refuse to play it: the still is there.
+        clip.muted = true;
+        clip.play().catch(() => {});
+      }
+      // The full video, asked for: the viewer fetches it, with the rest of this post a swipe away.
+      root.querySelector<HTMLButtonElement>('.igp__play')?.addEventListener('click', () => {
+        clip?.pause();
+        const viewer = openLightbox(post.media.map((x) => (x.video
+          ? { src: x.poster ?? x.thumb ?? '', video: x.src, poster: x.poster ?? x.thumb, caption: post.caption, meta }
+          : { src: x.src, caption: post.caption, meta })), post.media.indexOf(m));
+        viewer?.addEventListener('close', () => { if (clip?.isConnected) clip.play().catch(() => {}); }, { once: true });
       });
       root.querySelectorAll<HTMLButtonElement>('[data-d]').forEach((b) => b.addEventListener('click', () => {
         n = (n + Number(b.dataset.d) + slides.length) % slides.length;

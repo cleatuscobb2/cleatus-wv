@@ -134,6 +134,8 @@ function build() {
     if (!(e.target as Element).closest('.lb__img, .lb__video, .lb__text, button')) d.close();
   });
   d.addEventListener('keydown', (e) => {
+    // On the player the arrows are its own: they move along the video.
+    if ((e.target as Element).closest('.lb__video')) return;
     if (e.key === 'ArrowLeft') step(-1);
     if (e.key === 'ArrowRight') step(1);
   });

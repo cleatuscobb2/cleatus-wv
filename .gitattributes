@@ -10,3 +10,6 @@ assets/photos/**  binary
 *.md    text eol=lf
 *.json  text eol=lf
 *.css   text eol=lf
+
+# A full video's parts: never altered, never diffed.
+assets/video/**   binary

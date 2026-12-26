@@ -20,15 +20,22 @@ import {
 } from './types.ts';
 
 const run = promisify(execFile);
-/** Uploaded photos wait here until a save commits them. Outside the repo. */
+/** Uploaded photos and videos wait here until a save commits them. Outside the repo. */
 const STAGING = join(tmpdir(), 'cleatus-admin-staging');
+
+/** Named for its contents alone: the same folder holds photographs and pieces of video, and what each is comes from where a save puts it. */
+const stagedFile = (token: string) => join(STAGING, `${token}.upload`);
 
 const exists = (p: string) => access(p).then(() => true, () => false);
 
 export class FsStore implements ContentStore {
   readonly kind = 'fs' as const;
+  // Not a parameter property: node's type-stripping (used by npm test) can't run those.
+  private root: string;
 
-  constructor(private root: string) {}
+  constructor(root: string) {
+    this.root = root;
+  }
 
   private abs(path: string) {
     return join(this.root, ...path.split('/'));
@@ -61,23 +68,33 @@ export class FsStore implements ContentStore {
   async stage(bytes: Uint8Array) {
     const token = createHash('sha1').update(bytes).digest('hex');
     await mkdir(STAGING, { recursive: true });
-    await writeFile(join(STAGING, `${token}.jpg`), bytes);
+    await writeFile(stagedFile(token), bytes);
     return token;
   }
 
-  async write(edits: Edit[], message: string, author?: Author): Promise<WriteResult> {
-    if (!edits.length) throw new Error('nothing to write');
+  async write(asked: Edit[], message: string, author?: Author): Promise<WriteResult> {
+    if (!asked.length) throw new Error('nothing to write');
     if (!message.trim()) throw new Error('a commit message is required');
+    asked.forEach(editKind); // all of them, before anything else
+
+    // A video file that has already gone needs no removing.
+    const edits: Edit[] = [];
+    for (const e of asked) if (!e.remove || e.baseVersion !== null || await exists(this.abs(e.path))) edits.push(e);
+    if (!edits.length) throw new Error('nothing to write');
     const kinds = edits.map(editKind);
 
     // Check every version — and that every new file is really new — before touching anything.
-    const originals = new Map<string, string>();
+    const originals = new Map<string, string | Buffer>();
     const stale: string[] = [];
     for (const [i, e] of edits.entries()) {
       const there = await exists(this.abs(e.path));
+      if (e.remove && e.baseVersion === null) { // a video's file: kept as bytes, to put back if the commit fails
+        originals.set(e.path, await readFile(this.abs(e.path)));
+        continue;
+      }
       if (e.baseVersion === null) {
         if (there) stale.push(e.path);
-        if (kinds[i] === 'photo' && !STAGE_TOKEN.test(e.staged!)) throw new Error(`bad upload token: ${e.path}`);
+        if (kinds[i] === 'upload' && !STAGE_TOKEN.test(e.staged!)) throw new Error(`bad upload token: ${e.path}`);
         continue;
       }
       if (!there) { stale.push(e.path); continue; }
@@ -93,7 +110,7 @@ export class FsStore implements ContentStore {
       for (const [i, e] of edits.entries()) {
         await mkdir(dirname(this.abs(e.path)), { recursive: true });
         if (kinds[i] === 'remove') await unlink(this.abs(e.path));
-        else if (kinds[i] === 'photo') await copyFile(join(STAGING, `${e.staged}.jpg`), this.abs(e.path));
+        else if (kinds[i] === 'upload') await copyFile(stagedFile(e.staged!), this.abs(e.path));
         else await writeFile(this.abs(e.path), e.text!, 'utf8');
         written.push(e.path);
       }
@@ -106,7 +123,7 @@ export class FsStore implements ContentStore {
     } catch (err) {
       await run('git', ['reset', '--quiet', '--', ...written], { cwd: this.root }).catch(() => {});
       for (const p of written) {
-        if (originals.has(p)) await writeFile(this.abs(p), originals.get(p)!, 'utf8');
+        if (originals.has(p)) await writeFile(this.abs(p), originals.get(p)!);
         else await unlink(this.abs(p)).catch(() => {});
       }
       throw err;

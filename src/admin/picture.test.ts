@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import yaml from 'js-yaml';
 import {
-  PictureError, checkPicture, nextPhotoNumber, photoPrefix, pictureEdits, picturePath, pictureText, readPicture,
+  PictureError, checkPicture, nextPhotoNumber, photoPrefix, pictureEdits, picturePath, pictureText, readPicture, settleVideos,
   type PictureMeta,
 } from './picture.ts';
+import { MAX_PARTS, PART_BYTES } from './video-rules.ts';
+import type { Receipt } from './receipt.ts';
 import { TAGS } from '../data/tags.ts';
 
 const SLUG = 'the-flower-wall';
@@ -206,4 +208,124 @@ test('checkPicture refuses a draft that is not a boolean', () => {
   assert.throws(() => checkPicture({ ...raw(), draft: 1 }, ctx), PictureError);
   assert.equal(checkPicture({ ...raw(), draft: undefined }, ctx).meta.draft, false);
   assert.equal(checkPicture({ ...raw(), draft: true }, ctx).meta.draft, true);
+});
+
+// ---- videos ----
+
+const hash = (c: string) => c.repeat(40);
+const saved = {
+  src: `/video/pictures/${SLUG}/01-x.mp4`, clip: `/photos/pictures/${SLUG}/01-x-clip.mp4`, secs: 12.3, bytes: 4_000_000, parts: 2, sound: true,
+};
+/** What each pretend receipt says; anything else isn't ours. */
+const receipts: Record<string, Receipt> = {
+  clip: { kind: 'clip', token: hash('1'), bytes: 90_000 },
+  first: { kind: 'first', token: hash('2'), bytes: PART_BYTES, total: PART_BYTES + 1000, w: 1280, h: 720, secs: 12.3456, sound: true },
+  rest: { kind: 'rest', token: hash('3'), bytes: 1000 },
+  only: { kind: 'first', token: hash('4'), bytes: 700, total: 700, w: 720, h: 1280, secs: 0.01, sound: false },
+};
+const open = (r: unknown) => receipts[String(r)] ?? null;
+const settle = (over: Partial<Parameters<typeof settleVideos>[0]> = {}) => settleVideos({
+  photos: [photo(1, 'x')], sent: [{ video: { clip: 'clip', parts: ['first', 'rest'] } }], was: [], staged: [staged], open, ...over,
+});
+const none = { added: [], removed: [], videosAdded: 0, videosRemoved: 0 };
+
+test('a picture with a video reads back exactly as written', () => {
+  const m = meta({ photos: [photo(2, 'plain'), { ...photo(1, 'x'), video: saved }] });
+  const text = pictureText(m, 'Hello.');
+  assert.deepEqual(readPicture(text).meta, m);
+  assert.equal(pictureText(readPicture(text).meta, 'Hello.'), text);
+  const head = yaml.load(text.slice(4, text.indexOf('\n---', 3))) as { photos: unknown };
+  assert.deepEqual(head.photos, m.photos);
+});
+
+test('checkPicture takes nothing about a video from the page', () => {
+  const { meta: m } = checkPicture(raw({ photos: [{ ...photo(1, 'x'), video: saved }] }), ctx);
+  assert.deepEqual(m.photos, [photo(1, 'x')]);
+});
+
+test('a new video is written from its receipts alone', () => {
+  const out = settle({ sent: [{ video: { clip: 'clip', parts: ['first', 'rest'], ...{ secs: 999, src: '/video/elsewhere.mp4' } } }] });
+  assert.deepEqual(out.photos, [{ ...photo(1, 'x'), video: { ...saved, bytes: PART_BYTES + 1000 } }]);
+  assert.deepEqual(out.files, {
+    added: [
+      { path: `assets/photos/pictures/${SLUG}/01-x-clip.mp4`, token: hash('1') },
+      { path: `assets/video/pictures/${SLUG}/01-x.mp4.p01`, token: hash('2') },
+      { path: `assets/video/pictures/${SLUG}/01-x.mp4.p02`, token: hash('3') },
+    ],
+    removed: [], videosAdded: 1, videosRemoved: 0,
+  });
+  const tiny = settle({ sent: [{ video: { clip: 'clip', parts: ['only'] } }] }).photos[0].video!;
+  assert.deepEqual([tiny.secs, tiny.parts, tiny.bytes, tiny.sound], [0.1, 1, 700, false]);
+});
+
+test('a video whose receipts don’t add up is refused', () => {
+  const bad = (video: unknown, over = {}) => assert.throws(() => settle({ sent: [{ video }], ...over }), PictureError, JSON.stringify(video));
+  bad({ clip: 'forged', parts: ['first', 'rest'] });
+  bad({ clip: 'clip', parts: ['first', 'forged'] });
+  bad({ parts: ['first', 'rest'] });
+  bad({ clip: 'clip' });
+  bad({ clip: 'clip', parts: [] });
+  bad({ clip: 'clip', parts: 'first' });
+  bad({ clip: 'first', parts: ['first', 'rest'] });
+  bad({ clip: 'rest', parts: ['first', 'rest'] });
+  bad({ clip: 'clip', parts: ['rest', 'first'] });
+  bad({ clip: 'clip', parts: ['clip', 'rest'] });
+  bad({ clip: 'clip', parts: ['first', 'first'] });
+  bad({ clip: 'clip', parts: ['first'] }); // a part short
+  bad({ clip: 'clip', parts: ['first', 'rest', 'rest'] }); // one too many
+  bad({ clip: 'clip', parts: ['first', ...Array(MAX_PARTS).fill('rest')] });
+  bad('yes');
+  bad(true);
+  bad(saved); // what a saved one looks like proves nothing
+  bad({ clip: 'clip', parts: ['first', 'rest'] }, { staged: [] }); // no still
+  bad({ clip: 'clip', parts: ['first', 'rest'] }, { was: [photo(1, 'x')] }); // already a photo
+});
+
+test('a video already in the picture stays as the file has it, whatever the page says', () => {
+  const was = [{ ...photo(1, 'x'), video: saved }];
+  for (const video of [undefined, null, { clip: 'forged', parts: [] }, { ...saved, secs: 1, src: '/elsewhere' }]) {
+    const out = settle({ photos: [{ ...photo(1, 'x'), caption: 'New words' }], was, staged: [], sent: [{ video }] });
+    assert.deepEqual(out, { photos: [{ ...photo(1, 'x'), caption: 'New words', video: saved }], files: none });
+  }
+  // Moved down the list, it is still known by its address.
+  const moved = settle({ photos: [photo(2, 'y'), photo(1, 'x')], was: [...was, photo(2, 'y')], staged: [], sent: [{}, {}] });
+  assert.deepEqual(moved.photos.map((p) => p.video), [undefined, saved]);
+  assert.deepEqual(moved.files, none);
+});
+
+test('a video taken off takes its clip and its parts with it; a photo leaves its file', () => {
+  const was = [{ ...photo(1, 'x'), video: saved }, photo(2, 'y'), photo(3, 'z')];
+  const out = settle({ photos: [photo(3, 'z')], sent: [{}], was, staged: [] });
+  assert.deepEqual(out.files, {
+    added: [], videosAdded: 0, videosRemoved: 1,
+    removed: [`assets/photos/pictures/${SLUG}/01-x-clip.mp4`, `assets/video/pictures/${SLUG}/01-x.mp4.p01`, `assets/video/pictures/${SLUG}/01-x.mp4.p02`],
+  });
+  // A hand-edited count can't ask for a hundred removals, or for none.
+  for (const [parts, want] of [[500, MAX_PARTS], ['x', MAX_PARTS], [-3, 1]] as const) {
+    const odd = settle({ photos: [photo(3, 'z')], sent: [{}], was: [{ ...photo(1, 'x'), video: { ...saved, parts: parts as number } }], staged: [] });
+    assert.equal(odd.files.removed.length, want + 1);
+  }
+});
+
+test('pictureEdits: a video’s files go in the picture’s own commit', () => {
+  const s = settle({ photos: [photo(1, 'x'), photo(4, 'w')], sent: [{ video: { clip: 'clip', parts: ['first', 'rest'] } }, {}], was: [{ ...photo(9, 'old'), video: { ...saved, parts: 1 } }] });
+  const m = meta({ photos: s.photos });
+  const out = pictureEdits(edit({
+    meta: m, current: { text: 'old', version: 'v1' }, version: 'v1', videos: s.files,
+    staged: [staged, { src: photo(4, 'w').src, token: hash('5') }],
+  }));
+  assert.ok(!('conflict' in out));
+  if ('conflict' in out) return;
+  const [photos, video] = [`assets/photos/pictures/${SLUG}`, `assets/video/pictures/${SLUG}`];
+  assert.deepEqual(out.edits, [
+    { path: picturePath(SLUG), text: pictureText(m, 'Hello.'), baseVersion: 'v1' },
+    { path: `${photos}/01-x.jpg`, staged: TOKEN, baseVersion: null },
+    { path: `${photos}/04-w.jpg`, staged: hash('5'), baseVersion: null },
+    { path: `${photos}/01-x-clip.mp4`, staged: hash('1'), baseVersion: null },
+    { path: `${video}/01-x.mp4.p01`, staged: hash('2'), baseVersion: null },
+    { path: `${video}/01-x.mp4.p02`, staged: hash('3'), baseVersion: null },
+    { path: `${photos}/09-old-clip.mp4`, remove: true, baseVersion: null },
+    { path: `${video}/09-old.mp4.p01`, remove: true, baseVersion: null },
+  ]);
+  assert.equal(out.message, 'Edit picture the-flower-wall: “The flower wall” (+1 photo, +1 video, −1 video)');
 });

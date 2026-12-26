@@ -12,8 +12,11 @@ import { checkBody, type Problem } from './mdx.ts';
 import { line, jsonOr, list, locationLine, splitFrontmatter, type AuthorId, type Place } from './frontmatter.ts';
 import { TAGS } from '../data/tags.ts';
 import { PHOTO_PATH, STAGE_TOKEN, type Edit } from './store/types.ts';
+import { MAX_FULL_BYTES, MAX_PARTS, videoPaths, type PictureVideo } from './video-rules.ts';
+import type { Receipt } from './receipt.ts';
 
-export interface PicturePhoto { src: string; w: number; h: number; caption: string }
+/** A photograph, or a video listed as its still, with the video's own files in `video`. */
+export interface PicturePhoto { src: string; w: number; h: number; caption: string; video?: PictureVideo }
 export interface PictureUpdate { date: string; text: string } // date YYYY-MM-DD
 export interface PictureMeta {
   title: string; date: string; authors: AuthorId[]; tags: string[];
@@ -107,7 +110,7 @@ const realDate = (s: unknown): s is string => {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 };
 
-const NO_COMPONENTS: Problem = { line: null, message: 'Pictures take plain text — add photos with Add photos' };
+const NO_COMPONENTS: Problem = { line: null, message: 'Pictures take plain text — add photos and video with Add photos or video' };
 
 /** Markdown checked as the entries' editor checks it, plus: no components at all. */
 function checkText(text: string, label: string): Problem[] {
@@ -204,7 +207,75 @@ export function nextPhotoNumber(photos: PicturePhoto[], filesOnDisk: string[]): 
   return top + 1;
 }
 
-const plural = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`;
+/** The files a save adds and removes for its videos, beside the picture's own file. */
+export interface VideoFiles {
+  added: { path: string; token: string }[];
+  removed: string[];
+  /** How many videos those are, for the commit message. */
+  videosAdded: number;
+  videosRemoved: number;
+}
+
+/**
+ * Settles which of the picture's items are videos, and what that means for the files.
+ *
+ * A video already in the picture stays exactly as its file has it, whatever the page says. A
+ * new one is only what the server's own receipts say it is (receipt.ts): the page hands those
+ * back, and nothing else it says about a video is read. `open` reads a receipt, or gives null
+ * for one this server didn't write; it is passed in so this file stays free of keys.
+ *
+ * @param sent the photos as the page sent them, in the order of `photos` (checkPicture's)
+ * @param was the photos the stored file has; empty for a new picture
+ */
+export function settleVideos(a: {
+  photos: PicturePhoto[]; sent: unknown; was: PicturePhoto[];
+  staged: { src: string }[]; open: (receipt: unknown) => Receipt | null;
+}): { photos: PicturePhoto[]; files: VideoFiles } {
+  const stored = new Map(a.was.map((p) => [p.src, p]));
+  const files: VideoFiles = { added: [], removed: [], videosAdded: 0, videosRemoved: 0 };
+
+  const photos = a.photos.map((p, i): PicturePhoto => {
+    const { video: _, ...photo } = p;
+    const before = stored.get(p.src);
+    if (before?.video) return { ...photo, video: before.video };
+    const video = (Array.isArray(a.sent) ? (a.sent[i] as { video?: unknown } | null) : null)?.video;
+    if (video == null) return photo;
+
+    if (before) throw new PictureError('a photo already in the picture can’t become a video — add the video as a new one');
+    if (!a.staged.some((s) => s.src === p.src)) throw new PictureError('a video came without its still picture — add it again');
+    const { clip, parts } = video as { clip?: unknown; parts?: unknown };
+    if (!Array.isArray(parts) || !parts.length || parts.length > MAX_PARTS) throw new PictureError('a video didn’t arrive in full — add it again');
+    const light = a.open(clip);
+    const pieces = parts.map(a.open);
+    if (!light || pieces.some((r) => !r)) throw new PictureError('a video’s upload has expired — add it again');
+    const first = pieces[0]!;
+    if (light.kind !== 'clip' || first.kind !== 'first' || pieces.slice(1).some((r) => r!.kind !== 'rest')) {
+      throw new PictureError('a video’s pieces are out of order — add it again');
+    }
+    const bytes = pieces.reduce((n, r) => n + r!.bytes, 0);
+    if (bytes !== first.total || bytes > MAX_FULL_BYTES) throw new PictureError('a video didn’t arrive in full — add it again');
+
+    const at = videoPaths(p.src);
+    files.added.push({ path: at.clipFile, token: light.token }, ...pieces.map((r, n) => ({ path: at.partFile(n + 1), token: r!.token })));
+    files.videosAdded++;
+    const secs = Math.max(0.1, Math.round(first.secs * 10) / 10);
+    return { ...photo, video: { src: at.src, clip: at.clip, secs, bytes, parts: pieces.length, sound: first.sound } };
+  });
+
+  // Taken off the list: its files go too, unlike a photograph's. They are large, and the still
+  // stays behind as every removed photograph does, which keeps its number from being used again.
+  const listed = new Set(photos.map((p) => p.src));
+  for (const p of a.was) {
+    if (!p.video || listed.has(p.src)) continue;
+    const at = videoPaths(p.src);
+    const parts = Math.min(MAX_PARTS, Math.max(1, Math.trunc(Number(p.video.parts)) || MAX_PARTS));
+    files.removed.push(at.clipFile, ...Array.from({ length: parts }, (_, n) => at.partFile(n + 1)));
+    files.videosRemoved++;
+  }
+  return { photos, files };
+}
+
+const plural = (n: number, what = 'photo') => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 /** The edits that save a picture, in one commit. Doesn't call the store. */
 export function pictureEdits(a: {
@@ -212,6 +283,7 @@ export function pictureEdits(a: {
   current: { text: string; version: string } | null; // null = new picture
   version: string | null; // what the editor loaded
   staged: { src: string; token: string }[];
+  videos?: VideoFiles; // from settleVideos
 }): { edits: Edit[]; message: string } | { conflict: true } {
   if (a.current && a.version !== a.current.version) return { conflict: true };
 
@@ -230,9 +302,21 @@ export function pictureEdits(a: {
 
   const text = pictureText(a.meta, a.body);
   const same = a.current != null && text === a.current.text;
-  const what = photos.length ? ` (+${plural(photos.length)})` : '';
+  const v = a.videos ?? { added: [], removed: [], videosAdded: 0, videosRemoved: 0 };
+  const stills = photos.length - v.videosAdded; // each new video has a still among the uploads
+  const counts = [
+    stills > 0 ? `+${plural(stills)}` : '',
+    v.videosAdded ? `+${plural(v.videosAdded, 'video')}` : '',
+    v.videosRemoved ? `−${plural(v.videosRemoved, 'video')}` : '',
+  ].filter(Boolean);
+  const what = counts.length ? ` (${counts.join(', ')})` : '';
   return {
-    edits: [...(same ? [] : [{ path: picturePath(a.slug), text, baseVersion: a.current?.version ?? null }]), ...photos],
+    edits: [
+      ...(same ? [] : [{ path: picturePath(a.slug), text, baseVersion: a.current?.version ?? null }]),
+      ...photos,
+      ...v.added.map((f): Edit => ({ path: f.path, staged: f.token, baseVersion: null })),
+      ...v.removed.map((path): Edit => ({ path, remove: true, baseVersion: null })),
+    ],
     message: `${a.current ? 'Edit' : 'New'} picture ${a.slug}: “${a.meta.title}”${what}`,
   };
 }

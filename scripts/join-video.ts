@@ -8,13 +8,13 @@
  * public/video/pictures/<slug>/NN-name.mp4 (generated, not committed), where /video/… serves
  * it, and removes any whose parts are gone. The parts are never touched.
  *
- * Each joined file is checked once more (src/admin/mp4.ts) before it is written: the parts
- * after the first were taken on their size alone. A video that doesn't pass is skipped with a
- * warning. Nothing here ever fails a build; a missing video is better than a missing site.
+ * Each video is put together and checked again (src/admin/mp4.ts) on every run, since the parts
+ * after the first were hardly looked at when they came in. One that doesn't pass is skipped with a
+ * warning, and any joined file of it is removed. Nothing here ever fails a build; a missing video is better than a missing site.
  *
  * The laptop's own admin calls joinVideos after a save that adds or removes a video.
  */
-import { mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkWhole } from '../src/admin/mp4.ts';
@@ -58,31 +58,24 @@ export async function joinVideos(root: string, warn: (message: string) => void =
   const from = join(root, 'assets/video');
   const to = join(root, 'public/video');
   const out: Joined = { videos: 0, made: 0, removed: 0, skipped: [] };
+  if (await isLink(to)) {
+    warn('videos: public/video is a link to another folder, so nothing in it was touched');
+    return out;
+  }
+  await clearHalves(to, warn);
   const good = new Set<string>();
 
   for (const g of groupParts(await filesUnder(from))) {
     try {
       if (!g.complete) throw new Error('a part is missing');
-      let length = 0;
-      for (const p of g.parts) length += (await stat(join(from, p))).size;
+      if (await throughLink(to, g.video)) throw new Error('its folder is a link to somewhere else');
+      // Put together and checked every time. The file already there may be the right length and still
+      // not be this video, and it is what the site would serve.
+      const whole = Buffer.concat(await Promise.all(g.parts.map((p) => readFile(join(from, p)))));
+      checkWhole(whole);
       const file = join(to, g.video);
-      const there = await stat(file).catch(() => null);
-      // A video's parts are written once and never changed, so the right length means the right file.
-      if (there?.size !== length) {
-        const whole = new Uint8Array(length);
-        let at = 0;
-        for (const p of g.parts) { const b = await readFile(join(from, p)); whole.set(b, at); at += b.length; }
-        checkWhole(whole);
-        await mkdir(dirname(file), { recursive: true });
-        // Written beside its place and moved in, so a half-written file is never served.
-        const half = `${file}.${process.pid}.tmp`;
-        try {
-          await writeFile(half, whole);
-          await rename(half, file);
-        } catch (e) {
-          await rm(half, { force: true });
-          throw e;
-        }
+      if (!(await holds(file, whole))) {
+        await put(file, whole);
         out.made++;
       }
       good.add(g.video);
@@ -93,7 +86,7 @@ export async function joinVideos(root: string, warn: (message: string) => void =
     }
   }
 
-  // Whatever is left was joined from parts that have since gone, or changed for the worse.
+  // Whatever is left was joined from parts that have since gone, or that don't pass.
   for (const f of await filesUnder(to)) {
     if (good.has(f) || !f.endsWith('.mp4')) continue;
     try {
@@ -105,6 +98,62 @@ export async function joinVideos(root: string, warn: (message: string) => void =
     }
   }
   return out;
+}
+
+/** Whether `path` is a link (or, on Windows, a junction) and not a folder or file of its own. */
+const isLink = (path: string) => lstat(path).then((s) => s.isSymbolicLink(), () => false);
+
+/** Whether any folder on the way from `to` down to `file`, or the file itself, is a link. */
+async function throughLink(to: string, file: string): Promise<boolean> {
+  const names = file.split('/');
+  for (let i = 1; i <= names.length; i++) if (await isLink(join(to, ...names.slice(0, i)))) return true;
+  return false;
+}
+
+/** Whether `file` is there and holds exactly `bytes`. */
+const holds = (file: string, bytes: Buffer) => readFile(file).then((there) => there.equals(bytes), () => false);
+
+let written = 0;
+
+/** Written beside its place and moved in, so a half-written file is never served. */
+async function put(file: string, bytes: Buffer): Promise<void> {
+  await mkdir(dirname(file), { recursive: true });
+  const half = `${file}.${process.pid}-${++written}.tmp`;
+  try {
+    await writeFile(half, bytes);
+    await rename(half, file);
+  } catch (e) {
+    await rm(half, { force: true });
+    // Two runs at once (a build beside the laptop's admin) can get in each other's way: fine, if the other one put it there.
+    if (!(await holds(file, bytes))) throw e;
+  }
+}
+
+const HOUR = 3_600_000;
+
+/** Removes the half-written files of a run that was stopped, leaving alone any that another run is still writing. */
+async function clearHalves(to: string, warn: (message: string) => void): Promise<void> {
+  for (const f of await filesUnder(to)) {
+    const m = f.match(/\.mp4\.(\d+)(?:-\d+)?\.tmp$/);
+    if (!m) continue;
+    try {
+      const { mtimeMs } = await stat(join(to, f));
+      // The number is the program that was writing it. After an hour it is some other program with the same number.
+      if (running(Number(m[1])) && Date.now() - mtimeMs < HOUR) continue;
+      await rm(join(to, f), { force: true });
+    } catch (e) {
+      warn(`videos: couldn't remove ${f} (${(e as Error).message})`);
+    }
+  }
+}
+
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0); // signal 0 stops nothing: it only asks whether the program is there
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 const HERE = fileURLToPath(import.meta.url);

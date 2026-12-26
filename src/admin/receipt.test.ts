@@ -47,6 +47,17 @@ test('a receipt is no use as a session, nor a session as a receipt', () => {
   assert.equal(sessionSecondsLeft(new Request('https://example.com', { headers: { cookie: `${SESSION_COOKIE}=${claims}` } })), 0);
 });
 
+test('the session’s own key signs no receipts, with or without the words ahead of the claim', () => {
+  const secret = process.env.SESSION_SECRET!;
+  const body = Buffer.from(JSON.stringify(clip)).toString('base64url');
+  const sign = (key: string | Buffer, text: string) => `${body}.${createHmac('sha256', key).update(text).digest('base64url')}`;
+  assert.equal(readReceipt(sign(secret, body)), null); // just as session.ts signs
+  assert.equal(readReceipt(sign(secret, `video-receipt:${body}`)), null);
+  const own = createHmac('sha256', secret).update('video-receipt-key').digest();
+  assert.equal(readReceipt(sign(own, body)), null);
+  assert.deepEqual(readReceipt(sign(own, `video-receipt:${body}`)), clip);
+});
+
 test('a well-signed receipt still has to make sense', () => {
   const signed = (v: unknown) => signReceipt(v as never);
   for (const v of [null, [], {}, { ...clip, token: 'nope' }, { ...clip, bytes: -1 }, { ...clip, kind: 'photo' }, { ...first, total: undefined }, { ...first, secs: 0 }]) {
@@ -55,6 +66,7 @@ test('a well-signed receipt still has to make sense', () => {
     assert.equal(out, null, JSON.stringify(v));
   }
   const plain = Buffer.from('not json').toString('base64url');
-  const sig = createHmac('sha256', process.env.SESSION_SECRET!).update(`video-receipt:${plain}`).digest('base64url');
+  const own = createHmac('sha256', process.env.SESSION_SECRET!).update('video-receipt-key').digest();
+  const sig = createHmac('sha256', own).update(`video-receipt:${plain}`).digest('base64url');
   assert.equal(readReceipt(`${plain}.${sig}`), null);
 });

@@ -112,6 +112,34 @@ test('a piece the site won’t take is refused in words, and never stored', asyn
   assert.deepEqual(staged, []);
 });
 
+test('a later part can’t be a file in its own right', async () => {
+  const text = (s: string) => new Uint8Array(Buffer.from(s, 'latin1'));
+  const [front, after] = [full.subarray(200_000, 200_004), full.subarray(200_000, 201_000)];
+  const starts: Record<string, Uint8Array> = {
+    JPEG: text('\xff\xd8\xff\xe1\x00\x20Exif\0\0'), PNG: text('\x89PNG\r\n\x1a\n'), GIF: text('GIF89a'), WebP: text('RIFF\x10\0\0\0WEBP'),
+    BMP: text('BM\x36\x10\0\0\0\0\0\0\x36\0\0\0'), 'TIFF, one way': text('II*\0'), 'TIFF, the other': text('MM\0*'),
+    Matroska: text('\x1a\x45\xdf\xa3'), PDF: text('%PDF-1.7'), ZIP: text('PK\x03\x04'),
+    ...Object.fromEntries(['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].map((n) => [n, new Uint8Array([...front, ...text(n)])])),
+  };
+  for (const [name, start] of Object.entries(starts)) {
+    const out = await send('rest', new Uint8Array([...start, ...after]));
+    assert.equal(out.status, 400, name);
+    assert.match(out.body.error, /add the video again/);
+  }
+  const page = '<svg xmlns="http://www.w3.org/2000/svg"><title>+21.0285+105.8542</title></svg>';
+  for (const s of [page, `\n  ${page}`, `\xef\xbb\xbf${page}`, '<!DOCTYPE html><html></html>', '<?xml version="1.0"?><gpx></gpx>']) {
+    assert.equal((await send('rest', text(s))).status, 400, s);
+  }
+  for (const b of [phone, full, clip]) assert.equal((await send('rest', b)).status, 400);
+  assert.deepEqual(staged, []);
+
+  // The middle of a video can begin with any byte, "<" and "BM" among them, and then it has to be let through.
+  for (const start of [text('<\x00\x00\x01'), text('<a\x00\x9f\x02'), text('BM\x01\x02\x03\x04\x05\x06\x07'), text('\xff\xd8'), text('P')]) {
+    assert.equal((await send('rest', new Uint8Array([...start, ...after]))).status, 200, String(start));
+  }
+  assert.equal((await send('rest', text('<'))).status, 200);
+});
+
 test('only somebody signed in, on this site, and not too often', async () => {
   assert.equal((await send('clip', clip, { cookie: '' })).status, 404);
   assert.equal((await send('clip', clip, { origin: 'https://elsewhere.example' })).status, 403);

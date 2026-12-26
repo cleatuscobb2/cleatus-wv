@@ -28,9 +28,10 @@ const SAVES_PER_HOUR = 60;
 
 /**
  * The site serves a full video joined from its parts (scripts/join-video.ts). Hosted, the build
- * after the save does that; on the laptop there is no build, so it is done here. The DEV check
- * comes first because the build then drops the line, and the script with it, from the hosted
- * function. The save is already made, so nothing that goes wrong here may undo its answer.
+ * after the save does that; on the laptop there is no build, so it is done here: only under
+ * `astro dev`, and never hosted. The script is opened when it is needed and not before, so the
+ * hosted function never loads it. The save is already made, so nothing that goes wrong here may
+ * undo its answer.
  */
 async function showLocally(): Promise<void> {
   if (import.meta.env?.DEV && !HOSTED) {

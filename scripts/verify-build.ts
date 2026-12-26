@@ -50,7 +50,7 @@ const routes: { src?: string; dest?: string; has?: unknown[] }[] = JSON.parse(re
 const expected = [
   '/admin', '/admin/curate', '/admin/verify', '/admin/trips', '/admin/trips/japan-2022',
   '/admin/entries', '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/grammar', '/api/admin/position', '/api/admin/entry',
-  '/admin/new', '/api/admin/new', '/api/admin/photo', '/admin/places', '/api/admin/places', '/admin/analytics', '/api/admin/analytics', '/api/pulse', '/admin/readers', '/api/hit', '/admin/comments', '/api/admin/comments', '/api/comment',
+  '/admin/new', '/api/admin/new', '/api/admin/photo', '/api/admin/picture', '/api/admin/video', '/admin/places', '/api/admin/places', '/admin/analytics', '/api/admin/analytics', '/api/pulse', '/admin/readers', '/api/hit', '/admin/comments', '/api/admin/comments', '/api/comment',
   '/api/admin/curate', '/api/admin/trip', '/api/auth/request', '/api/auth/verify', '/api/auth/signout',
 ];
 for (const path of expected) {

@@ -3,11 +3,13 @@
  *
  * A video arrives over several requests and is saved in another, and a hosted function
  * remembers nothing between them. So each upload is answered with what the server found (its
- * kind, its size, how long it runs), signed with HMAC-SHA256 as the session cookie is. The
- * page hands the note back with the save, and the save believes the note, never the page.
+ * kind, its size, how long it runs), signed with HMAC-SHA256. The page hands the note back
+ * with the save, and the save believes the note, never the page.
  *
- * The key is SESSION_SECRET, or on the laptop, where there is none, one made up when the
- * server starts: restart it half-way through and the video has to be added again.
+ * The key is made from SESSION_SECRET but is not SESSION_SECRET, which signs the session cookie
+ * and the sign-in links: neither key can be worked out from what the other has signed. On the
+ * laptop, where there is no secret, one is made up when the server starts: restart it half-way
+ * through and the video has to be added again.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { env } from './mode.ts';
@@ -20,11 +22,15 @@ export type Receipt =
   /** The first part, with what the file says about itself. */
   | ({ kind: 'first'; token: string; bytes: number } & Mp4Facts);
 
-/** Signed ahead of the claim, so a receipt can never pass for a session cookie or a sign-in link, nor they for it. */
+/**
+ * Signed ahead of the claim, to say what the signature is for. What keeps receipts and sessions
+ * apart is the key: this alone would leave one key signing both, told apart only by how each is spelt.
+ */
 const PURPOSE = 'video-receipt:';
 
 const spare = randomBytes(32);
-const mac = (body: string) => createHmac('sha256', env('SESSION_SECRET') ?? spare).update(PURPOSE + body).digest();
+const key = () => createHmac('sha256', env('SESSION_SECRET') ?? spare).update('video-receipt-key').digest();
+const mac = (body: string) => createHmac('sha256', key()).update(PURPOSE + body).digest();
 
 export function signReceipt(r: Receipt): string {
   const body = Buffer.from(JSON.stringify(r)).toString('base64url');

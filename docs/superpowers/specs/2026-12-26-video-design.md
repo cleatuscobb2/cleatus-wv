@@ -52,9 +52,10 @@ loaded only when a video is chosen). Numbers live in `src/admin/video-rules.ts`.
 
 Every file Mediabunny writes is laid out `ftyp`, `moov`, `mdat`, in that order, with nothing
 after. Inside `moov` it writes only: `mvhd`, `trak`, `tkhd`, `mdia`, `mdhd`, `hdlr`, `minf`,
-`vmhd`, `smhd`, `dinf`, `dref`, `stbl`, `stsd`, `stts`, `stsc`, `stsz`, `stco`, `stss`,
-`sgpd`, `sbgp` (and may write `co64`, `ctts`, `edts`, `elst` for other inputs). A phone's own
-file puts `moov` last and carries `udta`/`meta`.
+`vmhd`, `smhd`, `dinf`, `dref`, `url `, `stbl`, `stsd`, `avc1` (`avcC`, `colr`, `pasp`,
+`btrt`), `mp4a` (`esds`, `btrt`), `stts`, `stsc`, `stsz`, `stco`, `stss`, `sgpd`, `sbgp`, and
+for some inputs `ctts`, `cslg`, `edts`, `elst`. (`co64` only past 4 GB, which the site never
+reaches.) A phone's own file puts `moov` last and carries `udta`/`meta`.
 
 ## A picture's file
 
@@ -74,7 +75,7 @@ Pure (Uint8Array and DataView only), so the browser runs the same check before i
 
 - `checkWhole(bytes): Mp4Facts` — the file is exactly `ftyp`, `moov`, `mdat`; the three sizes
   add up to the file's length; every box inside `moov`, at any depth, is on the list above;
-  at least one video track; at most one sound track. Anything else throws `Mp4Error` with a
+  exactly one video track; at most one sound track. Anything else throws `Mp4Error` with a
   reason in plain words.
 - `checkFirst(bytes): Mp4Facts` — the same for the first part of a file: `ftyp` and the whole
   of `moov` are in these bytes, then the `mdat` header. `total` is where `mdat` ends.
@@ -82,7 +83,22 @@ Pure (Uint8Array and DataView only), so the browser runs the same check before i
   from `tkhd`/`mvhd`/`hdlr`.
 
 The check is an allow-list on purpose, like `mdx.ts`: a box it has not been told about is
-refused.
+refused. After the first review it was tightened to three layers, because a list of box names
+alone left room for free text inside the listed boxes and inside `mdat`:
+
+- **which boxes**, as above, one of each (but for the tracks);
+- **what is in them**: each listed box is exactly as long as what it holds, and wherever
+  Mediabunny always writes the same thing (zeros, the handler names, the `ftyp` brands, the
+  "Mediabunny vN.N.N" encoder name) that thing has to be there. Tables must agree with the
+  number of frames;
+- **that they agree**: the frames the tables describe, laid end to end, are the whole of
+  `mdat`, with no byte before, between or after.
+
+Every rule is justified from Mediabunny's writer (`isobmff-boxes.ts`, `isobmff-muxer.ts`,
+version 1.66.8, pinned exactly in `package.json`). Read those two files again before changing
+the version: a rule that is wrong stops the owners adding any video. What the phone's encoder
+decides (the H.264 and AAC settings, frame times) is held to loose limits only, so up to a
+few dozen bytes there are not accounted for.
 
 ## Uploading — `POST /api/admin/video?kind=clip|first|rest`
 
@@ -94,7 +110,8 @@ from `SESSION_SECRET`, or a per-process random key on the laptop). Shapes in `vi
   Answers `{ token, bytes, receipt }`.
 - `first`: at most `PART_BYTES`; must pass `checkFirst`; `total` at most `MAX_FULL_BYTES`;
   `secs` at most `MAX_VIDEO_SECS + 1`. Answers `{ token, bytes, receipt, total, w, h, secs, sound }`.
-- `rest`: at most `PART_BYTES`, not empty. Answers `{ token, bytes, receipt }`.
+- `rest`: at most `PART_BYTES`, not empty, and not the start of a file in its own right (a
+  JPEG, PNG, another MP4 and so on are refused by how they begin). Answers `{ token, bytes, receipt }`.
 
 A refusal is `400 { error }` with words fit to show beside the file's name.
 
@@ -114,19 +131,33 @@ video item removes its clip and parts from the repository in that commit.
 
 ## The build — `scripts/join-video.ts` (`npm run videos`, in `dev` and `build` after `covers`)
 
-For every group of parts under `assets/video/`, writes the joined file under `public/video/`
-unless one of the right length is there; runs `checkWhole` on it and, if it fails, writes
-nothing and warns. Removes joined files whose parts are gone. Never fails the build. On the
-laptop the picture save runs the same join afterwards, so the local site shows the video.
+For every group of parts under `assets/video/`, puts the parts together and runs `checkWhole`
+on the result, every time. A video that passes is written under `public/video/` (unless the
+same bytes are there already); one that fails is left out, any earlier copy of it is removed,
+and the build warns. Removes joined files whose parts are gone and its own leftover temporary
+files. Does nothing at all if `public/video` is a link to somewhere else. Never fails the
+build. On the laptop the picture save runs the same join afterwards, so the local site shows
+the video.
 
 ## The editor
 
 "Add photos or video". A video shows a row while it is prepared ("preparing video… 40%",
 "uploading… 2 of 4") and then joins the photo list as its still, marked "Video, 0:12", with a
-caption like any photo. It can be moved and removed like a photo. The review before a save
-counts videos apart from photos. If the browser cannot prepare video, or the video is over
-60 seconds, the row says so and nothing is uploaded. If the sound could not be kept, the row
-says "without its sound".
+caption like any photo. It can be moved and removed like a photo. The picture editor has no
+review dialog (only the entry and trip editors do), so the line at the foot counts videos
+apart from photos ("Unsaved changes: 1 new video"). If the browser cannot prepare video, or
+the video is over 60 seconds, the row says so and nothing is uploaded. If the sound could not
+be kept, the row says "without its sound".
+
+Added after the first review, for a phone on hotel Wi-Fi:
+
+- **Remove** on a row stops a video that is waiting, being prepared or being sent.
+- A lost connection is tried again after 1, 3, 6, 15 and 30 seconds, and each request has
+  three minutes. If the upload still fails, the prepared files are kept and the row offers
+  **Try again**, which sends them without preparing a second time.
+- The screen is kept awake from the start of preparing to the end of the upload.
+- Failures are said in words ("you've been signed out…", "the site didn't take it…"), never
+  as a status code.
 
 ## The site
 
@@ -150,5 +181,16 @@ Names inside each file, CSS, the exact words of refusals (plain, no jargon), tes
 
 - The converting runs in the phone's browser. It was tried in desktop Chrome only (H.264,
   HEVC, WebM, rotated and 4K inputs all worked). iPhone and Android browsers are untried.
-- An iPhone before iOS 26 cannot encode sound; sound that is already AAC is copied, anything
-  else is left out and the row says so.
+- An iPhone before iOS 26 cannot encode sound. Sound that is already AAC (a phone's own) is
+  copied as it stands, so it is kept there too; any other kind is left out on such a phone and
+  the row says so. (The first build asked for a bitrate, which forces encoding and would have
+  dropped the sound of every video on those phones. Fixed after review.)
+- The server's check is tied to Mediabunny 1.66.8 (see above).
+- A later part of a video is the middle of a file, so the server can only check its size and
+  that it is not the start of another file. Its token, like any staged file's, could be named
+  as a photo's by someone signed in who writes their own requests in place of the page. Only
+  Andy and Beth can sign in, and what they could commit that way they can already push with
+  git; the page itself cannot do it. Closing it properly means signed receipts for photo
+  uploads too, checked by the entry and picture saves. Left for a change of its own.
+- Parts are not tied to their first part, and receipts do not expire. Swapping parts by hand
+  gives a broken video, not a leak.

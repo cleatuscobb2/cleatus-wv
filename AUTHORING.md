@@ -289,6 +289,35 @@ Add `--dry` to see what it would do without touching anything.
 > picture in it (a phone's HEIC comes out as a JPEG; one it can't read is left
 > out and named, to export as a JPEG first).
 
+### Add a picture, or a video
+
+A picture stands on its own: a photograph or a few, a story, tags and a place. It
+needn't belong to a trip. Sign in at `/admin`, open **Pictures**, press **New
+picture**, then **Add photos or video**.
+
+**A video** goes in the same way, straight off the phone, up to **one minute** long
+(trim a longer one on the phone first). The page does the work before anything is
+sent, so keep it open until the row says it has finished:
+
+- it makes a small silent clip for the map and a full version with the sound, and
+  picks a still to stand for the video wherever a photograph would;
+- the original never leaves the phone, and the new files carry nothing but the
+  pictures and the sound: no place, no camera, no names. The site checks that for
+  itself and refuses a file that carries anything else;
+- **Remove** on its row gives up on a video part-way. If the connection drops for
+  long enough that it fails, **Try again** sends it without preparing it a second time.
+
+On the map a picture with a video has a film-camera marker. Its card plays the small
+clip, and **Play with sound** opens the full video. Nothing heavy is fetched until
+somebody asks for it.
+
+A video is about 200 KB for each second, kept in the site's public repository for
+good, which is why it stops at a minute. Removing a video from a picture and saving
+takes its files off the site.
+
+(If a phone's browser can't prepare video, the row says so. Use the phone's main
+browser, up to date, or add it from the laptop. Entries take photographs only.)
+
 ### See it
 
 ```bash

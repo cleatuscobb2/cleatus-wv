@@ -16,6 +16,12 @@ export type { PhotoFacts };
 /** The file types the "Add photos" button offers. */
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
 
+/** The same with videos, for "Add photos or video". `video/*` is what makes a phone's library offer them. */
+export const MEDIA_ACCEPT = `${PHOTO_ACCEPT},video/mp4,video/quicktime,video/webm,video/*`;
+
+/** Whether a chosen file is a video, by its type, or by its name when it arrives with none. */
+export const isVideoFile = (f: { type: string; name: string }) => (f.type ? f.type.startsWith('video/') : /\.(mp4|m4v|mov|webm)$/i.test(f.name));
+
 /** Whether a dropped file is a photograph (a phone's HEIC often arrives with no type at all). */
 export const isPhotoFile = (f: { type: string; name: string }) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name);
 
@@ -34,7 +40,7 @@ export async function byCapture(files: File[], read: (file: File) => Promise<Pho
 /** What the server says of a photograph it has taken in and is holding. */
 export interface StagedPhoto { token: string; width: number; height: number; bytes: number }
 
-type Send = (input: string, init?: RequestInit) => Promise<Response>;
+export type Send = (input: string, init?: RequestInit) => Promise<Response>;
 
 /**
  * Sends one prepared JPEG to /api/admin/photo. Throws an Error whose message is fit to show
@@ -69,7 +75,7 @@ export interface UploadRow {
   id: number;
   /** The file's own name. */
   name: string;
-  /** "shrinking…", "uploading…", or why it failed. */
+  /** "waiting…", "shrinking…", "uploading…", or why it failed. */
   state: string;
   bad?: boolean;
   /** The browser's own copy, once it is uploaded. */

@@ -11,7 +11,8 @@
  * EXIF) and cleaned again by the server: the upload is always that copy, never the file that was
  * chosen. A photo's own position is read only to offer "Use where this was taken"; it becomes
  * the place only on that click, after this site's server has allowed it, and it is never sent
- * anywhere else. Every other position goes through the same check (./editor/where.ts).
+ * anywhere else. A video is made again from its pictures and sound (./video/prepare.ts), and its
+ * position is never read at all. Every other position goes through the same check (./editor/where.ts).
  */
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AdminError, Button, Check, Field, Page, Panel, Pill, Pills, Select, TextArea, TextInput, adminPost, reasonOf } from '../ui/index.ts';
@@ -20,11 +21,12 @@ import {
   byCapture, jumpToLine, sendPhoto, useGrammar, useKeptTyping, useLeaveWarning, useUploads, useWhere,
 } from './editor/index.ts';
 import type { GrammarTarget, PreviewHandle } from './editor/index.ts';
+import { isVideoFile } from './editor/photos.ts';
 import { prepare, readExif } from '../photo-client.ts';
 import { nameAt } from '../place-search.ts';
 import {
   AUTHORS, FLASH, MAX_UPDATES, STORY_UNCHECKED, TAKEN_NOTE,
-  blocker, checkedOf, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, pictureNow, previewBody, readFlash,
+  blocker, checkedOf, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, pictureNow, previewBody, readFlash,
   refusedNote, roomFor, saveBody, savedNote, savedSnapshot, slugMessage, snapshot, start, statusText, titleOf, today,
 } from './picture-form.ts';
 import type { Note, PictureData, Problem } from './picture-form.ts';
@@ -45,6 +47,14 @@ export interface PictureEditorProps {
   preview: string;
   /** Whether the grammar check has Claude to read the words; without it, LanguageTool alone. */
   claude: boolean;
+}
+
+/** Keeps the screen on while a video is prepared: a phone that goes to sleep stops the work. Gives back what lets it sleep again. */
+async function stayAwake(): Promise<() => void> {
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    return () => { lock.release().catch(() => {}); };
+  } catch { return () => {}; } // not in this browser, or not allowed just now
 }
 
 /** Keeps a box in a list of boxes for as long as it is on the page. */
@@ -68,7 +78,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
    * their way, a save on its way, the file's version (a save here moves it on from the one the
    * page came with), and whether the page is being left for the new picture's own editor.
    */
-  const live = useRef({ uploading: 0, saving: false, leaving: false, version: data.version, state: s, dirty: false });
+  const live = useRef({ uploading: 0, videos: 0, saving: false, leaving: false, version: data.version, state: s, dirty: false });
   live.current.state = s;
 
   const uploads = useUploads();
@@ -243,18 +253,58 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
     setTake(left > 0 ? { act: 'remove', index: Math.min(i, left - 1) } : { file: true });
   }
 
+  /** Makes the site's three files from a video, here, and sends them. It joins the list as its still. */
+  async function addVideo(file: File, row: number) {
+    uploads.set(row, { state: 'preparing video…' });
+    // Loaded only now: what reads and makes video is big, and most visits add none.
+    const [{ prepareVideo, VideoError }, { sendVideo }] = await Promise.all([import('./video/prepare.ts'), import('./video/upload.ts')])
+      .catch(() => { throw new Error('couldn’t load what prepares video (check the connection, then reload the page)'); });
+    const sleep = await stayAwake();
+    let made;
+    try {
+      let said = -1;
+      made = await prepareVideo(file, (done) => {
+        const now = Math.floor(done * 20) * 5; // in fives: the list is read out as it changes
+        if (now > said) { said = now; uploads.set(row, { state: `preparing video… ${now}%` }); }
+      });
+    } catch (e) {
+      if (e instanceof VideoError) throw e;
+      console.error(e);
+      throw new Error('This video couldn’t be prepared. Try again, or add it from the laptop.');
+    } finally { sleep(); }
+    const quiet = made.soundLost ? ', without its sound' : '';
+    const out = await sendVideo(made, (n, of) => uploads.set(row, { state: `uploading… ${n} of ${of}${quiet}` }));
+    dispatch({
+      do: 'uploadedVideo', file: file.name, w: out.w, h: out.h, url: URL.createObjectURL(made.poster), token: out.token,
+      secs: out.secs, soundLost: made.soundLost, sent: out.sent,
+    });
+  }
+  /** One video at a time, even when more are chosen while one is being prepared: two at once is too much for a phone. */
+  const videoTurn = useRef<Promise<unknown>>(Promise.resolve());
+  function videoInTurn(file: File, row: number): Promise<void> {
+    const mine = videoTurn.current.then(() => addVideo(file, row));
+    videoTurn.current = mine.catch(() => {});
+    return mine;
+  }
+
   async function addPhotos(files: File[]) {
     const room = roomFor(files.length, live.current.state.photos.length, live.current.uploading);
     if (room.note) setNote({ text: room.note });
     if (!room.take) return;
     const chosen = files.slice(0, room.take);
     live.current.uploading += chosen.length;
+    live.current.videos += chosen.filter(isVideoFile).length;
     refresh();
     // In the order they were taken, as the entry editor does; file date when there's no EXIF.
-    const timed = await byCapture(chosen, readExif);
-    for (const { file, facts } of timed) {
-      const row = uploads.add(file.name); // "shrinking…"
+    // Only a photograph is looked into: a video gives neither a position nor a time.
+    const timed = await byCapture(chosen, async (file) => (isVideoFile(file) ? { taken: null } : readExif(file)));
+    // Listed at once: whatever comes after a video has a while to wait.
+    const lined = timed.map((t) => ({ ...t, row: uploads.add(t.file.name, 'waiting…') }));
+    for (const { file, facts, row } of lined) {
+      const video = isVideoFile(file);
       try {
+        if (video) { await videoInTurn(file, row); uploads.remove(row); continue; }
+        uploads.set(row, { state: 'shrinking…' });
         // The copy that is uploaded: re-encoded here, which drops the photograph's EXIF. Never `file` itself.
         const jpeg = await prepare(file);
         uploads.set(row, { state: 'uploading…' });
@@ -270,6 +320,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
         uploads.set(row, { state: e instanceof Error ? e.message : String(e), bad: true });
       } finally {
         live.current.uploading--;
+        if (video) live.current.videos--;
         refresh();
       }
     }
@@ -316,7 +367,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
   const dirty = snapshot(picture) !== orig;
   live.current.dirty = dirty;
   const blocked = blocker(s, { pos: !!where.pos(), name: place?.name ?? '' });
-  const { uploading, saving } = live.current;
+  const { uploading, videos, saving } = live.current;
   const cannotSave = saving || where.busy() || where.naming() > 0 || uploading > 0 || checks.busy() || !!blocked || !dirty;
 
   // Not while a save is on its way: under `astro dev` the file it writes reloads the page before
@@ -372,7 +423,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
     <Page title={isNew ? 'New picture' : 'Edit picture'} back={<a href="/admin/pictures">All pictures</a>}>
       {/* Nothing here is sent by the browser: a form so that a reload starts from the saved picture, not from old typing. */}
       <form className="pe-form" noValidate autoComplete="off" onSubmit={(e) => e.preventDefault()}>
-        <Panel id="pe-photos" title="Photos">
+        <Panel id="pe-photos" title="Photos and video">
           {s.photos.length === 0 ? <p className="ad-empty">None yet. The first one is the cover.</p> : null}
           <PhotoList
             photos={s.photos} take={take && !('file' in take) ? take : null}
@@ -381,8 +432,9 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
             onMove={movePhoto} onRemove={removePhoto}
           />
           <PhotoAdder
+            label="Add photos or video" video
             rows={uploads.rows} onFiles={(files) => void addPhotos(files)} inputRef={fileBox}
-            help={<>They go at the end, in the order they were taken.{isNew ? null : ' Removing one takes it off this picture; its file stays.'}</>}
+            help={<>They go at the end, in the order they were taken.{isNew ? null : ' Removing a photo takes it off this picture; its file stays. Removing a video deletes it from the site when you save.'}</>}
           />
         </Panel>
 
@@ -502,7 +554,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
         </Panel>
       </form>
 
-      <EditorFoot line={statusText(uploading, blocked, dirty)} note={said} noteRole="status">
+      <EditorFoot line={statusText(uploading, blocked, dirty, videos, dirty ? listChanges(s, orig) : '')} note={said} noteRole="status">
         <Check
           ref={draftBox} className="pe-draft" autoComplete="off"
           label="Draft — kept off the site, but still saved in the site's public repository"

@@ -95,6 +95,11 @@ export async function prepareVideo(file: Blob, onProgress: (done: number) => voi
     }
     if (!(await track.canDecode())) throw new VideoError('This browser can’t open this kind of video. Try the phone’s main browser, or add it from the laptop.');
 
+    // A track may carry a name of its own ("Director's cut", or whatever an app wrote there), and the
+    // converting would copy it into the new file whatever `tags` says. Nothing asks for it, so it reads as none.
+    // (Mediabunny hands back the same track objects every time, so the conversions below see this.)
+    for (const each of await input.getTracks()) each.getName = async () => null;
+
     const full = fitWithin(track.displayWidth, track.displayHeight, FULL.side);
     const clip = fitWithin(track.displayWidth, track.displayHeight, CLIP.side);
     if (!(await canEncodeVideo('avc', { width: full.w, height: full.h, bitrate: FULL.bitrate }))) throw new VideoError(CANNOT);

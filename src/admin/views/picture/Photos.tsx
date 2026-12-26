@@ -1,11 +1,12 @@
 /**
- * The picture's photographs, in the order the page will show them: the first is the cover.
+ * The picture's photographs and videos (each video shown as its still), in the order the page will show them: the first is the cover.
  * Each has its caption, and buttons to move it up or down or take it off the list.
  *
  * After a move or a removal the keyboard stays on the button that was pressed, at the photo's
  * new place (`take`); PictureEditor.tsx works out which button that is.
  */
 import { useEffect, useRef } from 'react';
+import { clock } from '../../video-rules.ts';
 import { Badge, Button, Field, TextInput } from '../../ui/index.ts';
 import type { PhotoAct, PhotoRow } from '../picture-form.ts';
 
@@ -25,6 +26,7 @@ function Photo({ photo: p, index: i, last, take, holdCaption, onCaption, onMove,
   const up = useRef<HTMLButtonElement>(null);
   const down = useRef<HTMLButtonElement>(null);
   const remove = useRef<HTMLButtonElement>(null);
+  const what = `${p.video ? 'video' : 'photo'} ${i + 1}`;
   useEffect(() => {
     if (take) (take.act === 'up' ? up : take.act === 'down' ? down : remove).current?.focus();
   }, [take]);
@@ -35,8 +37,10 @@ function Photo({ photo: p, index: i, last, take, holdCaption, onCaption, onMove,
       <div className="pe-photo__body">
         <p className="pe-photo__name">
           <span className="mono">{p.name}</span>
+          {p.video ? <Badge>Video, <span className="mono">{clock(p.video.secs)}</span></Badge> : null}
           {i === 0 ? <Badge>Cover</Badge> : null}
           {p.token ? <Badge tone="warn">Not saved yet</Badge> : null}
+          {p.video?.soundLost ? <span className="pe-photo__quiet">without its sound</span> : null}
         </p>
         {/* The grammar check reads and rewrites this box itself, so it keeps its own text and reports it. */}
         <Field label="Caption" optional>
@@ -47,9 +51,9 @@ function Photo({ photo: p, index: i, last, take, holdCaption, onCaption, onMove,
         </Field>
       </div>
       <div className="pe-photo__tools">
-        <Button ref={up} aria-label={`Move photo ${i + 1} up`} disabled={i === 0} onClick={() => onMove('up', i)}>↑</Button>
-        <Button ref={down} aria-label={`Move photo ${i + 1} down`} disabled={last} onClick={() => onMove('down', i)}>↓</Button>
-        <Button ref={remove} aria-label={`Remove photo ${i + 1}`} onClick={() => onRemove(i)}>Remove</Button>
+        <Button ref={up} aria-label={`Move ${what} up`} disabled={i === 0} onClick={() => onMove('up', i)}>↑</Button>
+        <Button ref={down} aria-label={`Move ${what} down`} disabled={last} onClick={() => onMove('down', i)}>↓</Button>
+        <Button ref={remove} aria-label={`Remove ${what}`} onClick={() => onRemove(i)}>Remove</Button>
       </div>
     </li>
   );

@@ -8,6 +8,7 @@
  */
 import { stemOf } from '../photo-client.ts';
 import type { Source } from '../position-client.ts';
+import type { PictureVideo, VideoSent } from '../video-rules.ts';
 
 export interface Problem { line: number | null; message: string }
 export interface Place { name: string; lat?: number; lng?: number }
@@ -31,7 +32,7 @@ export interface PictureData {
   noComponents: string;
   meta: {
     title: string; date: string; authors: string[]; tags: string[]; location: Place | null; trip: string | null;
-    photos: { src: string; w: number; h: number; caption: string }[];
+    photos: { src: string; w: number; h: number; caption: string; video?: PictureVideo }[];
     updates: { date: string; text: string }[];
     draft: boolean;
   };
@@ -92,7 +93,7 @@ export const photoPrefix = (slug: string) => `/photos/pictures/${slug}/`;
 
 /* ---- photos ---------------------------------------------------------------------------- */
 
-/** A photo in the list. */
+/** A photo in the list, or a video, which is listed as its still. */
 export interface PhotoRow {
   /** For drawing only; never sent. */
   key: number;
@@ -106,6 +107,10 @@ export interface PhotoRow {
   token?: string;
   /** Where the camera says it was taken. It only ever lives here, for "Use where this was taken". */
   gps?: LatLng;
+  /** Only on a video: how long it is, and whether it had sound that this browser could not keep. */
+  video?: { secs: number; soundLost?: boolean };
+  /** Only on a video that is not saved yet: the server's receipts for its files, which the save hands back. */
+  sent?: VideoSent;
 }
 
 /** `7` and `IMG_2041 (1).JPG` as `07-img-2041-1.jpg`. */
@@ -114,8 +119,8 @@ export const photoName = (n: number, file: string) => `${pad(n)}-${stemOf(file)}
 /** How many of the chosen files there is room for, and what to say when it isn't all of them. */
 export function roomFor(chosen: number, listed: number, uploading: number): { take: number; note: string | null } {
   const room = MAX_PHOTOS - listed - uploading;
-  if (room <= 0) return { take: 0, note: `A picture holds at most ${MAX_PHOTOS} photos.` };
-  if (chosen > room) return { take: room, note: `Only ${room} more fit — a picture holds at most ${MAX_PHOTOS} photos.` };
+  if (room <= 0) return { take: 0, note: `A picture holds at most ${MAX_PHOTOS} photos and videos.` };
+  if (chosen > room) return { take: room, note: `Only ${room} more fit — a picture holds at most ${MAX_PHOTOS} photos and videos.` };
   return { take: chosen, note: null };
 }
 
@@ -131,8 +136,8 @@ export function focusAfter(act: PhotoAct, index: number, count: number): PhotoAc
   return act;
 }
 
-/** The first listed photo whose camera recorded where it was. Used only when the button is pressed. */
-export const gpsPhoto = (photos: readonly PhotoRow[]) => photos.find((p) => p.gps);
+/** The first listed photo whose camera recorded where it was. Used only when the button is pressed. Never a video. */
+export const gpsPhoto = (photos: readonly PhotoRow[]) => photos.find((p) => p.gps && !p.video);
 
 /* ---- the form -------------------------------------------------------------------------- */
 
@@ -161,6 +166,8 @@ export interface Editor {
   body: string;
   draft: boolean;
   photos: PhotoRow[];
+  /** The name of every video that is or has been on the list, so one taken off is still known for a video. */
+  videos: string[];
   updates: UpdateRow[];
   storyProblems: Problem[];
   storyFailed: boolean;
@@ -191,7 +198,9 @@ export function start(data: PictureData, tagOrder: readonly string[]): Editor {
     trip: meta.trip != null && Object.prototype.hasOwnProperty.call(data.tripCountries, meta.trip) ? meta.trip : '',
     body: inArea(data.body),
     draft: meta.draft,
-    photos: meta.photos.map((p, key) => ({ key, name: p.src.split('/').pop()!, w: p.w, h: p.h, caption: inBox(p.caption), url: p.src })),
+    videos: meta.photos.filter((p) => p.video).map((p) => p.src.split('/').pop()!),
+    photos: meta.photos.map((p, key) => ({
+      key, name: p.src.split('/').pop()!, w: p.w, h: p.h, caption: inBox(p.caption), url: p.src, ...(p.video ? { video: { secs: p.video.secs } } : {}) })),
     updates: meta.updates.map((u, i) => ({
       id: i + 1, date: asDay(u.date), text: inArea(u.text), problems: data.problems.updates[i] ?? [], failed: false,
     })),
@@ -232,6 +241,8 @@ export type Act =
   | { do: 'remove'; index: number }
   /** A photograph is uploaded: `file` is the name it was chosen under, `day` the day its own record says it was taken. */
   | { do: 'uploaded'; file: string; w: number; h: number; url: string; token: string; gps?: LatLng; day: string | null }
+  /** A video is uploaded: its still's size and token, and the receipts for its files. It offers no position and no date. */
+  | { do: 'uploadedVideo'; file: string; w: number; h: number; url: string; token: string; secs: number; soundLost: boolean; sent: VideoSent }
   | { do: 'addUpdate'; today: string }
   | { do: 'updateDate'; id: number; value: string }
   | { do: 'updateText'; id: number; value: string }
@@ -301,6 +312,15 @@ export function edit(s: Editor, a: Act): Editor {
         date: s.dateFromPhoto && a.day && !s.dateTouched ? a.day : s.date, // no date in the photo: it stays today
       };
     }
+    case 'uploadedVideo': {
+      const name = photoName(s.nextNumber, a.file);
+      const photo: PhotoRow = {
+        key: s.nextKey, name, w: a.w, h: a.h, caption: '', url: a.url, token: a.token,
+        video: { secs: a.secs, ...(a.soundLost ? { soundLost: true } : {}) }, sent: a.sent,
+      };
+      // The date is left for the first photograph to set: a video's own is not read.
+      return { ...s, photos: [...s.photos, photo], videos: [...s.videos, name], nextNumber: s.nextNumber + 1, nextKey: s.nextKey + 1 };
+    }
     case 'addUpdate':
       if (s.updates.length >= MAX_UPDATES) return s;
       return {
@@ -327,7 +347,7 @@ export function edit(s: Editor, a: Act): Editor {
       // In the commit now.
       const photos = s.photos.map((p) => {
         if (!p.token || !a.names.includes(p.name)) return p;
-        const { token: _sent, ...rest } = p;
+        const { token: _token, sent: _sent, ...rest } = p;
         return rest;
       });
       // Updates in date order, as the server keeps them (a stable sort, like its own).
@@ -377,8 +397,16 @@ export const stagedOf = (s: Editor) => {
   return s.photos.filter((p) => p.token).map((p) => ({ src: prefix + p.name, token: p.token! }));
 };
 
+/** The picture with each new video's receipts on its item. A video already saved sends nothing: the server keeps what its file says. */
+function withVideos(s: Editor, picture: Picture) {
+  const sent = new Map(s.photos.filter((p) => p.token && p.sent).map((p) => [photoPrefix(s.slug) + p.name, p.sent!]));
+  if (!sent.size) return picture;
+  return { ...picture, photos: picture.photos.map((p) => (sent.has(p.src) ? { ...p, video: sent.get(p.src)! } : p)) };
+}
+
 /** The body of POST /api/admin/picture. */
-export function saveBody(s: Editor, picture: Picture, source: Source | null, version: string | null) {
+export function saveBody(s: Editor, now: Picture, source: Source | null, version: string | null) {
+  const picture: Picture = withVideos(s, now);
   return {
     slug: s.slug, isNew: s.isNew, version, staged: stagedOf(s),
     // Where the position came from goes along, so the server knows how strictly to check it.
@@ -406,7 +434,7 @@ export const problemCount = (s: Editor) => s.storyProblems.length + s.updates.re
 export function blocker(s: Editor, where: { pos: boolean; name: string }): string | null {
   const n = problemCount(s);
   if (n) return `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving`;
-  if (!s.photos.length) return 'Add at least one photo.';
+  if (!s.photos.length) return 'Add at least one photo or video.';
   if (!titleOf(s.title)) return 'Give it a title.';
   const address = slugProblem(s);
   if (address) return address;
@@ -418,11 +446,34 @@ export function blocker(s: Editor, where: { pos: boolean; name: string }): strin
   return null;
 }
 
-/** The line at the foot. */
-export const statusText = (uploading: number, blocked: string | null, dirty: boolean) =>
-  uploading
-    ? `Adding ${uploading} ${uploading === 1 ? 'photo' : 'photos'}…`
-    : blocked ?? (dirty ? 'Unsaved changes' : 'No unsaved changes');
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** What has been added to the list and taken off it since `orig` (a snapshot), videos apart from photos: "1 new photo, 1 video removed". */
+export function listChanges(s: Editor, orig: string): string {
+  const was = (JSON.parse(orig) as Picture).photos.map((p) => p.src.split('/').pop()!);
+  const names = s.photos.map((p) => p.name);
+  const added = names.filter((n) => !was.includes(n));
+  const gone = was.filter((n) => !names.includes(n));
+  const isVideo = (n: string) => s.videos.includes(n);
+  const isPhoto = (n: string) => !isVideo(n);
+  const count = (list: string[], kind: (n: string) => boolean) => list.filter(kind).length;
+  const lines: [number, (n: number) => string][] = [
+    [count(added, isPhoto), (n) => counted(n, 'new photo')],
+    [count(added, isVideo), (n) => counted(n, 'new video')],
+    [count(gone, isPhoto), (n) => `${counted(n, 'photo')} removed`],
+    [count(gone, isVideo), (n) => `${counted(n, 'video')} removed`],
+  ];
+  return lines.filter(([n]) => n).map(([n, say]) => say(n)).join(', ');
+}
+
+/** The line at the foot. `uploading` counts every file on its way, `videos` how many of those are videos; `changes` is listChanges'. */
+export function statusText(uploading: number, blocked: string | null, dirty: boolean, videos = 0, changes = ''): string {
+  if (uploading) {
+    const photos = uploading - videos;
+    return `Adding ${[photos ? counted(photos, 'photo') : '', videos ? counted(videos, 'video') : ''].filter(Boolean).join(' and ')}…`;
+  }
+  return blocked ?? (dirty ? `Unsaved changes${changes ? `: ${changes}` : ''}` : 'No unsaved changes');
+}
 
 /* ---- the answers to a save --------------------------------------------------------------- */
 

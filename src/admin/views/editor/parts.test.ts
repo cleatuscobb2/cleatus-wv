@@ -109,7 +109,11 @@ test('a photograph the server will not take fails with the server\'s words; no a
     sendPhoto(jpeg, async () => new Response(JSON.stringify({ error: 'that photograph is too large even after shrinking' }), { status: 413 })),
     { message: 'that photograph is too large even after shrinking' },
   );
-  await assert.rejects(sendPhoto(jpeg, async () => new Response('<html>', { status: 502 })), { message: 'HTTP 502' });
+  await assert.rejects(sendPhoto(jpeg, async () => new Response('<html>', { status: 502 })), { message: 'the site didn’t take it — try adding it again' });
+  // The guard's answer once the sign-in has run out.
+  await assert.rejects(sendPhoto(jpeg, async () => new Response('Not found', { status: 404 })), { message: 'you’ve been signed out: sign in again in another tab, then add it again' });
+  // A good answer that was cut off on the way is not a photograph the site is holding.
+  await assert.rejects(sendPhoto(jpeg, async () => new Response('{"tok')), { message: 'the site didn’t take it — try adding it again' });
   await assert.rejects(sendPhoto(jpeg, async () => { throw new TypeError('Failed to fetch'); }), { message: 'couldn\'t reach the site (check the connection)' });
 });
 

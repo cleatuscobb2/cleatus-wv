@@ -41,7 +41,8 @@ const rows: PictureRow[] = read.map((r) => r.meta ? {
   slug: r.slug, error: null,
   title: r.meta.title, when: fmt(r.meta.date), place: r.meta.location?.name ?? null,
   thumb: r.meta.photos[0]?.src ?? null,
-  photos: r.meta.photos.length, updates: r.meta.updates.length, draft: r.meta.draft,
+  photos: r.meta.photos.filter((p) => !p.video).length, videos: r.meta.photos.filter((p) => p.video).length,
+  updates: r.meta.updates.length, draft: r.meta.draft,
 } : { slug: r.slug, error: r.error ?? 'unreadable' });
 ---
 

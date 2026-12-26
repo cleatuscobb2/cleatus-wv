@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref, RefObject } from 'react';
+import { Button } from '../../ui/index.ts';
 import { MEDIA_ACCEPT, PHOTO_ACCEPT, isPhotoFile, isVideoFile, type UploadRow } from './photos.ts';
 
 export interface Uploads {
@@ -113,6 +114,18 @@ export function PhotoAdder({ label = 'Add photos', video = false, help, rows, on
             ) : (
               <span className="ed-up__state">{r.state}</span>
             )}
+            {r.buttons?.map((b) => (
+              <Button
+                key={b.label} className="ed-up__btn" aria-label={b.name}
+                onClick={(ev) => {
+                  // "Try again" goes once it is pressed: the keyboard moves on to the button beside it.
+                  (ev.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                  b.press();
+                }}
+              >
+                {b.label}
+              </Button>
+            ))}
           </li>
         ))}
       </ul>

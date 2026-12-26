@@ -19,8 +19,8 @@
  * when a video is chosen.
  */
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output, canEncodeVideo,
-  type ConversionAudioOptions,
+  BlobSource, BufferTarget, CanvasSink, Conversion, ConversionCanceledError, Input, MATROSKA, MP4, Mp4OutputFormat, Output, QTFF, WEBM,
+  canEncodeVideo, type ConversionAudioOptions,
 } from 'mediabunny';
 import { CLIP, FULL, MAX_VIDEO_SECS, clock, fitWithin } from '../../video-rules.ts';
 
@@ -48,11 +48,21 @@ export class VideoError extends Error {
   }
 }
 
+/** The video was stopped part-way, on purpose (`signal`). Nothing was made, and nothing needs saying. */
+export class VideoStopped extends Error {
+  constructor() {
+    super('stopped');
+    this.name = 'VideoStopped';
+  }
+}
+
 const CANNOT = 'This browser can’t prepare video. Try the phone’s main browser, up to date, or add it from the laptop.';
 
 async function convert(
   input: Input, video: Record<string, unknown>, audio: ConversionAudioOptions, end: number | undefined, onProgress: (p: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ bytes: Uint8Array; conversion: Conversion }> {
+  if (signal?.aborted) throw new VideoStopped();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() });
   const conversion = await Conversion.init({
     input, output, tracks: 'primary',
@@ -67,7 +77,16 @@ async function convert(
   });
   if (!conversion.isValid || !conversion.utilizedTracks.some((t) => t.isVideoTrack())) throw new VideoError(CANNOT);
   conversion.onProgress = (p) => onProgress(p);
-  await conversion.execute();
+  const stop = () => { void conversion.cancel(); };
+  signal?.addEventListener('abort', stop, { once: true });
+  try {
+    await conversion.execute();
+  } catch (e) {
+    if (e instanceof ConversionCanceledError || signal?.aborted) throw new VideoStopped();
+    throw e;
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
   const buffer = output.target.buffer;
   if (!buffer) throw new VideoError(CANNOT);
   return { bytes: new Uint8Array(buffer), conversion };
@@ -75,17 +94,25 @@ async function convert(
 
 /**
  * Reads `file` and makes the still, the clip and the full video. `onProgress` is told how far
- * along it is, 0 to 1. Throws a VideoError when the file cannot be used, with why.
+ * along it is, 0 to 1. Throws a VideoError when the file cannot be used, with why, and a
+ * VideoStopped when `signal` stops it part-way.
  */
-export async function prepareVideo(file: Blob, onProgress: (done: number) => void = () => {}): Promise<PreparedVideo> {
+export async function prepareVideo(file: Blob, onProgress: (done: number) => void = () => {}, signal?: AbortSignal): Promise<PreparedVideo> {
   if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined') throw new VideoError(CANNOT);
-  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  // The kinds of file a phone or a camera makes: MP4, QuickTime (.mov), WebM and Matroska. Naming them,
+  // and not "everything", leaves the readers for sound-only formats out of what the page downloads.
+  const input = new Input({ source: new BlobSource(file), formats: [MP4, QTFF, WEBM, MATROSKA] });
   try {
     let track;
-    let secs: number;
+    let from = 0;
+    let secs = 0;
     try {
       track = await input.getPrimaryVideoTrack();
-      secs = await input.computeDuration();
+      if (track) {
+        // A recording doesn't always start at nought: its length is from its first picture to its end.
+        from = Math.max(0, await track.getFirstTimestamp());
+        secs = (await input.computeDuration()) - from;
+      }
     } catch {
       throw new VideoError('This file isn’t a video the site can read.');
     }
@@ -110,22 +137,26 @@ export async function prepareVideo(file: Blob, onProgress: (done: number) => voi
 
     // The still: a frame from a second in (or the middle of a very short one), where a phone has usually settled.
     const sink = new CanvasSink(track, { width: full.w, height: full.h, fit: 'contain' });
-    const frame = await sink.getCanvas(Math.min(1, secs / 2));
+    const frame = await sink.getCanvas(from + Math.min(1, secs / 2));
     if (!frame) throw new VideoError('This file isn’t a video the site can read.');
     const poster = await jpegOf(frame.canvas);
+    if (signal?.aborted) throw new VideoStopped();
     onProgress(0.04);
 
     const small = await convert(
       input, { width: clip.w, height: clip.h, bitrate: CLIP.bitrate, ...fps(CLIP.fps) }, { discard: true },
-      Math.min(secs, CLIP.secs), (p) => onProgress(0.04 + p * 0.11),
+      from + Math.min(secs, CLIP.secs), (p) => onProgress(0.04 + p * 0.11), signal,
     );
 
-    // The sound is kept as AAC: copied when it already is, encoded when this browser can, and left out when it can do neither.
+    // The sound is kept as AAC. A phone's own sound already is, and is copied as it stands: asking for a
+    // bitrate would have it encoded again, which an iPhone before iOS 26 cannot do, and the sound would be
+    // lost. Any other kind is encoded where this browser can, and left out where it can't.
     const audioTrack = await input.getPrimaryAudioTrack();
+    const already = (await audioTrack?.getCodec()) === 'aac';
     const whole = await convert(
       input, { width: full.w, height: full.h, bitrate: FULL.bitrate, ...fps(FULL.fps) },
-      { codec: 'aac', bitrate: FULL.audioBitrate },
-      undefined, (p) => onProgress(0.15 + p * 0.85),
+      { codec: 'aac', ...(already ? {} : { bitrate: FULL.audioBitrate }) },
+      undefined, (p) => onProgress(0.15 + p * 0.85), signal,
     );
     const sound = whole.conversion.utilizedTracks.some((t) => t.isAudioTrack());
     onProgress(1);

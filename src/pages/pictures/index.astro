@@ -35,7 +35,10 @@ const pictures = published(await getCollection('pictures'));
               decoding="async"
             />
             <span class="grid__title">{p.data.title}</span>
-            <span class="mono grid__year">{p.data.date.getUTCFullYear()}</span>
+            <span class="readout grid__facts">
+              <span class="mono">{p.data.date.getUTCFullYear()}</span>
+              {p.data.photos.some((x) => x.video) && <span class="ui">Video</span>}
+            </span>
           </a>
         </li>
       ))}
@@ -61,6 +64,7 @@ const pictures = published(await getCollection('pictures'));
   }
   .grid__title { display: block; margin-top: 0.5rem; font-size: 1.0625rem; line-height: 1.3; }
   .grid a:hover .grid__title { text-decoration: underline; }
-  .grid__year { display: block; color: var(--color-stone); font-size: var(--text-step--1); }
+  .grid__facts { color: var(--color-stone); font-size: var(--text-step--1); }
+  .grid__facts > .mono { font-size: inherit; }
   .empty { max-width: 74rem; margin: 1.75rem auto 0; padding: 0 clamp(1rem, 4vw, 3rem); color: var(--color-stone); }
 </style>

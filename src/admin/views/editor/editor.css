@@ -58,6 +58,7 @@
 .ed-up__state { font-size: 0.8125rem; color: var(--an-muted); }
 .ed-up__state.is-ok { color: var(--an-up); }
 .ed-uploads li.is-bad .ed-up__state { color: var(--an-down); }
+.ed-up__btn { flex: none; }
 
 /* ---- What is wrong with the text ---- */
 .ed-problems { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }

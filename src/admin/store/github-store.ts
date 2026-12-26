@@ -25,8 +25,11 @@ interface Options {
 }
 
 class GitHubError extends Error {
-  constructor(public status: number, message: string) {
+  // Not a parameter property: node's type-stripping (used by npm test) can't run those.
+  status: number;
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -66,7 +69,10 @@ export class GitHubStore implements ContentStore {
   private files = new Map<string, string>();
   private loaded = new Set<string>();
 
-  constructor(private o: Options) {
+  private o: Options;
+
+  constructor(o: Options) {
+    this.o = o;
     [this.owner, this.name] = o.repo.split('/');
     if (!this.owner || !this.name) throw new Error(`bad repo: ${o.repo}`);
   }
@@ -177,10 +183,10 @@ export class GitHubStore implements ContentStore {
     return String(out.sha);
   }
 
-  async write(edits: Edit[], message: string, author?: Author): Promise<WriteResult> {
-    if (!edits.length) throw new Error('nothing to write');
+  async write(asked: Edit[], message: string, author?: Author): Promise<WriteResult> {
+    if (!asked.length) throw new Error('nothing to write');
     if (!message.trim()) throw new Error('a commit message is required');
-    const kinds = edits.map(editKind);
+    asked.forEach(editKind);
 
     for (let attempt = 1; ; attempt++) {
       const ref = await this.api(`${this.repoPath}/git/ref/heads/${this.o.branch}`);
@@ -190,17 +196,22 @@ export class GitHubStore implements ContentStore {
       // every file being created doesn't exist yet.
       const stale: string[] = [];
       const dirs = new Map<string, string[]>();
-      for (const [i, e] of edits.entries()) {
-        if (kinds[i] === 'photo') {
-          const dir = e.path.slice(0, e.path.lastIndexOf('/'));
-          if (!dirs.has(dir)) dirs.set(dir, await this.dirAt(dir, ref.object.sha));
-          if (dirs.get(dir)!.includes(e.path.slice(dir.length + 1))) stale.push(e.path);
-          continue;
-        }
+      const there = async (path: string) => {
+        const dir = path.slice(0, path.lastIndexOf('/'));
+        if (!dirs.has(dir)) dirs.set(dir, await this.dirAt(dir, ref.object.sha));
+        return dirs.get(dir)!.includes(path.slice(dir.length + 1));
+      };
+      const edits: Edit[] = [];
+      for (const e of asked) {
+        // A video file that has already gone needs no removing, and GitHub refuses a commit that tries.
+        if (e.remove && e.baseVersion === null) { if (await there(e.path)) edits.push(e); continue; }
+        edits.push(e);
+        if (editKind(e) === 'upload') { if (await there(e.path)) stale.push(e.path); continue; }
         const cur = await this.read(e.path).catch(() => null);
         if (e.baseVersion === null ? cur !== null : !cur || cur.version !== e.baseVersion) stale.push(e.path);
       }
       if (stale.length) throw new ConflictError(stale);
+      if (!edits.length) throw new Error('nothing to write');
 
       const parent = this.head ?? ref.object.sha;
       const base = await this.api(`${this.repoPath}/git/commits/${parent}`);
@@ -208,9 +219,9 @@ export class GitHubStore implements ContentStore {
         method: 'POST',
         body: {
           base_tree: base.tree.sha,
-          tree: edits.map((e, i) => kinds[i] === 'photo'
+          tree: edits.map((e) => e.staged != null
             ? { path: e.path, mode: '100644', type: 'blob', sha: e.staged }
-            : kinds[i] === 'remove'
+            : e.remove
               ? { path: e.path, mode: '100644', type: 'blob', sha: null } // sha null deletes
               : { path: e.path, mode: '100644', type: 'blob', content: e.text }),
         },

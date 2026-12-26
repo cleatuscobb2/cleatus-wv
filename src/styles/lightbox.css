@@ -33,12 +33,17 @@ html.lb-open { overflow: hidden; }
   align-items: center;
   justify-content: center;
 }
-.lb__img {
+.lb__img,
+.lb__video {
   display: block;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
 }
+.lb__img[hidden],
+.lb__video[hidden] { display: none; }
+.lb__video { background: #000; }
+.lb__video:focus-visible { outline: 2px solid #ffc24b; outline-offset: 2px; }
 
 .lb__err { margin: 0; color: #a9b6bf; text-align: center; }
 .lb__err[hidden] { display: none; }
@@ -73,3 +78,15 @@ html.lb-open { overflow: hidden; }
 .lb__nav { top: 50%; transform: translateY(-50%); }
 .lb__nav--prev { left: 0.5rem; }
 .lb__nav--next { right: 0.5rem; }
+
+/*
+ * With a video among the slides the round buttons stay clear of it, so none of them
+ * covers the player's own controls: beside it, or above it on an upright phone.
+ */
+.lb--video { padding-inline: max(4rem, clamp(0.75rem, 5vw, 5rem)); }
+@media (max-width: 45rem) and (orientation: portrait) {
+  .lb--video { padding: 4.25rem 0.75rem 0.75rem; }
+  .lb--video .lb__nav { top: 0.75rem; transform: none; }
+  .lb--video .lb__nav--prev { left: 0.75rem; }
+  .lb--video .lb__nav--next { left: 4rem; right: auto; }
+}

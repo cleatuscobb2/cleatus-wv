@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLASH, MAX_PHOTOS, MAX_UPDATES, STORY_UNCHECKED, TAKEN_NOTE, UPDATE_UNCHECKED,
-  blocker, checkedOf, cleanSlug, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, photoName, pictureNow,
+  blocker, checkedOf, cleanSlug, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, photoName, pictureNow,
   placeAtStart, previewBody, problemCount, readFlash, refusedNote, roomFor, saveBody, savedNote, savedPosition, savedSnapshot,
   shareProblems, slugMessage, slugProblem, slugify, snapshot, stagedOf, start, statusText, story, titleOf, today, uniqueSlug, updateText,
   type Act, type Editor, type PictureData,
@@ -15,7 +15,7 @@ const HANOI = { lat: 21.0285, lng: 105.8542 };
 
 const data = (over: Partial<PictureData> = {}, meta: Partial<PictureData['meta']> = {}): PictureData => ({
   hosted: false, isNew: false, slug: 'old-quarter', version: 'v1', slugPattern: PICTURE_SLUG.source, taken: [],
-  nextNumber: 3, noComponents: 'Pictures take plain text — add photos with Add photos',
+  nextNumber: 3, noComponents: 'Pictures take plain text — add photos and video with Add photos or video',
   meta: {
     title: 'The Old Quarter', date: '2024-02-02', authors: ['beth'], tags: ['food'], location: { name: 'Hanoi', ...HANOI }, trip: 'vietnam',
     photos: [
@@ -297,10 +297,10 @@ test('after a move the same button keeps the keyboard, unless it can no longer b
 test('only as many photos as fit are taken', () => {
   assert.deepEqual(roomFor(3, 10, 0), { take: 3, note: null });
   assert.deepEqual(roomFor(0, 10, 0), { take: 0, note: null });
-  assert.deepEqual(roomFor(5, MAX_PHOTOS - 2, 0), { take: 2, note: 'Only 2 more fit — a picture holds at most 60 photos.' });
-  assert.deepEqual(roomFor(5, MAX_PHOTOS - 4, 3), { take: 1, note: 'Only 1 more fit — a picture holds at most 60 photos.' });
-  assert.deepEqual(roomFor(1, MAX_PHOTOS, 0), { take: 0, note: 'A picture holds at most 60 photos.' });
-  assert.deepEqual(roomFor(1, MAX_PHOTOS - 1, 1), { take: 0, note: 'A picture holds at most 60 photos.' });
+  assert.deepEqual(roomFor(5, MAX_PHOTOS - 2, 0), { take: 2, note: 'Only 2 more fit — a picture holds at most 60 photos and videos.' });
+  assert.deepEqual(roomFor(5, MAX_PHOTOS - 4, 3), { take: 1, note: 'Only 1 more fit — a picture holds at most 60 photos and videos.' });
+  assert.deepEqual(roomFor(1, MAX_PHOTOS, 0), { take: 0, note: 'A picture holds at most 60 photos and videos.' });
+  assert.deepEqual(roomFor(1, MAX_PHOTOS - 1, 1), { take: 0, note: 'A picture holds at most 60 photos and videos.' });
 });
 
 test('the photo whose position is offered is the first listed one that has one', () => {
@@ -317,6 +317,90 @@ test('a position a photo carries is never part of what a save sends', () => {
   assert.equal(sent.includes('21.0285'), false);
   assert.equal(sent.includes('gps'), false);
   assert.equal(sent.includes('blob:'), false);
+});
+
+/* ---- videos ---- */
+
+const film = (file: string, more: Partial<Extract<Act, { do: 'uploadedVideo' }>> = {}): Act => ({
+  do: 'uploadedVideo', file, w: 1280, h: 720, url: `blob:${file}`, token: `tok-${file}`, secs: 12.1, soundLost: false,
+  sent: { clip: `clip-${file}`, parts: [`p1-${file}`, `p2-${file}`] }, ...more,
+});
+const SAVED = {
+  src: '/video/pictures/old-quarter/02-traffic.mp4', clip: '/photos/pictures/old-quarter/02-traffic-clip.mp4',
+  secs: 12, bytes: 2_392_018, parts: 1, sound: true,
+};
+const withVideo = () => data({}, {
+  photos: [
+    { src: '/photos/pictures/old-quarter/01-street.jpg', w: 2500, h: 1667, caption: '' },
+    { src: '/photos/pictures/old-quarter/02-traffic.jpg', w: 1280, h: 720, caption: 'Traffic', video: SAVED },
+  ],
+});
+
+test('a new video is listed as its still, and the save sends its receipts on its own item', () => {
+  const s = run(start(fresh(), TAGS), { do: 'title', value: 'Lake' }, upload('a.jpg'), film('IMG_7.MOV'), { do: 'caption', key: 1, value: ' Boats ' });
+  assert.deepEqual(s.photos[1], {
+    key: 1, name: '02-img-7.jpg', w: 1280, h: 720, caption: ' Boats ', url: 'blob:IMG_7.MOV', token: 'tok-IMG_7.MOV',
+    video: { secs: 12.1 }, sent: { clip: 'clip-IMG_7.MOV', parts: ['p1-IMG_7.MOV', 'p2-IMG_7.MOV'] },
+  });
+  const now = pictureNow(s, null);
+  const body = saveBody(s, now, null, null);
+  assert.deepEqual(body.picture.photos, [
+    { src: '/photos/pictures/lake/01-a.jpg', w: 2000, h: 1500, caption: '' },
+    { src: '/photos/pictures/lake/02-img-7.jpg', w: 1280, h: 720, caption: 'Boats', video: { clip: 'clip-IMG_7.MOV', parts: ['p1-IMG_7.MOV', 'p2-IMG_7.MOV'] } },
+  ]);
+  assert.deepEqual(body.staged[1], { src: '/photos/pictures/lake/02-img-7.jpg', token: 'tok-IMG_7.MOV' });
+  // Moved, it takes its receipts with it.
+  const moved = edit(s, { do: 'move', from: 1, to: 0 });
+  assert.deepEqual(saveBody(moved, pictureNow(moved, null), null, null).picture.photos.map((p) => 'video' in p), [true, false]);
+  // The place still says where it came from.
+  assert.deepEqual(saveBody(s, pictureNow(s, { name: 'Hanoi', ...HANOI }), 'found', null).picture.location, { name: 'Hanoi', ...HANOI, source: 'found' });
+});
+
+test('a saved video keeps its mark and sends nothing extra; one just saved becomes the same', () => {
+  const s = edit(start(withVideo(), TAGS), { do: 'caption', key: 1, value: 'More traffic' });
+  assert.deepEqual(s.photos.map((p) => p.video), [undefined, { secs: 12 }]);
+  assert.deepEqual(saveBody(s, pictureNow(s, null), null, 'v1').picture.photos[1],
+    { src: '/photos/pictures/old-quarter/02-traffic.jpg', w: 1280, h: 720, caption: 'More traffic' });
+
+  const added = edit(start(data(), TAGS), film('b.mp4'));
+  const sent = pictureNow(added, null);
+  const after = edit(added, { do: 'saved', names: ['03-b.jpg'] });
+  assert.deepEqual(after.photos[2], { key: 2, name: '03-b.jpg', w: 1280, h: 720, caption: '', url: 'blob:b.mp4', video: { secs: 12.1 } });
+  assert.equal(savedSnapshot(sent), snapshot(pictureNow(after, null)));
+  assert.equal(JSON.stringify(saveBody(after, pictureNow(after, null), null, 'v2')).includes('p1-b.mp4'), false);
+});
+
+test('a video offers no position, and leaves the date for the first photograph', () => {
+  const s = run(start(fresh(), TAGS), { do: 'today', value: '2026-12-24' }, film('a.mp4'));
+  assert.equal(gpsPhoto(s.photos), undefined);
+  assert.equal(gpsPhoto([{ ...s.photos[0], gps: HANOI }]), undefined);
+  assert.equal(s.date, '2026-12-24');
+  assert.equal(edit(s, upload('b.jpg', { day: '2024-02-02' })).date, '2024-02-02');
+});
+
+test('a video whose sound was lost says so on its row, and the save does not carry that', () => {
+  const s = run(start(fresh(), TAGS), { do: 'title', value: 'Lake' }, film('a.mp4', { soundLost: true }));
+  assert.deepEqual(s.photos[0].video, { secs: 12.1, soundLost: true });
+  assert.equal(JSON.stringify(saveBody(s, pictureNow(s, null), null, null)).includes('soundLost'), false);
+});
+
+test('what changed in the list is counted with videos apart from photos', () => {
+  const orig = firstSnapshot(withVideo(), TAGS);
+  let s = start(withVideo(), TAGS);
+  assert.equal(listChanges(s, orig), '');
+  s = run(s, upload('a.jpg'), upload('b.jpg'), film('c.mp4'));
+  assert.equal(listChanges(s, orig), '2 new photos, 1 new video');
+  s = edit(s, { do: 'remove', index: 1 });
+  assert.equal(listChanges(s, orig), '2 new photos, 1 new video, 1 video removed');
+  s = edit(s, { do: 'remove', index: 0 });
+  assert.equal(listChanges(s, orig), '2 new photos, 1 new video, 1 photo removed, 1 video removed');
+  // Added and taken off again before a save: no change.
+  const none = run(start(withVideo(), TAGS), film('c.mp4'), { do: 'remove', index: 2 });
+  assert.equal(listChanges(none, orig), '');
+  // Saved, then removed: still known for a video.
+  const added = edit(start(data(), TAGS), film('b.mp4'));
+  const saved = edit(added, { do: 'saved', names: ['03-b.jpg'] });
+  assert.equal(listChanges(edit(saved, { do: 'remove', index: 2 }), savedSnapshot(pictureNow(added, null))), '1 video removed');
 });
 
 /* ---- updates ---- */
@@ -368,7 +452,7 @@ test('the server\'s problems are shared out: "Update N" counts in date order, th
   const shared = shareProblems([
     { line: 3, message: 'A { is being read as code.' },
     { line: 1, message: 'Update 1: HTML tags like <b> aren\'t allowed' },
-    { line: null, message: 'Update 3: Pictures take plain text — add photos with Add photos' },
+    { line: null, message: 'Update 3: Pictures take plain text — add photos and video with Add photos or video' },
     { line: 2, message: 'Update 3: second\nline' },
     { line: 4, message: 'Update 9: no such update' },
   ], updates);
@@ -378,7 +462,7 @@ test('the server\'s problems are shared out: "Update N" counts in date order, th
   ]);
   assert.deepEqual([...shared.byUpdate], [
     [2, [{ line: 1, message: 'HTML tags like <b> aren\'t allowed' }]],
-    [3, [{ line: null, message: 'Pictures take plain text — add photos with Add photos' }, { line: 2, message: 'second\nline' }]],
+    [3, [{ line: null, message: 'Pictures take plain text — add photos and video with Add photos or video' }, { line: 2, message: 'second\nline' }]],
   ]);
 
   let s = run(start(data(), TAGS), { do: 'checked', key: 1, problems: [{ line: 1, message: 'old' }] }, { do: 'checkFailed', key: 'story' });
@@ -398,7 +482,7 @@ test('what stops a save, in the order the page checks', () => {
   s = run(s, { do: 'addUpdate', today: '2026-12-24' }, { do: 'checked', key: 1, problems: [{ line: 1, message: 'y' }] });
   assert.equal(blocker(s, where), '2 problems to fix before saving');
   s = run(s, { do: 'checked', key: 'story', problems: [] }, { do: 'checked', key: 1, problems: [] });
-  assert.equal(blocker(s, where), 'Add at least one photo.');
+  assert.equal(blocker(s, where), 'Add at least one photo or video.');
   s = edit(s, upload('a.jpg'));
   assert.equal(blocker(s, where), 'Give it a title.');
   s = edit(s, { do: 'title', value: '   ' });
@@ -427,6 +511,9 @@ test('the line at the foot: uploads first, then what stops the save, then whethe
   assert.equal(statusText(0, 'Give it a title.', true), 'Give it a title.');
   assert.equal(statusText(0, null, true), 'Unsaved changes');
   assert.equal(statusText(0, null, false), 'No unsaved changes');
+  assert.equal(statusText(1, null, true, 1), 'Adding 1 video…');
+  assert.equal(statusText(3, null, true, 1), 'Adding 2 photos and 1 video…');
+  assert.equal(statusText(0, null, true, 0, '1 new video'), 'Unsaved changes: 1 new video');
 });
 
 /* ---- what counts as changed, and what a save sends ---- */
@@ -574,7 +661,7 @@ test('a check sends the text, and the spots to underline only when there are som
 });
 
 test('a component in the text is a problem of the picture\'s own', () => {
-  const no = 'Pictures take plain text — add photos with Add photos';
+  const no = 'Pictures take plain text — add photos and video with Add photos or video';
   assert.deepEqual(checkedOf({ problems: [], html: '<p>Fine.</p>' }, no), { problems: [], html: '<p>Fine.</p>' });
   for (const html of ['<figure class="photo photo--wide"><img></figure>', '<blockquote class="pull"><p>q</p></blockquote>', '<aside class="note"></aside>']) {
     assert.deepEqual(checkedOf({ problems: [], html }, no).problems, [{ line: null, message: no }]);

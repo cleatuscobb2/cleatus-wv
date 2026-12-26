@@ -76,6 +76,10 @@ export function mapPhoto(p: Picture, _tripTitle: (id: string) => string | undefi
     when: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
     place: placeLine(p),
     link: { href: pictureHref(p), title: p.data.title },
-    media: p.data.photos.map((x) => ({ src: x.src, thumb: cover(x.src) })),
+    // A video's item is its still: the map shows that and the light clip, and only
+    // fetches `src`, the full video, when somebody asks to watch it.
+    media: p.data.photos.map((x) => (x.video
+      ? { src: x.video.src, thumb: cover(x.src), poster: x.src, clip: x.video.clip, video: true, ...(x.video.sound ? {} : { silent: true }) }
+      : { src: x.src, thumb: cover(x.src) })),
   };
 }

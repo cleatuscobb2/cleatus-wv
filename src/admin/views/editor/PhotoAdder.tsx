@@ -10,12 +10,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref, RefObject } from 'react';
-import { PHOTO_ACCEPT, isPhotoFile, type UploadRow } from './photos.ts';
+import { Button } from '../../ui/index.ts';
+import { MEDIA_ACCEPT, PHOTO_ACCEPT, isPhotoFile, isVideoFile, type UploadRow } from './photos.ts';
 
 export interface Uploads {
   rows: UploadRow[];
-  /** A new line, "shrinking…" to begin with. Gives back its id. */
-  add(name: string): number;
+  /** A new line, "shrinking…" to begin with unless told otherwise. Gives back its id. */
+  add(name: string, state?: string): number;
   set(id: number, patch: Partial<Omit<UploadRow, 'id'>>): void;
   remove(id: number): void;
 }
@@ -24,9 +25,9 @@ export interface Uploads {
 export function useUploads(): Uploads {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const next = useRef(1);
-  const add = useCallback((name: string) => {
+  const add = useCallback((name: string, state = 'shrinking…') => {
     const id = next.current++;
-    setRows((was) => [...was, { id, name, state: 'shrinking…' }]);
+    setRows((was) => [...was, { id, name, state }]);
     return id;
   }, []);
   const set = useCallback((id: number, patch: Partial<Omit<UploadRow, 'id'>>) => {
@@ -36,12 +37,14 @@ export function useUploads(): Uploads {
   return { rows, add, set, remove };
 }
 
-export function PhotoAdder({ label = 'Add photos', help, rows, onFiles, drop, dropTargets, inputRef }: {
+export function PhotoAdder({ label = 'Add photos', video = false, help, rows, onFiles, drop, dropTargets, inputRef }: {
   label?: string;
+  /** Take videos as well as photographs. Only a picture does; an entry holds photographs alone. */
+  video?: boolean;
   /** Beside the button: where the photos will go. */
   help?: ReactNode;
   rows: UploadRow[];
-  /** Photographs chosen, or dropped. */
+  /** Photographs (and videos, with `video`) chosen, or dropped. */
   onFiles(files: File[]): void;
   /** Take photographs dropped on this part of the page. */
   drop?: boolean;
@@ -65,7 +68,7 @@ export function PhotoAdder({ label = 'Add photos', help, rows, onFiles, drop, dr
     };
     const onLeave = () => setOver(false);
     const onDrop = (ev: DragEvent) => {
-      const dropped = [...(ev.dataTransfer?.files ?? [])].filter(isPhotoFile);
+      const dropped = [...(ev.dataTransfer?.files ?? [])].filter((f) => isPhotoFile(f) || (video && isVideoFile(f)));
       if (!dropped.length) return;
       ev.preventDefault();
       setOver(false);
@@ -83,14 +86,14 @@ export function PhotoAdder({ label = 'Add photos', help, rows, onFiles, drop, dr
         el.removeEventListener('drop', onDrop);
       }
     };
-  }, [drop]);
+  }, [drop, video]);
 
   return (
     <div ref={zone} className={['ed-photos', drop ? 'ed-photos--drop' : '', over ? 'is-over' : ''].filter(Boolean).join(' ')}>
       <label className="ad-btn ed-add">
         {label}
         <input
-          ref={inputRef} type="file" accept={PHOTO_ACCEPT} multiple
+          ref={inputRef} type="file" accept={video ? MEDIA_ACCEPT : PHOTO_ACCEPT} multiple
           onChange={(ev) => {
             const input = ev.currentTarget;
             files.current([...(input.files ?? [])]);
@@ -111,6 +114,18 @@ export function PhotoAdder({ label = 'Add photos', help, rows, onFiles, drop, dr
             ) : (
               <span className="ed-up__state">{r.state}</span>
             )}
+            {r.buttons?.map((b) => (
+              <Button
+                key={b.label} className="ed-up__btn" aria-label={b.name}
+                onClick={(ev) => {
+                  // "Try again" goes once it is pressed: the keyboard moves on to the button beside it.
+                  (ev.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                  b.press();
+                }}
+              >
+                {b.label}
+              </Button>
+            ))}
           </li>
         ))}
       </ul>

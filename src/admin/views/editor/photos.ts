@@ -16,6 +16,12 @@ export type { PhotoFacts };
 /** The file types the "Add photos" button offers. */
 export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
 
+/** The same with videos, for "Add photos or video". `video/*` is what makes a phone's library offer them. */
+export const MEDIA_ACCEPT = `${PHOTO_ACCEPT},video/mp4,video/quicktime,video/webm,video/*`;
+
+/** Whether a chosen file is a video, by its type, or by its name when it arrives with none. */
+export const isVideoFile = (f: { type: string; name: string }) => (f.type ? f.type.startsWith('video/') : /\.(mp4|m4v|mov|webm)$/i.test(f.name));
+
 /** Whether a dropped file is a photograph (a phone's HEIC often arrives with no type at all). */
 export const isPhotoFile = (f: { type: string; name: string }) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name);
 
@@ -31,16 +37,25 @@ export async function byCapture(files: File[], read: (file: File) => Promise<Pho
   return timed.map(({ file, facts }) => ({ file, facts }));
 }
 
-/** What the server says of a photograph it has taken in and is holding. */
+/** What the server says of a photograph it has taken in and is holding. `token` is its signed receipt (../../receipt.ts), handed back unread with the save. */
 export interface StagedPhoto { token: string; width: number; height: number; bytes: number }
 
-type Send = (input: string, init?: RequestInit) => Promise<Response>;
+export type Send = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** What to do about a refusal: after signing in again, and otherwise. */
+export interface Again { then: string; or: string }
+/**
+ * What to say when the site refuses a file and gives no words of its own. A 404 is the guard's
+ * answer once the sign-in has run out (../../guard.ts).
+ */
+export const refusedWords = (status: number, again: Again = { then: 'then add it again', or: 'try adding it again' }) =>
+  status === 404 ? `you’ve been signed out: sign in again in another tab, ${again.then}` : `the site didn’t take it — ${again.or}`;
 
 /**
  * Sends one prepared JPEG to /api/admin/photo. Throws an Error whose message is fit to show
  * beside the photo's name: the server's own words, or that the site couldn't be reached.
  */
-export async function sendPhoto(jpeg: Blob, send: Send = fetch): Promise<StagedPhoto> {
+export async function sendPhoto(jpeg: Blob, send: Send = fetch, again?: Again): Promise<StagedPhoto> {
   let res: Response;
   try {
     res = await send('/api/admin/photo', {
@@ -51,8 +66,9 @@ export async function sendPhoto(jpeg: Blob, send: Send = fetch): Promise<StagedP
   } catch (e) {
     throw new Error(reasonOf(e));
   }
-  const out = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-  if (!res.ok) throw new Error(String(out?.error ?? `HTTP ${res.status}`));
+  const out = await res.json().catch(() => null);
+  // An answer that can't be read, even a good one, is not a photograph the site is holding.
+  if (!res.ok || typeof out?.token !== 'string') throw new Error(String(out?.error || refusedWords(res.status, again)));
   return out as StagedPhoto;
 }
 
@@ -69,13 +85,17 @@ export interface UploadRow {
   id: number;
   /** The file's own name. */
   name: string;
-  /** "shrinking…", "uploading…", or why it failed. */
+  /** "waiting…", "shrinking…", "uploading…", or why it failed. */
   state: string;
   bad?: boolean;
   /** The browser's own copy, once it is uploaded. */
   thumb?: string;
   /** In place of `state` when it is in: each fact its own item ("added", "position saved for the map"). */
   facts?: UploadFact[];
+  /** What can be done about it: "Remove", "Try again". Only the picture editor gives any. */
+  buttons?: RowButton[];
 }
+/** `name` is the whole of it for a screen reader, starting with the words on the button: "Remove boats.mp4". */
+export interface RowButton { label: string; name: string; press(): void }
 /** A plain word or two, or a measurement (set in mono): `{ measure: '412 KB' }`. */
 export type UploadFact = string | { measure: string };

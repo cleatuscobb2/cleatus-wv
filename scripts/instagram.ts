@@ -26,6 +26,7 @@ import { geoContains } from 'd3-geo';
 import sharp from 'sharp';
 import { COUNTRY_NUMERIC } from '../src/data/trip-meta.ts';
 import { checkPosition } from '../src/admin/home-guard.ts';
+import { clipArgs, clipOf } from './instagram-clips.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORK = resolve(process.env.IG_WORK ?? join(ROOT, '../cleatus-wv-instagram'));
@@ -311,11 +312,14 @@ async function publish() {
       if (m.video) {
         const mp4 = join(dir, `${n}.mp4`);
         const poster = join(dir, `${n}-poster.jpg`);
+        const clip = clipOf(mp4);
         if (!existsSync(mp4)) await run('ffmpeg', ['-y', '-v', 'error', '-i', src, '-map_metadata', '-1', '-c', 'copy', '-movflags', '+faststart', mp4]);
         if (!existsSync(poster)) await run('ffmpeg', ['-y', '-v', 'error', '-i', mp4, '-frames:v', '1', '-q:v', '3', poster]);
         if (!existsSync(thumb)) await sharp(poster).resize({ width: 480, withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toFile(thumb);
+        // The light, silent one the map plays; the full video waits to be asked for.
+        if (!existsSync(clip)) await run('ffmpeg', clipArgs(mp4, clip));
         const dims = (await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', mp4])).trim().split(',');
-        media.push({ src: `${base}.mp4`, thumb: `${base}-thumb.jpg`, poster: `${base}-poster.jpg`, w: +dims[0], h: +dims[1], video: true });
+        media.push({ src: `${base}.mp4`, thumb: `${base}-thumb.jpg`, poster: `${base}-poster.jpg`, w: +dims[0], h: +dims[1], video: true, clip: clipOf(`${base}.mp4`) });
       } else {
         const jpg = join(dir, `${n}.jpg`);
         // sharp drops EXIF unless told to keep it, so GPS and device ids stop here.

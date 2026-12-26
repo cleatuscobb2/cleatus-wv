@@ -5,7 +5,8 @@ export type PictureRow =
   | {
       slug: string; error: null;
       title: string; when: string; place: string | null; thumb: string | null;
-      photos: number; updates: number; draft: boolean;
+      /** Photographs, and videos apart from them. */
+      photos: number; videos: number; updates: number; draft: boolean;
     }
   /** A file that no longer reads as a picture: listed with what's wrong, so it can't quietly vanish. */
   | { slug: string; error: string };
@@ -33,7 +34,11 @@ export default function Pictures({ rows }: { rows: PictureRow[] }) {
               <span className="readout">
                 <span className="mono">{r.when}</span>
                 {r.place ? <span>{r.place}</span> : null}
-                <span>{count(r.photos, 'photo', 'photos')}</span>
+                <span>
+                  {r.photos || !r.videos ? count(r.photos, 'photo', 'photos') : null}
+                  {r.photos && r.videos ? ', ' : null}
+                  {r.videos ? count(r.videos, 'video', 'videos') : null}
+                </span>
                 <span>{count(r.updates, 'update', 'updates')}</span>
               </span>
             ),

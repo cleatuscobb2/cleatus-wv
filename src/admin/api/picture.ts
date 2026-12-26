@@ -8,10 +8,14 @@
  *   409 { error: 'conflict', paths }  the file changed, or the address is taken
  *   422 { error: 'problems', problems }  Markdown that wouldn't build
  *   429                            too many saves
+ *
+ * A new video's item in `picture.photos` also carries `video: { clip, parts }`, the receipts
+ * /api/admin/video answered with. One already in the picture needs nothing sent.
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
-import { checkPicture, pictureEdits, picturePath, readPicture, PictureError } from '../picture.ts';
+import { checkPicture, pictureEdits, picturePath, readPicture, settleVideos, PictureError, type PicturePhoto } from '../picture.ts';
+import { photoToken, readReceipt } from '../receipt.ts';
 import { homeSafe, HomeRefusal } from '../home-guard.ts';
 import { countriesOf } from '../trip-countries.ts';
 import { guard, json, userOf } from '../guard.ts';
@@ -21,6 +25,24 @@ import { countHit } from '../kv.ts';
 export const prerender = false;
 
 const SAVES_PER_HOUR = 60;
+
+/**
+ * The site serves a full video joined from its parts (scripts/join-video.ts). Hosted, the build
+ * after the save does that; on the laptop there is no build, so it is done here: only under
+ * `astro dev`, and never hosted. The script is opened when it is needed and not before, so the
+ * hosted function never loads it. The save is already made, so nothing that goes wrong here may
+ * undo its answer.
+ */
+async function showLocally(): Promise<void> {
+  if (import.meta.env?.DEV && !HOSTED) {
+    try {
+      const { joinVideos } = await import('../../../scripts/join-video.ts');
+      await joinVideos(process.cwd());
+    } catch (e) {
+      console.warn(`videos: ${(e as Error).message}`);
+    }
+  }
+}
 
 export const POST: APIRoute = async ({ request }) => {
   const blocked = guard(request);
@@ -75,9 +97,20 @@ export const POST: APIRoute = async ({ request }) => {
     }
   }
 
+  // Said before the videos are looked at: against a file that has moved on, they could only be misread.
+  if (current && version !== current.version) return json({ error: 'conflict', paths: [picturePath(slug)] }, 409);
+
   let plan;
+  let videos;
   try {
-    plan = pictureEdits({ slug, meta: checked.meta, body: checked.body, current, version, staged });
+    let was: PicturePhoto[] = [];
+    // A stored file that can't be read has no videos to keep; the editor can't have loaded it either.
+    if (current) { try { was = readPicture(current.text).meta.photos; } catch { was = []; } }
+    const settled = settleVideos({
+      photos: checked.meta.photos, sent: (input.picture as { photos?: unknown } | null)?.photos, was, staged, open: readReceipt,
+    });
+    videos = settled.files;
+    plan = pictureEdits({ slug, meta: { ...checked.meta, photos: settled.photos }, body: checked.body, current, version, staged, openPhoto: photoToken, videos });
   } catch (e) {
     if (e instanceof PictureError) return json({ error: e.message }, 400);
     throw e;
@@ -88,7 +121,9 @@ export const POST: APIRoute = async ({ request }) => {
   if (!plan.edits.length) return json({ commit: null, versions: {}, href });
 
   try {
-    return json({ ...(await store.write(plan.edits, plan.message, user?.author)), href });
+    const saved = await store.write(plan.edits, plan.message, user?.author);
+    if (videos.added.length || videos.removed.length) await showLocally();
+    return json({ ...saved, href });
   } catch (e) {
     if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
     const msg = (e as Error).message;

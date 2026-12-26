@@ -85,7 +85,7 @@ if (isNew) {
 }
 
 /** The same check the save makes: Markdown that builds, and no components. */
-const NO_COMPONENTS = 'Pictures take plain text — add photos with Add photos';
+const NO_COMPONENTS = 'Pictures take plain text — add photos and video with Add photos or video';
 const problemsOf = (text: string): Problem[] => {
   const c = checkBody(text);
   return [...c.problems, ...(c.components.length ? [{ line: null, message: NO_COMPONENTS }] : [])];

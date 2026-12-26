@@ -141,9 +141,12 @@ test('nextPhotoNumber skips numbers already on disk', () => {
   assert.equal(nextPhotoNumber(photos, []), 3);
 });
 
-const staged = { src: `${photoPrefix(SLUG)}01-x.jpg`, token: TOKEN };
+/** Stands in for receipt.ts: "signed:" and the store's token is a good receipt. */
+const signed = (token: string) => `signed:${token}`;
+const openPhoto = (r: unknown) => (typeof r === 'string' && r.startsWith('signed:') ? r.slice(7) : null);
+const staged = { src: `${photoPrefix(SLUG)}01-x.jpg`, token: signed(TOKEN) };
 const edit = (over: Record<string, unknown> = {}) => ({
-  slug: SLUG, meta: meta({ photos: [photo(1, 'x')] }), body: 'Hello.', current: null, version: null, staged: [staged], ...over,
+  slug: SLUG, meta: meta({ photos: [photo(1, 'x')] }), body: 'Hello.', current: null, version: null, staged: [staged], openPhoto, ...over,
 }) as Parameters<typeof pictureEdits>[0];
 
 test('pictureEdits: a new picture', () => {
@@ -162,7 +165,7 @@ test('pictureEdits: a changed version is a conflict', () => {
 });
 
 test('pictureEdits drops uploads that are not in the picture', () => {
-  const out = pictureEdits(edit({ staged: [staged, { src: `${photoPrefix(SLUG)}02-gone.jpg`, token: 'b'.repeat(40) }] }));
+  const out = pictureEdits(edit({ staged: [staged, { src: `${photoPrefix(SLUG)}02-gone.jpg`, token: signed('b'.repeat(40)) }] }));
   assert.ok(!('conflict' in out));
   if ('conflict' in out) return;
   assert.equal(out.edits.length, 2);
@@ -178,7 +181,7 @@ test('pictureEdits: an edit that adds photos', () => {
   const m = meta({ photos: [photo(1, 'x'), photo(2, 'y'), photo(3, 'z')] });
   const out = pictureEdits(edit({
     meta: m, current: { text: 'old', version: 'v1' }, version: 'v1',
-    staged: [{ src: m.photos[1].src, token: TOKEN }, { src: m.photos[2].src, token: 'c'.repeat(40) }],
+    staged: [{ src: m.photos[1].src, token: signed(TOKEN) }, { src: m.photos[2].src, token: signed('c'.repeat(40)) }],
   }));
   assert.ok(!('conflict' in out));
   if ('conflict' in out) return;
@@ -195,8 +198,10 @@ test('pictureEdits: only new photos, text unchanged', () => {
   assert.deepEqual(out.edits.map((e) => e.path), [`assets/photos/pictures/${SLUG}/01-x.jpg`]);
 });
 
-test('pictureEdits refuses a bad upload token', () => {
-  assert.throws(() => pictureEdits(edit({ staged: [{ ...staged, token: 'nope' }] })), PictureError);
+test('pictureEdits refuses a photograph without a good receipt, the store’s own token among them', () => {
+  for (const token of ['nope', TOKEN, '']) {
+    assert.throws(() => pictureEdits(edit({ staged: [{ ...staged, token }] })), (e) => e instanceof PictureError && /01-x\.jpg has expired/.test(e.message));
+  }
 });
 
 test('checkPicture refuses the slug new', () => {
@@ -312,7 +317,7 @@ test('pictureEdits: a video’s files go in the picture’s own commit', () => {
   const m = meta({ photos: s.photos });
   const out = pictureEdits(edit({
     meta: m, current: { text: 'old', version: 'v1' }, version: 'v1', videos: s.files,
-    staged: [staged, { src: photo(4, 'w').src, token: hash('5') }],
+    staged: [staged, { src: photo(4, 'w').src, token: signed(hash('5')) }],
   }));
   assert.ok(!('conflict' in out));
   if ('conflict' in out) return;

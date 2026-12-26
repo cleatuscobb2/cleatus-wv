@@ -9,7 +9,8 @@
  * first entry.
  *
  * `photos` are uploads from /api/admin/photo: [{ src, token }], committed with
- * the text in one commit.
+ * the text in one commit. `token` is the receipt that route signed (receipt.ts):
+ * nothing else is taken for a photograph.
  *
  * `marks` are the grammar check's spots, [start, end, id, kind] in the body's
  * own characters; the preview underlines them (mdx.ts).
@@ -31,6 +32,8 @@ import { TAGS } from '../../data/tags.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
+import { photoToken } from '../receipt.ts';
+import { photoExpired } from '../store/types.ts';
 
 export const prerender = false;
 
@@ -151,7 +154,7 @@ interface Point { file: string; lat: number; lng: number; taken?: string }
 
 /**
  * The photographs uploaded for this save: each must live in this entry's own
- * folder, carry an upload token, and actually appear in the text. Where the
+ * folder, carry the upload's receipt, and actually appear in the text. Where the
  * camera recorded a position, it comes back as a point for `_coords.json`.
  */
 async function photoEdits(raw: unknown, trip: string, slug: string, body: string, tripCountries: string[]): Promise<Photos> {
@@ -167,7 +170,9 @@ async function photoEdits(raw: unknown, trip: string, slug: string, body: string
     if (!body.includes(`src="${src}"`)) continue; // uploaded, then removed from the text: leave it out
     if (seen.has(src)) continue;
     seen.add(src);
-    out.push({ path: `assets${src}`, staged: String(p?.token ?? ''), baseVersion: null });
+    const held = photoToken(p?.token);
+    if (!held) throw new Error(photoExpired(src));
+    out.push({ path: `assets${src}`, staged: held, baseVersion: null });
 
     const lat = Number(p?.lat);
     const lng = Number(p?.lng);

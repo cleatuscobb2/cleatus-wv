@@ -57,6 +57,12 @@ export interface ContentStore {
 /** Tokens from `stage()` are always a 40-hex-digit hash. */
 export const STAGE_TOKEN = /^[0-9a-f]{40}$/;
 
+/**
+ * What a save says of a photograph that doesn't come with a good receipt (../receipt.ts). Most
+ * often the site was updated, or the laptop's server restarted, since the photo was added.
+ */
+export const photoExpired = (src: string) => `the upload of ${src.split('/').pop()} has expired — take it out and add it again`;
+
 /** Thrown when a file changed between being read and being written. */
 export class ConflictError extends Error {
   // Not a parameter property: node's type-stripping (used by npm test) can't run those.

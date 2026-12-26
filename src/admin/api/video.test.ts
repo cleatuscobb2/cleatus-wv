@@ -18,6 +18,7 @@ process.env.GITHUB_REPO = 'someone/somewhere';
 const { POST: upload } = await import('./video.ts');
 const { POST: save } = await import('./picture.ts');
 const { sessionCookie } = await import('../session.ts');
+const { signReceipt } = await import('../receipt.ts');
 const { picturePath, pictureText } = await import('../picture.ts');
 const { versionOf } = await import('../store/types.ts');
 const { MAX_CLIP_BYTES, PART_BYTES } = await import('../video-rules.ts');
@@ -68,6 +69,8 @@ const ask = async (route: typeof upload, path: string, body: BodyInit, headers: 
 };
 const send = (kind: string, bytes: Uint8Array, headers?: Record<string, string>) => ask(upload, `/api/admin/video?kind=${kind}`, bytes as BodyInit, headers);
 const STILL = '/photos/pictures/hanoi/01-traffic.jpg';
+/** What /api/admin/photo answers for a photograph it holds under `held`. */
+const photoReceipt = (held: string) => signReceipt({ kind: 'photo', token: held, bytes: 5000, w: 1280, h: 720 });
 const item = { src: STILL, w: 1280, h: 720, caption: '' };
 const picture = (photos: unknown[]) => ({
   title: 'Traffic', date: '2026-12-01', authors: ['andy'], tags: [], location: null, trip: null, updates: [], draft: false, body: 'Hello.', photos,
@@ -152,7 +155,7 @@ test('only somebody signed in, on this site, and not too often', async () => {
 test('a video is saved with its picture, kept through an edit, and removed with its files', async () => {
   const [c, a, b] = [await send('clip', clip), await send('first', full.subarray(0, 200_000)), await send('rest', full.subarray(200_000))];
   const video = { clip: c.body.receipt, parts: [a.body.receipt, b.body.receipt] };
-  const still = { src: STILL, token: 'd'.repeat(40) };
+  const still = { src: STILL, token: photoReceipt('d'.repeat(40)) };
 
   assert.equal((await put({ picture: picture([{ ...item, video }]) })).status, 400); // no still
   assert.equal((await put({ picture: picture([{ ...item, video: { ...video, parts: [a.body.receipt] } }]), staged: [still] })).status, 400);
@@ -162,7 +165,7 @@ test('a video is saved with its picture, kept through an edit, and removed with 
   assert.equal(made.status, 200, JSON.stringify(made.body));
   const [text, ...rest] = trees[0];
   assert.deepEqual(rest.map((t) => [t.path, t.sha]), [
-    ['assets/photos/pictures/hanoi/01-traffic.jpg', still.token],
+    ['assets/photos/pictures/hanoi/01-traffic.jpg', 'd'.repeat(40)],
     ['assets/photos/pictures/hanoi/01-traffic-clip.mp4', sha(clip)],
     ['assets/video/pictures/hanoi/01-traffic.mp4.p01', sha(full.subarray(0, 200_000))],
     ['assets/video/pictures/hanoi/01-traffic.mp4.p02', sha(full.subarray(200_000))],
@@ -184,7 +187,7 @@ test('a video is saved with its picture, kept through an edit, and removed with 
 
   // Taken off: the clip and the parts go; the still stays, as any photograph's file does.
   const photo = { src: '/photos/pictures/hanoi/02-b.jpg', w: 10, h: 10, caption: '' };
-  const off = await put({ isNew: false, version: versionOf(page!), picture: picture([photo]), staged: [{ src: photo.src, token: 'e'.repeat(40) }] });
+  const off = await put({ isNew: false, version: versionOf(page!), picture: picture([photo]), staged: [{ src: photo.src, token: photoReceipt('e'.repeat(40)) }] });
   assert.equal(off.status, 200, JSON.stringify(off.body));
   assert.deepEqual(trees[2].filter((t) => t.sha === null).map((t) => t.path), files.slice(1));
 

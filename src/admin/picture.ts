@@ -11,7 +11,7 @@
 import { checkBody, type Problem } from './mdx.ts';
 import { line, jsonOr, list, locationLine, splitFrontmatter, type AuthorId, type Place } from './frontmatter.ts';
 import { TAGS } from '../data/tags.ts';
-import { PHOTO_PATH, STAGE_TOKEN, type Edit } from './store/types.ts';
+import { PHOTO_PATH, photoExpired, type Edit } from './store/types.ts';
 import { MAX_FULL_BYTES, MAX_PARTS, videoPaths, type PictureVideo } from './video-rules.ts';
 import type { Receipt } from './receipt.ts';
 
@@ -282,7 +282,9 @@ export function pictureEdits(a: {
   slug: string; meta: PictureMeta; body: string;
   current: { text: string; version: string } | null; // null = new picture
   version: string | null; // what the editor loaded
-  staged: { src: string; token: string }[];
+  staged: { src: string; token: string }[]; // `token` is the upload's receipt, as the page handed it back
+  /** Reads a photograph's receipt and gives the store's own token, or null; passed in, like settleVideos' `open`. */
+  openPhoto: (receipt: unknown) => string | null;
   videos?: VideoFiles; // from settleVideos
 }): { edits: Edit[]; message: string } | { conflict: true } {
   if (a.current && a.version !== a.current.version) return { conflict: true };
@@ -296,8 +298,9 @@ export function pictureEdits(a: {
     taken.add(s.src);
     const path = `assets${s.src}`;
     if (!PHOTO_PATH.test(path) || !s.src.startsWith(photoPrefix(a.slug))) throw new PictureError(`not a photo path: ${s.src}`);
-    if (!STAGE_TOKEN.test(s.token)) throw new PictureError('a photograph upload has expired — add it again');
-    photos.push({ path, staged: s.token, baseVersion: null });
+    const held = a.openPhoto(s.token);
+    if (!held) throw new PictureError(photoExpired(s.src));
+    photos.push({ path, staged: held, baseVersion: null });
   }
 
   const text = pictureText(a.meta, a.body);

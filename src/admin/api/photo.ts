@@ -5,10 +5,13 @@
  * Vercel's request limit. Here the bytes are checked to be a real JPEG and every
  * metadata segment is cut out (jpeg.ts) — EXIF can hold the GPS position of
  * where a photo was taken, and these files are public. The cleaned photo is
- * staged, not committed: it lands in the repository only when the entry that
- * uses it is saved, in the same commit.
+ * staged, not committed: it lands in the repository only when the entry or
+ * picture that uses it is saved, in the same commit.
  *
  * → { token, width, height, bytes }
+ *
+ * `token` is a signed receipt (receipt.ts), which is what lets a save tell this
+ * photograph from anything else being held. The page hands it back unread.
  */
 import type { APIRoute } from 'astro';
 import { getStore } from '../store/index.ts';
@@ -16,6 +19,7 @@ import { cleanJpeg, MAX_PHOTO_BYTES } from '../jpeg.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
+import { signReceipt } from '../receipt.ts';
 
 export const prerender = false;
 
@@ -41,8 +45,10 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   try {
-    const token = await getStore().stage(photo.bytes);
-    return json({ token, width: photo.width, height: photo.height, bytes: photo.bytes.length });
+    const { width, height } = photo;
+    const bytes = photo.bytes.length;
+    const held = await getStore().stage(photo.bytes);
+    return json({ token: signReceipt({ kind: 'photo', token: held, bytes, w: width, h: height }), width, height, bytes });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
   }

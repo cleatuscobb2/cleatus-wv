@@ -37,7 +37,7 @@ export async function byCapture(files: File[], read: (file: File) => Promise<Pho
   return timed.map(({ file, facts }) => ({ file, facts }));
 }
 
-/** What the server says of a photograph it has taken in and is holding. */
+/** What the server says of a photograph it has taken in and is holding. `token` is its signed receipt (../../receipt.ts), handed back unread with the save. */
 export interface StagedPhoto { token: string; width: number; height: number; bytes: number }
 
 export type Send = (input: string, init?: RequestInit) => Promise<Response>;

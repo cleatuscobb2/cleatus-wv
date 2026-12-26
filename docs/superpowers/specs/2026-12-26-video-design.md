@@ -187,10 +187,11 @@ Names inside each file, CSS, the exact words of refusals (plain, no jargon), tes
   dropped the sound of every video on those phones. Fixed after review.)
 - The server's check is tied to Mediabunny 1.66.8 (see above).
 - A later part of a video is the middle of a file, so the server can only check its size and
-  that it is not the start of another file. Its token, like any staged file's, could be named
-  as a photo's by someone signed in who writes their own requests in place of the page. Only
-  Andy and Beth can sign in, and what they could commit that way they can already push with
-  git; the page itself cannot do it. Closing it properly means signed receipts for photo
-  uploads too, checked by the entry and picture saves. Left for a change of its own.
+  that it is not the start of another file. It can only ever be saved as part of a video: a
+  photograph has a receipt of its own kind (`photo`, signed by `/api/admin/photo` once it has
+  cleaned the file), and the entry, new-entry and picture saves take nothing else for one. The
+  receipt travels in the answer's `token`, which the page hands back unread, so a page that was
+  open when the site was updated can still add photos. One added before the update is refused
+  by name, to take out and add again.
 - Parts are not tied to their first part, and receipts do not expire. Swapping parts by hand
   gives a broken video, not a leak.

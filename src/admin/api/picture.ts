@@ -15,7 +15,7 @@
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
 import { checkPicture, pictureEdits, picturePath, readPicture, settleVideos, PictureError, type PicturePhoto } from '../picture.ts';
-import { readReceipt } from '../receipt.ts';
+import { photoToken, readReceipt } from '../receipt.ts';
 import { homeSafe, HomeRefusal } from '../home-guard.ts';
 import { countriesOf } from '../trip-countries.ts';
 import { guard, json, userOf } from '../guard.ts';
@@ -110,7 +110,7 @@ export const POST: APIRoute = async ({ request }) => {
       photos: checked.meta.photos, sent: (input.picture as { photos?: unknown } | null)?.photos, was, staged, open: readReceipt,
     });
     videos = settled.files;
-    plan = pictureEdits({ slug, meta: { ...checked.meta, photos: settled.photos }, body: checked.body, current, version, staged, videos });
+    plan = pictureEdits({ slug, meta: { ...checked.meta, photos: settled.photos }, body: checked.body, current, version, staged, openPhoto: photoToken, videos });
   } catch (e) {
     if (e instanceof PictureError) return json({ error: e.message }, 400);
     throw e;

@@ -543,13 +543,13 @@ async function start(stage: HTMLElement) {
       .setHTML(`<p class="gpop__icons">${icons}</p><p class="gpop__title">${ev.href ? `<a href="${ev.href}">${esc(ev.title)}</a>` : esc(ev.title)}</p>
         <p class="gpop__meta readout">${facts([ev.place, ev.when, ev.trip])}</p>`)
       .addTo(map);
-    // Instagram posts sit under the events: offer any on this same spot.
+    // Photo posts sit under the events: offer any on this same spot.
     const here = photosAt(e.point);
     if (here.length) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'gpop__ig';
-      b.textContent = `📷 ${here.length} Instagram ${here.length > 1 ? 'posts' : 'post'} here`;
+      b.textContent = `📷 ${here.length} photo ${here.length > 1 ? 'posts' : 'post'} here`;
       b.addEventListener('click', () => { popup.remove(); showPhotos(here, [here[0].lng, here[0].lat]); });
       popup.getElement().querySelector('.maplibregl-popup-content')?.append(b);
     }
@@ -593,9 +593,10 @@ async function start(stage: HTMLElement) {
       ? `<video src="${esc(m.clip)}" poster="${still}" muted loop playsinline autoplay disablepictureinpicture tabindex="-1" aria-hidden="true"></video>`
       : `<img src="${still}" alt="" />`}<button type="button" class="igp__play"><span class="ui">${m.silent ? 'Play video' : 'Play with sound'}</span></button>`;
   };
-  const showPhotos = (list: Photo[], at: [number, number]) => {
+  /** `first` is the one to start on; the arrows go through the rest from there. */
+  const showPhotos = (list: Photo[], at: [number, number], first?: Photo['media'][number]) => {
     const slides = list.flatMap((post) => post.media.map((m) => ({ post, m })));
-    let n = 0;
+    let n = Math.max(0, slides.findIndex((s) => s.m === first));
     const root = document.createElement('div');
     root.className = 'igp';
     const draw = () => {
@@ -645,7 +646,7 @@ async function start(stage: HTMLElement) {
   const igToggle = stage.querySelector<HTMLInputElement>('[data-layer-toggle][value="instagram"]');
   clearCameos = startCameos(map, ml, data.photos, {
     active: () => spinning && map.getZoom() <= homeZ + 0.3 && (igToggle?.checked ?? true) && !document.hidden,
-    open: (posts, at) => { stopSpin(); showPhotos(posts, at); },
+    open: (posts, at, first) => { stopSpin(); showPhotos(posts, at, first); },
   }).clear;
 
   map.on('click', ['ig-icon', 'ig-moment'], (e) => {

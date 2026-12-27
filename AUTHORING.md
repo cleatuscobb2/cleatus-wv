@@ -315,8 +315,13 @@ somebody asks for it.
 map** by the place (or paste a latitude and longitude). With only a name it is on
 Pictures and its trip but not the map, and the editor says so when you save.
 
-Tick **Pop up on the globe** and its card opens by itself each time the map turns to
-it, in front of anything else from that place.
+As the globe turns, small cards open by themselves over the places it passes. Every
+picture on the map takes its turn on them, Pictures and Instagram alike, and a video
+plays its small clip on the card, without sound. Pressing a card opens what it is showing.
+
+There is room for four cards at once on a laptop and two on a phone, so a picture won't
+be up every time round. Tick **Always pop up on the globe** for one that should be: its
+card opens each time the map comes round to it, and the others from that place follow it.
 
 A video is about 200 KB for each second, kept in the site's public repository for
 good, which is why it stops at a minute. Removing a video from a picture and saving

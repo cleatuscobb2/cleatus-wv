@@ -50,13 +50,14 @@ export function updateHtml(text: string): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Hanoi, Vietnam": the place's name and the country its coordinates fall in (never the name twice). */
+/** "Hanoi, Vietnam": the place's name and the country its coordinates fall in (never the country twice). */
 export function placeLine(p: Picture): string {
   const loc = p.data.location;
   if (!loc) return '';
   const cc = loc.lat != null && loc.lng != null ? countryOf(loc.lng, loc.lat) : null;
   const country = cc ? COUNTRY_NAMES[cc] : undefined;
-  return country && country !== loc.name ? `${loc.name}, ${country}` : loc.name;
+  const said = country && `, ${loc.name}`.toLowerCase().endsWith(`, ${country}`.toLowerCase());
+  return country && !said ? `${loc.name}, ${country}` : loc.name;
 }
 
 /**
@@ -76,6 +77,7 @@ export function mapPhoto(p: Picture, _tripTitle: (id: string) => string | undefi
     when: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
     place: placeLine(p),
     link: { href: pictureHref(p), title: p.data.title },
+    ...(p.data.onGlobe ? { pin: true } : {}),
     // A video's item is its still: the map shows that and the light clip, and only
     // fetches `src`, the full video, when somebody asks to watch it.
     media: p.data.photos.map((x) => (x.video

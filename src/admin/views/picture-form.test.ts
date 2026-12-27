@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FLASH, MAX_PHOTOS, MAX_UPDATES, STORY_UNCHECKED, TAKEN_NOTE, UPDATE_UNCHECKED,
-  blocker, checkedOf, cleanSlug, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, photoName, pictureNow,
+  blocker, checkedOf, cleanSlug, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, offMap, photoName, pictureNow,
   placeAtStart, previewBody, problemCount, readFlash, refusedNote, roomFor, saveBody, savedNote, savedPosition, savedSnapshot,
   shareProblems, slugMessage, slugProblem, slugify, snapshot, stagedOf, start, statusText, story, titleOf, today, uniqueSlug, updateText,
   type Act, type Editor, type PictureData,
@@ -38,6 +38,31 @@ const run = (s: Editor, ...acts: Act[]) => acts.reduce(edit, s);
 const upload = (file: string, more: Partial<Extract<Act, { do: 'uploaded' }>> = {}): Act =>
   ({ do: 'uploaded', file, w: 2000, h: 1500, url: `blob:${file}`, token: `tok-${file}`, day: null, ...more });
 const place = (s: Editor) => ({ pos: true, name: 'Hanoi' });
+
+/* ---- the map ---- */
+
+test('the globe choice is kept from the file, sent with the save, and counts as a change', () => {
+  const here = { name: 'Hanoi', ...HANOI };
+  const off = start(data(), TAGS);
+  assert.ok(!('onGlobe' in pictureNow(off, here)));
+  const on = edit(off, { do: 'onGlobe', on: true });
+  assert.equal(saveBody(on, pictureNow(on, here), null, 'v1').picture.onGlobe, true);
+  assert.notEqual(snapshot(pictureNow(on, here)), snapshot(pictureNow(off, here)));
+  const saved = start(data({}, { onGlobe: true }), TAGS);
+  assert.equal(pictureNow(saved, here).onGlobe, true);
+  assert.equal(snapshot(pictureNow(edit(saved, { do: 'onGlobe', on: false }), here)), snapshot(pictureNow(off, here)));
+});
+
+test('a save says so when the picture named a place but is not on the map', () => {
+  const s = start(data(), TAGS);
+  assert.equal(offMap(pictureNow(s, { name: 'Hanoi, Vietnam' })), true);
+  assert.equal(offMap(pictureNow(s, { name: 'Hanoi', ...HANOI })), false);
+  assert.equal(offMap(pictureNow(s, null)), false); // no place at all is a choice: taken at home
+  assert.equal(offMap(pictureNow(edit(s, { do: 'onGlobe', on: true }), null)), true);
+  assert.match(savedNote('abc1234', false, true, true), /^Published as abc1234\..*isn’t on the map.*Find on map/);
+  assert.ok(!savedNote('abc1234', false, true).includes('on the map'));
+  assert.ok(!savedNote('abc1234', true, true, true).includes('on the map')); // a draft is nowhere on the site yet
+});
 
 /* ---- starting ---- */
 

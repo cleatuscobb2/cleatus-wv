@@ -29,6 +29,8 @@ interface Photo {
   media: { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean; silent?: boolean }[];
   /** Marks a moment worth flagging in place of the camera. */
   icon?: string;
+  /** Chosen in the admin to pop up by itself as the globe turns. */
+  pin?: boolean;
 }
 /** The next trip, before it starts: outlined in gold, with a label and a countdown. */
 interface NextTrip {

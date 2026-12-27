@@ -558,7 +558,7 @@ test('the first view is the file\'s own place, the same on the server and in the
     mapHref: 'https://www.openstreetmap.org/?mlat=21.0285&mlon=105.8542#map=12/21.0285/105.8542',
   });
   assert.equal(firstView({ name: '', ...HANOI }, WHERE_WORDS.picture).text, 'give the place a name to keep it');
-  assert.equal(firstView({ name: 'Hanoi' }, WHERE_WORDS.picture).text, 'No position yet — Find on map to pin it.');
+  assert.equal(firstView({ name: 'Hanoi' }, WHERE_WORDS.picture).text, 'Not on the map yet — press Find on map to put it there.');
 });
 
 test('a position with no name is not a place, and is not sent', async () => {

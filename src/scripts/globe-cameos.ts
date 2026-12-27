@@ -6,16 +6,21 @@
  * Places are opened as they come within a band either side of the centre line and
  * closed as they leave it. When several are in the band together, the band widens,
  * so each card stays up long enough to read. A card opens that place's photos.
+ *
+ * A picture chosen in the admin ("Pop up on the globe") is its place's card every time round,
+ * whatever else is there or near.
  */
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import { esc } from './map-kit.ts';
 
 export interface CameoPhoto {
   lat: number; lng: number; caption: string; when: string; place: string; icon?: string;
+  /** Chosen by hand to be on the card. */
+  pin?: boolean;
   media: { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean }[];
 }
 
-interface Group<P> { lat: number; lng: number; posts: P[]; best: P; pics: string[]; title: string; score: number }
+interface Group<P> { lat: number; lng: number; posts: P[]; best: P; pics: string[]; title: string; score: number; pinned: boolean }
 
 const BASE_SPAN = 9; // degrees either side of the centre line, for a place on its own
 const WIDEN = 4; // added per neighbour in the band, up to MAX_SPAN
@@ -35,24 +40,26 @@ const km = (a: [number, number], b: [number, number]) => {
 const words = (caption: string) =>
   caption.replace(/https?:\/\/\S+|www\.\S+/g, '').replace(/#[\p{L}\p{N}_]+/gu, '').replace(/\s+/g, ' ').trim().length;
 
-/** Posts within 60 km of each other count as one place. The best is the one with the most to say. */
-function groupsOf<P extends CameoPhoto>(photos: P[]): Group<P>[] {
+/** Posts within 60 km of each other count as one place. The best is one chosen by hand, else the one with the most to say. */
+export function groupsOf<P extends CameoPhoto>(photos: P[]): Group<P>[] {
   const groups: { at: [number, number]; posts: P[] }[] = [];
   for (const p of photos) {
     const g = groups.find((x) => km(x.at, [p.lng, p.lat]) < 60);
     if (g) g.posts.push(p); else groups.push({ at: [p.lng, p.lat], posts: [p] });
   }
   const scoreOf = (p: P) => Math.min(words(p.caption), 160) + 25 * Math.min(p.media.length, 4)
-    + (p.icon ? 300 : 0) + (p.media.some((m) => !m.video) ? 40 : 0);
+    + (p.pin ? 1000 : 0) + (p.icon ? 300 : 0) + (p.media.some((m) => !m.video) ? 40 : 0);
   return groups.flatMap(({ at, posts }) => {
     const ranked = [...posts].sort((a, b) => scoreOf(b) - scoreOf(a));
     const best = ranked[0];
+    const pinned = ranked.filter((p) => p.pin);
     // Every picture from the place, the best post's first: videos by their still, small where there's a small one.
-    const pics = [...new Set(ranked.flatMap((p) => p.media.map((m) => (m.thumb ?? (m.video ? m.poster : m.src)))))]
+    // Where any were chosen, only those: the card stays on them.
+    const pics = [...new Set((pinned.length ? pinned : ranked).flatMap((p) => p.media.map((m) => (m.thumb ?? (m.video ? m.poster : m.src)))))]
       .filter((x): x is string => Boolean(x))
       .slice(0, MAX_PICS);
     if (!pics.length) return [];
-    return [{ lng: at[0], lat: at[1], posts, best, pics, title: best.place, score: scoreOf(best) + 10 * posts.length }];
+    return [{ lng: at[0], lat: at[1], posts, best, pics, title: best.place, score: scoreOf(best) + 10 * posts.length, pinned: pinned.length > 0 }];
   });
 }
 
@@ -184,7 +191,7 @@ export function startCameos<P extends CameoPhoto>(
       })
       .sort((a, b) => b.score - a.score);
     for (const g of want) {
-      if (shown.size >= max) break;
+      if (shown.size >= max && !g.pinned) break; // the chosen ones come first in `want`, and always get in
       openCard(g, span);
     }
     takeTurns(now);

@@ -66,6 +66,21 @@ test('pictureText round-trips awkward text through js-yaml', () => {
   assert.deepEqual(readPicture(text), { meta: m, body });
 });
 
+test('a picture chosen for the globe says so in its file, and no other file changes', () => {
+  const on = meta({ trip: 'k2-2024', onGlobe: true });
+  assert.match(pictureText(on, 'x'), /\ntrip: "k2-2024"\nonGlobe: true\nphotos:/);
+  assert.deepEqual(readPicture(pictureText(on, 'x')).meta, on);
+  assert.ok(!pictureText(meta(), 'x').includes('onGlobe'));
+  assert.ok(!('onGlobe' in readPicture(pictureText(meta(), 'x')).meta));
+  assert.throws(() => readPicture(pictureText(on, 'x').replace('onGlobe: true', 'onGlobe: maybe')), PictureError);
+});
+
+test('checkPicture keeps the globe choice, and takes only true or false for it', () => {
+  assert.equal(checkPicture(raw({ onGlobe: true }), ctx).meta.onGlobe, true);
+  for (const off of [{}, { onGlobe: false }]) assert.ok(!('onGlobe' in checkPicture(raw(off), ctx).meta));
+  assert.throws(() => checkPicture(raw({ onGlobe: 'yes' }), ctx), PictureError);
+});
+
 test('readPicture refuses a file that is not a picture', () => {
   assert.throws(() => readPicture('no frontmatter'), PictureError);
   assert.throws(() => readPicture('---\ntitle: "x"\n---\n\nbody'), PictureError);

@@ -43,6 +43,7 @@
 /* ---- Where, and the trip ---- */
 .pe-extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 1.5rem; }
 .pe-taken { margin: 0.5rem 0 0; }
+.pe-globe { grid-column: 1 / -1; line-height: 1.35; }
 
 /* ---- Story and preview: one under the other on a phone, side by side from 900px ---- */
 .pe-panes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }

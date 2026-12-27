@@ -52,7 +52,7 @@ export const WHERE_WORDS: { entry: WhereWords; picture: WhereWords } = {
   picture: {
     named: 'on the map',
     unnamed: 'give the place a name to keep it',
-    noPosition: 'No position yet — Find on map to pin it.',
+    noPosition: 'Not on the map yet — press Find on map to put it there.',
     cutShort: 'That was cut short by this box. Paste just the two numbers: press and hold the spot in the maps app to see them.',
     searchFailed: 'The place search didn’t answer — try again in a moment.',
   },

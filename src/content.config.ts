@@ -202,6 +202,8 @@ const pictures = defineCollection({
       })
       .optional(),
     trip: reference('trips').optional(),
+    /** Chosen to pop up by itself as the globe on /map/ turns, ahead of the rest of its place. */
+    onGlobe: z.boolean().default(false),
     photos: z.array(z.object({
       src: z.string(),
       w: z.number(),

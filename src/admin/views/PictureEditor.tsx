@@ -27,7 +27,7 @@ import type { PhotoFacts } from '../photo-client.ts';
 import { nameAt } from '../place-search.ts';
 import {
   AUTHORS, FLASH, MAX_UPDATES, STORY_UNCHECKED, TAKEN_NOTE,
-  blocker, checkedOf, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, pictureNow, previewBody, readFlash,
+  blocker, checkedOf, countriesFor, dayOf, edit, firstSnapshot, flashValue, focusAfter, gpsPhoto, listChanges, offMap, pictureNow, previewBody, readFlash,
   refusedNote, roomFor, saveBody, savedNote, savedSnapshot, slugMessage, snapshot, start, statusText, titleOf, today,
 } from './picture-form.ts';
 import type { Note, PictureData, Problem } from './picture-form.ts';
@@ -122,6 +122,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
   const dateBox = useRef<HTMLInputElement>(null);
   const tripBox = useRef<HTMLSelectElement>(null);
   const draftBox = useRef<HTMLInputElement>(null);
+  const globeBox = useRef<HTMLInputElement>(null);
   const ticks = useRef(new Map<string, HTMLInputElement>());
   const updateDates = useRef(new Map<number, HTMLInputElement>());
   // And these only ever take the keyboard.
@@ -237,6 +238,8 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
     if (trip && trip.value !== first.trip) dispatch({ do: 'trip', value: trip.value });
     const draft = draftBox.current;
     if (draft && draft.checked !== first.draft) dispatch({ do: 'draft', on: draft.checked });
+    const globe = globeBox.current;
+    if (globe && globe.checked !== first.onGlobe) dispatch({ do: 'onGlobe', on: globe.checked });
     for (const p of first.photos) {
       const box = captions.current.get(p.key);
       if (box && box.value !== p.caption) dispatch({ do: 'caption', key: p.key, value: box.value });
@@ -483,7 +486,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
     const carried = s.photos.filter((p) => p.token).map((p) => p.name);
     try {
       const out = await adminPost<{ commit?: string | null; versions?: Record<string, string>; href?: string }>('/api/admin/picture', sent);
-      const done = savedNote(out.commit, now.draft, hosted);
+      const done = savedNote(out.commit, now.draft, hosted, offMap(now));
       // Kept for a moment: under `astro dev` a save can reload the page. Only a new picture still has to move.
       try { sessionStorage.setItem(FLASH, flashValue(Date.now(), String(out.href), !isNew, done)); } catch { /* the note is only lost across a reload */ }
       if (isNew) { live.current.leaving = true; location.href = String(out.href); return; }
@@ -604,6 +607,11 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
                 {trips.map((t) => <option key={t.id} value={t.id}>{t.short}</option>)}
               </Select>
             </Field>
+            <Check
+              ref={globeBox} className="pe-globe" autoComplete="off"
+              label="Pop up on the globe — its card opens by itself as the map turns to it"
+              checked={s.onGlobe} onChange={(e) => dispatch({ do: 'onGlobe', on: e.target.checked })}
+            />
           </div>
         </Panel>
 

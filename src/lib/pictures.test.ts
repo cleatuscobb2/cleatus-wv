@@ -53,6 +53,19 @@ test('mapPhoto links to the picture page and joins two authors as "Andy & Beth"'
   assert.equal(mapPhoto(placed({ location: { name: 'Open sea', lat: 0, lng: -30 } }), () => undefined)!.place, 'Open sea');
 });
 
+test('a place that already names its country is not given it twice', () => {
+  const at = (name: string) => mapPhoto(placed({ location: { name, lat: 21.03, lng: 105.85 } }), () => undefined)!.place;
+  assert.equal(at('Hanoi, Vietnam'), 'Hanoi, Vietnam');
+  assert.equal(at('Hanoi, vietnam'), 'Hanoi, vietnam');
+  assert.equal(at('Little Vietnam'), 'Little Vietnam, Vietnam');
+});
+
+test('mapPhoto passes on that a picture was chosen for the globe', () => {
+  const location = { name: 'Hanoi', lat: 21.03, lng: 105.85 };
+  assert.equal(mapPhoto(placed({ location, onGlobe: true }), () => undefined)!.pin, true);
+  assert.ok(!('pin' in mapPhoto(placed({ location }), () => undefined)!));
+});
+
 test('mapPhoto gives a video as its full file, its still and its clip, and leaves a photo alone', () => {
   const stem = 'pictures/hanoi/01-traffic';
   const video = { src: `/video/${stem}.mp4`, clip: `/photos/${stem}-clip.mp4`, secs: 12, bytes: 2392018, parts: 1, sound: true };

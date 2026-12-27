@@ -311,6 +311,13 @@ On the map a picture with a video has a film-camera marker. Its card plays the s
 clip, and **Play with sound** opens the full video. Nothing heavy is fetched until
 somebody asks for it.
 
+**To be on the map** a picture needs a position as well as a place name: press **Find on
+map** by the place (or paste a latitude and longitude). With only a name it is on
+Pictures and its trip but not the map, and the editor says so when you save.
+
+Tick **Pop up on the globe** and its card opens by itself each time the map turns to
+it, in front of anything else from that place.
+
 A video is about 200 KB for each second, kept in the site's public repository for
 good, which is why it stops at a minute. Removing a video from a picture and saving
 takes its files off the site.

@@ -35,6 +35,7 @@ export interface PictureData {
     photos: { src: string; w: number; h: number; caption: string; video?: PictureVideo }[];
     updates: { date: string; text: string }[];
     draft: boolean;
+    onGlobe?: boolean;
   };
   body: string;
   problems: { story: Problem[]; updates: Problem[][] };
@@ -165,6 +166,8 @@ export interface Editor {
   trip: string;
   body: string;
   draft: boolean;
+  /** Pops up by itself as the globe on the map turns. */
+  onGlobe: boolean;
   photos: PhotoRow[];
   /** The name of every video that is or has been on the list, so one taken off is still known for a video. */
   videos: string[];
@@ -198,6 +201,7 @@ export function start(data: PictureData, tagOrder: readonly string[]): Editor {
     trip: meta.trip != null && Object.prototype.hasOwnProperty.call(data.tripCountries, meta.trip) ? meta.trip : '',
     body: inArea(data.body),
     draft: meta.draft,
+    onGlobe: meta.onGlobe === true,
     videos: meta.photos.filter((p) => p.video).map((p) => p.src.split('/').pop()!),
     photos: meta.photos.map((p, key) => ({
       key, name: p.src.split('/').pop()!, w: p.w, h: p.h, caption: inBox(p.caption), url: p.src, ...(p.video ? { video: { secs: p.video.secs } } : {}) })),
@@ -236,6 +240,7 @@ export type Act =
   | { do: 'trip'; value: string }
   | { do: 'body'; value: string }
   | { do: 'draft'; on: boolean }
+  | { do: 'onGlobe'; on: boolean }
   | { do: 'caption'; key: number; value: string }
   | { do: 'move'; from: number; to: number }
   | { do: 'remove'; index: number }
@@ -294,6 +299,7 @@ export function edit(s: Editor, a: Act): Editor {
     case 'trip': return { ...s, trip: a.value };
     case 'body': return { ...s, body: a.value };
     case 'draft': return { ...s, draft: a.on };
+    case 'onGlobe': return { ...s, onGlobe: a.on };
     case 'caption': return { ...s, photos: s.photos.map((p) => (p.key === a.key ? { ...p, caption: a.value } : p)) };
     case 'move': {
       if (a.from === a.to || !s.photos[a.from] || !s.photos[a.to]) return s;
@@ -374,9 +380,13 @@ export function pictureNow(s: Editor, location: Place | null) {
     photos: s.photos.map((p) => ({ src: prefix + p.name, w: p.w, h: p.h, caption: p.caption.replace(/\s+/g, ' ').trim() })),
     updates: s.updates.map((u) => ({ date: u.date, text: updateText(u.text) })),
     draft: s.draft, body: story(s.body),
+    ...(s.onGlobe ? { onGlobe: true } : {}),
   };
 }
 export type Picture = ReturnType<typeof pictureNow>;
+
+/** It names a place, or was chosen for the globe, but has no position: the map can't show it. No place at all is a choice (taken at home). */
+export const offMap = (p: Picture) => p.location?.lat == null && (p.location != null || p.onGlobe === true);
 
 /** What "changed" is measured against. */
 export const snapshot = (p: Picture) => JSON.stringify(p);
@@ -503,14 +513,14 @@ export function refusedNote(status: number, reason: string, s: { isNew: boolean;
   return { note: { tone: 'error', text: `Nothing was saved: ${reason}` }, taken: false };
 }
 
-export function savedNote(commit: string | null | undefined, draft: boolean, hosted: boolean): string {
-  return !commit
-    ? 'Nothing needed saving.'
-    : draft
-      ? `Saved as a draft (${commit}). It isn't on the site until you untick Draft.`
-      : hosted
-        ? `Published as ${commit}. The live site updates in a minute or two.`
-        : `Saved on this laptop as ${commit}. Publish from the Tags page.`;
+/** `unplaced` is offMap's answer for the picture that was sent. */
+export function savedNote(commit: string | null | undefined, draft: boolean, hosted: boolean, unplaced = false): string {
+  if (!commit) return 'Nothing needed saving.';
+  if (draft) return `Saved as a draft (${commit}). It isn't on the site until you untick Draft.`;
+  const done = hosted
+    ? `Published as ${commit}. The live site updates in a minute or two.`
+    : `Saved on this laptop as ${commit}. Publish from the Tags page.`;
+  return unplaced ? `${done} It isn’t on the map, because its place has no position: press Find on map, then save again.` : done;
 }
 
 /*

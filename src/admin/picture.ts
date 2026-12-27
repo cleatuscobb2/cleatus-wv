@@ -22,6 +22,8 @@ export interface PictureMeta {
   title: string; date: string; authors: AuthorId[]; tags: string[];
   location: Place | null; trip: string | null;
   photos: PicturePhoto[]; updates: PictureUpdate[]; draft: boolean;
+  /** Pops up by itself as the globe turns. Written only when it is on. */
+  onGlobe?: true;
 }
 
 export const PICTURE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -58,6 +60,7 @@ export function pictureText(meta: PictureMeta, body: string): string {
     `tags: ${list(meta.tags)}`,
     ...(meta.location ? [`location: ${json(meta.location)}`] : []),
     ...(meta.trip ? [`trip: ${json(meta.trip)}`] : []),
+    ...(meta.onGlobe ? ['onGlobe: true'] : []),
     `photos: ${json(meta.photos)}`,
     `updates: ${json(meta.updates)}`,
     `draft: ${meta.draft}`,
@@ -85,6 +88,8 @@ export function readPicture(text: string): { meta: PictureMeta; body: string } {
   if (!date || !DATE.test(date)) throw new PictureError('no valid `date:` line');
   const draft = line(head, 'draft');
   if (draft !== 'true' && draft !== 'false') throw new PictureError('no valid `draft:` line');
+  const onGlobe = line(head, 'onGlobe');
+  if (onGlobe != null && onGlobe !== 'true' && onGlobe !== 'false') throw new PictureError('`onGlobe:` must be true or false');
   if (!rest.startsWith('\n---\n\n')) throw new PictureError('the body should follow the frontmatter after a blank line');
 
   return {
@@ -98,6 +103,7 @@ export function readPicture(text: string): { meta: PictureMeta; body: string } {
       photos: need<PicturePhoto[]>('photos', Array.isArray),
       updates: need<PictureUpdate[]>('updates', Array.isArray),
       draft: draft === 'true',
+      ...(onGlobe === 'true' ? { onGlobe: true as const } : {}),
     },
     body: rest.slice('\n---\n\n'.length),
   };
@@ -135,6 +141,7 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
 
   if (r.draft !== undefined && r.draft !== true && r.draft !== false) fail('draft must be true or false');
   const draft = r.draft === true;
+  if (r.onGlobe !== undefined && r.onGlobe !== true && r.onGlobe !== false) fail('onGlobe must be true or false');
 
   const title = String(r.title ?? '').replace(/\s+/g, ' ').trim();
   if (!title || title.length > MAX_TITLE) fail(`the title must be 1–${MAX_TITLE} characters`);
@@ -191,7 +198,8 @@ export function checkPicture(raw: unknown, ctx: { slug: string; tripIds: string[
     ...updates.flatMap((u, i) => checkText(u.text, `Update ${i + 1}`)),
   ];
 
-  return { meta: { title, date, authors, tags, location, trip, photos, updates, draft }, body, problems };
+  const meta: PictureMeta = { title, date, authors, tags, location, trip, photos, updates, draft, ...(r.onGlobe === true ? { onGlobe: true as const } : {}) };
+  return { meta, body, problems };
 }
 
 /**

@@ -166,6 +166,9 @@ Added after the first review, for a phone on hotel Wi-Fi:
   with sound" button; the button opens the pop-up viewer with the full video. With "reduce
   motion" set the clip does not play by itself; the still shows instead. The full video is
   never requested before the button is pressed. `map-data.json` media items gain `clip`.
+- **Cards on the turning globe** (`globe-cameos.ts`): a video plays its clip on the small card
+  too, silent, over its still, which stays if the clip can't play. Every picture on the map
+  takes its turn there; the rules are at the top of that file.
 - **Pop-up viewer** (`lightbox.ts`): a slide may be a video (`video`, `poster`); it plays with
   controls and sound, and stops when the viewer closes or moves on.
 - **Picture page**: a video item is a player with the still as its poster, `preload="none"`.

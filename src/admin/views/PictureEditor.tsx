@@ -609,7 +609,7 @@ export default function PictureEditor({ data, tags, trips, preview, claude }: Pi
             </Field>
             <Check
               ref={globeBox} className="pe-globe" autoComplete="off"
-              label="Pop up on the globe — its card opens by itself as the map turns to it"
+              label="Always pop up on the globe — other pictures take turns; this one opens every time the map comes round"
               checked={s.onGlobe} onChange={(e) => dispatch({ do: 'onGlobe', on: e.target.checked })}
             />
           </div>

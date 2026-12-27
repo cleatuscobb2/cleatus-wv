@@ -1,34 +1,58 @@
 /**
  * Teasers on the spinning globe: as a place with photographs turns past the middle
- * of the globe, a small card opens beside it with its best picture and the place's
- * name, so a visitor sees there is something there before they stop and look.
+ * of the globe, a small card opens beside it with a picture and the place's name, so
+ * a visitor sees there is something there before they stop and look. A video plays
+ * its light clip on the card, silent. A card opens what it is showing.
  *
  * Places are opened as they come within a band either side of the centre line and
  * closed as they leave it. When several are in the band together, the band widens,
- * so each card stays up long enough to read. A card opens that place's photos.
+ * so each card stays up long enough to read.
  *
- * A picture chosen in the admin ("Pop up on the globe") is its place's card every time round,
- * whatever else is there or near.
+ * Everything on the map gets its share, wherever it came from:
+ *   - a place's card goes through all its pictures before any comes round again, one
+ *     from each post at a time, and goes on from where it left off when it next opens;
+ *   - the place that has shown the least of what it has goes next. While others wait, a
+ *     card gives up its spot once it has been up for HOLD, between one picture and the next;
+ *   - who starts is drawn afresh on every visit, since most don't last a whole turn.
+ *
+ * The one exception is a picture chosen in the admin ("Always pop up on the globe"): its card
+ * opens every time round and starts with it, and the rest of its place follows.
  */
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import { esc } from './map-kit.ts';
 
+export interface CameoMedia { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean }
 export interface CameoPhoto {
   lat: number; lng: number; caption: string; when: string; place: string; icon?: string;
-  /** Chosen by hand to be on the card. */
+  /** Chosen by hand to open its place's card. */
   pin?: boolean;
-  media: { src: string; thumb?: string; poster?: string; clip?: string; video?: boolean }[];
+  media: CameoMedia[];
 }
 
-interface Group<P> { lat: number; lng: number; posts: P[]; best: P; pics: string[]; title: string; score: number; pinned: boolean }
+/** One picture's turn on a card. */
+export interface Shot<P> { post: P; media: P extends { media: (infer M)[] } ? M : never; still: string; clip?: string }
+export interface Place<P> {
+  lat: number; lng: number; posts: P[];
+  /** In the order they take their turns; the chosen ones first. */
+  shots: Shot<P>[];
+  pinned: boolean;
+  /** Turns given so far this visit. */
+  given: number;
+  /** Settles ties between places, drawn once a visit. */
+  luck: number;
+}
 
 const BASE_SPAN = 9; // degrees either side of the centre line, for a place on its own
 const WIDEN = 4; // added per neighbour in the band, up to MAX_SPAN
 const MAX_SPAN = 24;
 const LINGER = 3; // a card already open stays a little past the edge, so it doesn't flicker
+const HOLD = 8000; // ms a card is sure of when other places are waiting: a clip, or three pictures
 const TURN = 2800; // ms each overlapping card spends in front before the next comes forward
 const FLIP = 2400; // ms each picture shows on a card before the next fades in
-const MAX_PICS = 6;
+const CLIP_WAIT = 4000; // ms a clip has to start playing before its still has had its turn
+const CLIP_MAX = 8000; // ms a clip plays before the next picture: the light ones run about six seconds
+const LOOK = 1500; // ms a picture has to be up to have had its turn; cut shorter, it goes first next time
+const FADE = 1000; // ms, a little over the fades in map.astro
 
 const km = (a: [number, number], b: [number, number]) => {
   const r = Math.PI / 180;
@@ -36,61 +60,139 @@ const km = (a: [number, number], b: [number, number]) => {
   return 12742 * Math.asin(Math.sqrt(h));
 };
 
-/** How much a caption says, without hashtags or links. */
-const words = (caption: string) =>
-  caption.replace(/https?:\/\/\S+|www\.\S+/g, '').replace(/#[\p{L}\p{N}_]+/gu, '').replace(/\s+/g, ' ').trim().length;
-
-/** Posts within 60 km of each other count as one place. The best is one chosen by hand, else the one with the most to say. */
-export function groupsOf<P extends CameoPhoto>(photos: P[]): Group<P>[] {
-  const groups: { at: [number, number]; posts: P[] }[] = [];
-  for (const p of photos) {
-    const g = groups.find((x) => km(x.at, [p.lng, p.lat]) < 60);
-    if (g) g.posts.push(p); else groups.push({ at: [p.lng, p.lat], posts: [p] });
+function shuffled<T>(list: T[], rand: () => number): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
   }
-  const scoreOf = (p: P) => Math.min(words(p.caption), 160) + 25 * Math.min(p.media.length, 4)
-    + (p.pin ? 1000 : 0) + (p.icon ? 300 : 0) + (p.media.some((m) => !m.video) ? 40 : 0);
-  return groups.flatMap(({ at, posts }) => {
-    const ranked = [...posts].sort((a, b) => scoreOf(b) - scoreOf(a));
-    const best = ranked[0];
-    const pinned = ranked.filter((p) => p.pin);
-    // Every picture from the place, the best post's first: videos by their still, small where there's a small one.
-    // Where any were chosen, only those: the card stays on them.
-    const pics = [...new Set((pinned.length ? pinned : ranked).flatMap((p) => p.media.map((m) => (m.thumb ?? (m.video ? m.poster : m.src)))))]
-      .filter((x): x is string => Boolean(x))
-      .slice(0, MAX_PICS);
-    if (!pics.length) return [];
-    return [{ lng: at[0], lat: at[1], posts, best, pics, title: best.place, score: scoreOf(best) + 10 * posts.length, pinned: pinned.length > 0 }];
+  return out;
+}
+
+/** Posts within 60 km of each other count as one place, with its pictures in the order they take their turns. */
+export function placesOf<P extends CameoPhoto>(photos: P[], rand: () => number = Math.random): Place<P>[] {
+  const near: { at: [number, number]; posts: P[] }[] = [];
+  for (const p of photos) {
+    const g = near.find((x) => km(x.at, [p.lng, p.lat]) < 60);
+    if (g) g.posts.push(p); else near.push({ at: [p.lng, p.lat], posts: [p] });
+  }
+  return near.flatMap(({ at, posts }) => {
+    // One from each post, then the next of each that has one, and so on. An album starts from any
+    // of its pictures, or its last ones would only be for people who stay; a chosen one, from its cover.
+    const dealt = (from: P[]): Shot<P>[] => {
+      const decks = shuffled(from, rand).map((post) => {
+        const deck = post.media.flatMap((m) => {
+          const still = m.thumb ?? (m.video ? m.poster : m.src);
+          return still ? [{ post, media: m, still, ...(m.video && m.clip ? { clip: m.clip } : {}) } as Shot<P>] : [];
+        });
+        const cut = post.pin ? 0 : Math.floor(rand() * deck.length);
+        return [...deck.slice(cut), ...deck.slice(0, cut)];
+      });
+      return Array.from({ length: Math.max(0, ...decks.map((d) => d.length)) }, (_, i) => decks.flatMap((d) => d[i] ?? [])).flat();
+    };
+    const chosen = dealt(posts.filter((p) => p.pin));
+    const shots = [...chosen, ...dealt(posts.filter((p) => !p.pin))];
+    return shots.length ? [{ lng: at[0], lat: at[1], posts, shots, pinned: chosen.length > 0, given: 0, luck: rand() }] : [];
   });
+}
+
+/** The next picture of a place to have its turn. */
+export function nextShot<P>(place: Place<P>): Shot<P> {
+  return place.shots[place.given++ % place.shots.length];
+}
+
+/** The picture a card opens with: a chosen one if there is one, else whoever is next. */
+export function openingShot<P extends CameoPhoto>(place: Place<P>): Shot<P> {
+  const next = place.shots[place.given % place.shots.length];
+  // Out of turn, so it isn't counted as one.
+  return place.pinned && !next.post.pin ? place.shots[0] : nextShot(place);
 }
 
 /** -180..180, the way round the globe from the centre line to here. */
 const offsetFrom = (centre: number, lng: number) => ((((lng - centre) % 360) + 540) % 360) - 180;
+/** How much of what it has a place has shown: 1 is everything, once. */
+const share = (p: { given: number; shots: unknown[] }) => p.given / p.shots.length;
+
+/** Which places have a card, moment by moment. No page in it: `startCameos` draws what it says. */
+export function rota<P>(places: Place<P>[]) {
+  // Each card keeps the band it opened with, so a neighbour leaving doesn't cut it short.
+  const up = new Map<Place<P>, { span: number; since: number }>();
+  const step = (
+    now: number, centre: { lng: number; lat: number }, max: number, held: (p: Place<P>) => boolean = () => false,
+  ): { open: Place<P>[]; close: Place<P>[] } => {
+    const open: Place<P>[] = [];
+    const close: Place<P>[] = [];
+    // Neighbours widen the band, so a crowd of places each stays up longer.
+    const near = places.filter((p) => Math.abs(offsetFrom(centre.lng, p.lng)) < MAX_SPAN && Math.abs(p.lat - centre.lat) < 62);
+    const span = Math.min(MAX_SPAN, BASE_SPAN + WIDEN * Math.max(0, near.length - 1));
+    const drop = (p: Place<P>) => { up.delete(p); close.push(p); };
+    const add = (p: Place<P>) => { up.set(p, { span, since: now }); open.push(p); };
+    for (const [p, u] of [...up]) {
+      if (Math.abs(offsetFrom(centre.lng, p.lng)) > Math.max(span, u.span) + LINGER) drop(p);
+    }
+    // Places come in from the east as the globe turns. One already past the middle would
+    // only flash up before it leaves, so it waits for the next time round.
+    const waiting = near
+      .filter((p) => {
+        const d = offsetFrom(centre.lng, p.lng);
+        return !up.has(p) && !close.includes(p) && d < span && d > -LINGER;
+      })
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || share(a) - share(b) || a.luck - b.luck);
+    for (const p of waiting) {
+      if (up.size < max) { add(p); continue; }
+      // Full: the card that has had the largest share makes way, once it has had its time. A chosen one doesn't wait for that.
+      const [out] = [...up].filter(([q, u]) => !q.pinned && !held(q) && (p.pinned || (now - u.since >= HOLD && share(q) > share(p))))
+        .sort(([a], [b]) => share(b) - share(a));
+      if (!out) break;
+      drop(out[0]);
+      add(p);
+    }
+    return { open, close };
+  };
+  return { up, step };
+}
 
 export function startCameos<P extends CameoPhoto>(
   map: MLMap,
   ml: { Marker: typeof Marker },
   photos: P[],
-  opts: { active: () => boolean; open: (posts: P[], at: [number, number]) => void },
+  opts: { active: () => boolean; open: (posts: P[], at: [number, number], first: Shot<P>['media']) => void },
 ) {
-  const groups = groupsOf(photos);
-  // Each card keeps the band it opened with, so a neighbour leaving doesn't cut it short.
-  const shown = new Map<Group<P>, { marker: Marker; el: HTMLElement; span: number; flip?: number }>();
+  const places = placesOf(photos);
+  const turns = rota(places);
+  interface Card {
+    marker: Marker; el: HTMLElement; shot: Shot<P>;
+    /** The one being fetched to follow it. */
+    next?: Shot<P>;
+    /** When the picture on the card has had its time. */
+    until: number;
+    /** When it came up, while its turn could still be cut short; 0 before it can be seen. */
+    due?: number;
+  }
+  const shown = new Map<Place<P>, Card>();
+  // A reader who has asked their browser to go easy on data gets the stills.
+  const light = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   let last = 0;
 
-  const close = (g: Group<P>) => {
-    const s = shown.get(g);
+  /** Takes a picture off its card. A clip is emptied too: phones only have so many players to go round. */
+  const discard = (x: Element) => {
+    if (x instanceof HTMLVideoElement) { x.pause(); x.removeAttribute('src'); x.load(); }
+    x.remove();
+  };
+  const close = (p: Place<P>) => {
+    const s = shown.get(p);
     if (!s) return;
-    shown.delete(g);
-    clearInterval(s.flip);
+    shown.delete(p);
+    if (s.due !== undefined && (!s.due || performance.now() - s.due < LOOK)) p.given--;
     s.el.classList.remove('is-in');
     s.el.classList.add('is-out');
     // Gone once the fade out (map.astro, .cameo.is-out) has run.
-    setTimeout(() => s.marker.remove(), 1000);
+    setTimeout(() => { s.el.querySelectorAll('video').forEach(discard); s.marker.remove(); }, FADE);
   };
-  const clear = () => { for (const g of [...shown.keys()]) close(g); };
+  const clear = () => { turns.up.clear(); for (const p of [...shown.keys()]) close(p); };
 
   /** Above the place, or failing that below, left or right of it, clear of the cards already up. */
-  const place = (g: Group<P>, w: number, h: number) => {
+  const beside = (g: Place<P>, w: number, h: number) => {
     const p = map.project([g.lng, g.lat]);
     const taken = [...shown.values()].map(({ el }) => el.getBoundingClientRect());
     const box = map.getCanvas().getBoundingClientRect();
@@ -107,66 +209,104 @@ export function startCameos<P extends CameoPhoto>(
     return options.find(clearOf) ?? options[0];
   };
 
-  const openCard = (g: Group<P>, span: number) => {
+  /** The picture on the card, what it is called and what pressing it opens change together. */
+  const name = (s: Card) => {
+    s.el.setAttribute('aria-label', `${s.shot.clip ? 'Video' : 'Photo'} from ${s.shot.post.place}`);
+    s.el.querySelector('b')!.textContent = s.shot.post.place;
+  };
+
+  /** Starts the time of the picture now on the card. A video has the length of its clip. */
+  const begin = (s: Card) => {
+    const now = performance.now();
+    if (s.due !== undefined) s.due = now;
+    const { clip } = s.shot;
+    s.until = now + (clip && !light ? CLIP_WAIT : FLIP);
+    if (!clip || light) return;
+    const video = document.createElement('video');
+    video.muted = true; // iOS goes by the property
+    video.loop = true; // for a card with nothing else to show, or one waiting behind another
+    video.playsInline = true;
+    video.disablePictureInPicture = true;
+    video.tabIndex = -1;
+    video.setAttribute('aria-hidden', 'true');
+    video.src = clip;
+    // The still is under it until it moves, and stays if it never does (a phone saving power may refuse).
+    video.addEventListener('playing', () => {
+      if (!video.isConnected) return;
+      video.classList.add('is-shown');
+      s.until = performance.now() + Math.min(CLIP_MAX, (video.duration || 6) * 1000);
+    }, { once: true });
+    s.el.querySelector('.cameo__pic')!.append(video);
+    video.play().catch(() => {});
+  };
+
+  /** Fades the place's next picture in over the current one, once it can be drawn. */
+  const turn = (p: Place<P>, s: Card) => {
+    const shot = nextShot(p);
+    s.next = shot;
+    s.due = 0;
+    s.until = performance.now() + CLIP_WAIT; // long enough to fetch it, or on to the one after
+    const current = () => shown.get(p) === s && s.next === shot;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = shot.still;
+    img.decode().then(() => {
+      if (!current()) return;
+      const frame = s.el.querySelector('.cameo__pic')!;
+      const old = [...frame.children];
+      frame.append(img);
+      requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('is-shown')));
+      setTimeout(() => old.forEach(discard), FADE);
+      s.shot = shot;
+      name(s);
+      begin(s);
+    }, () => { if (current()) { s.due = undefined; s.until = performance.now() + FLIP; } });
+  };
+
+  const openCard = (p: Place<P>) => {
     const narrow = map.getContainer().clientWidth < 700;
     const w = narrow ? 73 : 92;
     // A 16:10 picture over the place's name.
     const h = Math.round(w * 0.625) + (narrow ? 22 : 26); // up to two lines of name
+    const before = p.given;
+    const shot = openingShot(p);
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'cameo';
     el.style.width = `${w}px`;
-    el.setAttribute('aria-label', `Photos from ${g.title}`);
-    el.innerHTML = `<span class="cameo__pic"><img class="is-shown" src="${esc(g.pics[0])}" alt="" decoding="async" /></span><span class="cameo__text"><b>${esc(g.title)}</b></span>`;
-    const pos = place(g, w, h);
+    el.innerHTML = `<span class="cameo__pic"><img class="is-shown" src="${esc(shot.still)}" alt="" decoding="async" /></span><span class="cameo__text"><b></b></span>`;
+    const pos = beside(p, w, h);
     el.classList.add(`cameo--${pos.side}`);
     // A press on a card is not the globe being grabbed, so it doesn't stop the spin before the click lands.
     for (const ev of ['mousedown', 'touchstart', 'pointerdown'] as const) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      clear();
-      // The picture on the card comes up first.
-      opts.open([g.best, ...g.posts.filter((p) => p !== g.best)], [g.best.lng, g.best.lat]);
-    });
     // MapLibre sets the marker element's own position and opacity, so the fade runs on the card inside it.
     const pin = document.createElement('div');
     pin.className = 'cameo-pin';
     pin.append(el);
-    const marker = new ml.Marker({ element: pin, offset: pos.off }).setLngLat([g.lng, g.lat]).addTo(map);
-    shown.set(g, { marker, el, span });
+    const marker = new ml.Marker({ element: pin, offset: pos.off }).setLngLat([p.lng, p.lat]).addTo(map);
+    // A chosen picture opens out of turn, so there is none to give back.
+    const s: Card = { marker, el, shot, until: Infinity, due: p.given > before ? 0 : undefined };
+    shown.set(p, s);
+    name(s);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // What the card is showing comes up first, then the rest of its post, then the rest of the place.
+      const { post, media } = s.shot;
+      clear();
+      opts.open([post, ...p.posts.filter((x) => x !== post)], [post.lng, post.lat], media);
+    });
     // Fade in once the picture is ready to draw, so it never pops in after the card.
     const img = el.querySelector('img')!;
     let shownYet = false;
     const show = () => {
-      if (shownYet || el.classList.contains('is-out')) return;
+      if (shownYet || shown.get(p) !== s) return;
       shownYet = true;
       requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('is-in')));
+      begin(s);
     };
     img.decode().then(show, show);
     setTimeout(show, 1500);
-    if (g.pics.length > 1) shown.get(g)!.flip = flipThrough(el, g.pics);
-  };
-
-  /** A place with several pictures cross-fades through them while its card is up. */
-  const flipThrough = (el: HTMLElement, pics: string[]) => {
-    const frame = el.querySelector<HTMLElement>('.cameo__pic')!;
-    let at = 0;
-    return window.setInterval(() => {
-      const next = (at + 1) % pics.length;
-      const img = new Image();
-      img.alt = '';
-      img.decoding = 'async';
-      img.src = pics[next];
-      // Fade the next one in over the current, once it can be drawn, then drop the old.
-      img.decode().then(() => {
-        if (!el.isConnected) return;
-        const old = frame.querySelector('img.is-shown');
-        frame.append(img);
-        requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('is-shown')));
-        setTimeout(() => old?.remove(), 1000);
-        at = next;
-      }, () => { at = next; });
-    }, FLIP);
   };
 
   const tick = () => {
@@ -174,27 +314,17 @@ export function startCameos<P extends CameoPhoto>(
     if (now - last < 150) return;
     last = now;
     if (!opts.active()) { clear(); return; }
-    const centre = map.getCenter();
     const max = map.getContainer().clientWidth < 700 ? 2 : 4;
-    // Neighbours widen the band, so a crowd of places each stays up longer.
-    const near = groups.filter((g) => Math.abs(offsetFrom(centre.lng, g.lng)) < MAX_SPAN && Math.abs(g.lat - centre.lat) < 62);
-    const span = Math.min(MAX_SPAN, BASE_SPAN + WIDEN * Math.max(0, near.length - 1));
-    for (const [g, s] of [...shown]) {
-      if (Math.abs(offsetFrom(centre.lng, g.lng)) > Math.max(span, s.span) + LINGER) close(g);
-    }
-    // Places come in from the east as the globe turns. One already past the middle would
-    // only flash up before it leaves, so it waits for the next time round.
-    const want = near
-      .filter((g) => {
-        const d = offsetFrom(centre.lng, g.lng);
-        return !shown.has(g) && d < span && d > -LINGER;
-      })
-      .sort((a, b) => b.score - a.score);
-    for (const g of want) {
-      if (shown.size >= max && !g.pinned) break; // the chosen ones come first in `want`, and always get in
-      openCard(g, span);
-    }
+    // A card makes way only between pictures, and never while it is being pointed at.
+    const { open, close: gone } = turns.step(now, map.getCenter(), max, (p) => {
+      const s = shown.get(p);
+      return !!s && (now < s.until || s.el.matches(':hover, :focus-visible'));
+    });
+    gone.forEach(close);
+    open.forEach(openCard);
     takeTurns(now);
+    // Behind another card is no way to be seen: a card there waits to come forward.
+    for (const [p, s] of shown) if (now >= s.until && p.shots.length > 1 && !s.el.classList.contains('is-back')) turn(p, s);
   };
 
   /**
@@ -216,7 +346,7 @@ export function startCameos<P extends CameoPhoto>(
     live.forEach((_, i) => members.set(root(i), [...(members.get(root(i)) ?? []), i]));
     for (const idx of members.values()) {
       // A steady order, so the turns go round rather than jumping about.
-      idx.sort((a, b) => groups.indexOf(live[a][0]) - groups.indexOf(live[b][0]));
+      idx.sort((a, b) => places.indexOf(live[a][0]) - places.indexOf(live[b][0]));
       const front = idx.length > 1 ? idx[Math.floor(now / TURN) % idx.length] : idx[0];
       for (const i of idx) {
         const { el } = live[i][1];

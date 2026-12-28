@@ -588,6 +588,7 @@ const soonText = (c: (typeof cards)[number]) =>
     }
     function setPlaying(on: boolean) {
       playing = on;
+      stage!.classList.toggle('is-playing', on);
       playIcon.textContent = on ? '❚❚' : '▶';
       playWord.textContent = on ? 'Pause' : 'Play all trips';
       arm();
@@ -1730,6 +1731,17 @@ const soonText = (c: (typeof cards)[number]) =>
     .slide {
       justify-content: flex-start;
       min-height: 21.5rem;
+    }
+    /* While it plays, Pause stays on screen with the picture, however short the phone. */
+    .stage.is-playing .stage__bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 3;
+      padding-block: 0.75rem;
+      background: var(--color-ink);
+    }
+    .stage.is-playing .dice {
+      display: none;
     }
     .totals {
       gap: 0.75rem 1.4rem;

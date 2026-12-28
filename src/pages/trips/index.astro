@@ -2,16 +2,18 @@
 /**
  * §7.1 — the fourteen-item nav moved here, where it can grow.
  *
- * The page opens in the dark with one trip at a time: a photograph, what the
- * trip was and a way in, turning over on its own and steered by the strip of
- * years beneath it. Below, on the pale ground, is every trip as a card with
- * filters and sorting. The script at the bottom adds all the movement; without
- * it this is still the full list, newest first, under the featured trip.
+ * The page opens in the dark on the trip they are on or, between trips, the
+ * latest one: a photograph, what the trip is and a way in. It stays there until
+ * the visitor presses Play, which turns through every trip once, or picks one on
+ * the strip of years beneath it. Below, on the pale ground, is every trip as a
+ * card with filters and sorting. The script at the bottom adds all the movement;
+ * without it this is still the full list, newest first, under that trip.
  */
 import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import { fmtRange, chronological, tripIdOf, entrySlug } from '../../lib/entries.ts';
 import { firstPhoto } from '../../lib/journey.ts';
+import { focusTrip } from '../../lib/now.ts';
 import { cover, coverSize, stagePhoto } from '../../lib/covers.ts';
 import { COUNTRY_CONTINENT, COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, type Tag } from '../../data/tags.ts';
@@ -65,6 +67,7 @@ const cards = trips.map((t) => {
     sharp: photos[0] ? (coverSize(photos[0])?.w ?? 0) >= 900 : false,
     big: bigPhoto(t.id, t.data.hero),
     startAt: t.data.startHere ? list.find((e) => entrySlug(e) === t.data.startHere) : undefined,
+    newest: list[list.length - 1],
     topTags: [...tags].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g),
     cried: list.filter((e) => e.data.bethCried).length,
     continents,
@@ -107,14 +110,13 @@ const dots = [...cards].sort((a, b) => +a.t.data.dateStart - +b.t.data.dateStart
   return { c, left, width, lane };
 });
 
-// The stage runs oldest to newest, the way the years read, and opens on the featured trip.
+// The stage runs oldest to newest, the way the years read, and opens where the home page
+// does: on the trip they are on, or the latest one.
 const slides = dots.map((d) => d.c);
-const opensOn = Math.max(
-  0,
-  slides.findIndex((c) => c.t.data.featured && c.big) !== -1
-    ? slides.findIndex((c) => c.t.data.featured && c.big)
-    : slides.findLastIndex((c) => c.status !== 'upcoming' && c.big),
-);
+const focus = focusTrip(trips, now);
+const opensOn = Math.max(0, slides.findIndex((c) => c.t.id === focus?.trip.id));
+/** Counted from the dates, first day and last included: the page's own script counts the same way. */
+const dayOf = (c: (typeof cards)[number], d: Date) => Math.floor((+d - +c.t.data.dateStart) / DAY) + 1;
 
 const fmtN = (n: number) => n.toLocaleString('en-US');
 const nameOf = (code: string) => COUNTRY_NAMES[code] ?? code;
@@ -176,6 +178,11 @@ const soonText = (c: (typeof cards)[number]) =>
             const { t } = c;
             const s = t.data.stats;
             const real = t.data.summary && !t.data.summaryNeedsReview;
+            const lead = i === opensOn;
+            const away = lead && !!focus?.away;
+            const tag = away ? 'On the road now' : lead && focus ? 'Latest trip' : c.status === 'upcoming' ? 'Up next' : null;
+            // On the road the newest entry is the one wanted; afterwards, the way in.
+            const into = away && c.newest ? { e: c.newest, says: 'Latest entry' } : c.startAt ? { e: c.startAt, says: 'Start here' } : null;
             return (
               <article
                 class="slide"
@@ -183,14 +190,16 @@ const soonText = (c: (typeof cards)[number]) =>
                 data-id={t.id}
                 data-photo={c.big?.src}
                 data-wash={c.big?.wash}
+                data-start={+t.data.dateStart}
+                data-end={+t.data.dateEnd}
                 hidden={i !== opensOn}
                 aria-roledescription="slide"
                 aria-label={`${i + 1} of ${slides.length}`}
               >
                 <p class="mono slide__kicker readout">
-                  {c.status === 'upcoming' ? <span class="ui">Up next</span> : c.status === 'away' ? <span class="ui">On the road</span> : null}
+                  {tag && <span class="ui slide__tag" data-tag>{tag}</span>}
                   <span>{fmtRange(t.data.dateStart, t.data.dateEnd)}</span>
-                  <span>{s.days} days</span>
+                  <span data-length>{away ? `Day ${dayOf(c, now)} of ${dayOf(c, t.data.dateEnd)}` : `${s.days} days`}</span>
                 </p>
                 <h2 class="display slide__title">{t.data.title}</h2>
                 <p class="ui slide__where readout">{t.data.countries.map((code) => <span>{nameOf(code)}</span>)}</p>
@@ -208,9 +217,9 @@ const soonText = (c: (typeof cards)[number]) =>
                 )}
                 <p class="slide__go">
                   <a class="btn btn--main ui" href={`/${t.id}/`}>Open the trip</a>
-                  {c.startAt && (
-                    <a class="btn ui" href={`/${t.id}/${entrySlug(c.startAt)}/`}>
-                      <span>Start here</span><span class="btn__more">— {c.startAt.data.title}</span>
+                  {into && (
+                    <a class="btn ui" href={`/${t.id}/${entrySlug(into.e)}/`}>
+                      <span>{into.says}</span><span class="btn__more">— {into.e.data.title}</span>
                     </a>
                   )}
                 </p>
@@ -245,10 +254,12 @@ const soonText = (c: (typeof cards)[number]) =>
           </article>
 
           <div class="stage__bar" data-bar hidden>
+            <button type="button" class="btn ctl--play ui" data-play>
+              <span class="ctl__icon" aria-hidden="true" data-play-icon>▶</span> <span data-play-word>Play all trips</span>
+            </button>
             <button type="button" class="ctl" data-prev aria-label="Earlier trip"><span aria-hidden="true">←</span></button>
             <span class="mono stage__count" data-count>{opensOn + 1} / {slides.length}</span>
             <button type="button" class="ctl" data-next aria-label="Later trip"><span aria-hidden="true">→</span></button>
-            <button type="button" class="ctl ctl--play" data-play aria-label="Pause"><span aria-hidden="true" data-play-icon>❚❚</span></button>
             <button type="button" class="dice ui" data-dice>
               <span class="dice__face" aria-hidden="true">🎲</span> Take me somewhere
             </button>
@@ -402,6 +413,8 @@ const soonText = (c: (typeof cards)[number]) =>
 </Base>
 
 <script>
+  import { focusTrip } from '../../lib/now.ts';
+
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
@@ -459,6 +472,7 @@ const soonText = (c: (typeof cards)[number]) =>
     const count = bar.querySelector<HTMLElement>('[data-count]')!;
     const playBtn = bar.querySelector<HTMLButtonElement>('[data-play]')!;
     const playIcon = bar.querySelector<HTMLElement>('[data-play-icon]')!;
+    const playWord = bar.querySelector<HTMLElement>('[data-play-word]')!;
     const dots = [...document.querySelectorAll<HTMLAnchorElement>('.ribbon__dot')];
     const DWELL = 7000;
     bar.hidden = false;
@@ -466,7 +480,8 @@ const soonText = (c: (typeof cards)[number]) =>
     let cur = Number(stage.dataset.opens ?? 0);
     let front = 0;       // which of the two layers is showing
     let paintId = 0;     // so a slow picture can't land after a newer one
-    let playing = !calm.matches;
+    let lead = cur;      // the trip the page is about: play comes to rest on it
+    let playing = false; // nothing turns over until someone presses Play
     let timer = 0;
     const held = new Set<string>();
 
@@ -541,48 +556,67 @@ const soonText = (c: (typeof cards)[number]) =>
       count.textContent = i === null ? '🎲' : `${i + 1} / ${slides.length}`;
     }
 
+    /** Have the next picture ready before it is asked for. */
+    function warm() {
+      const next = slides[(cur + 1) % slides.length].dataset.photo;
+      if (next) new Image().src = next;
+    }
     function show(i: number) {
       cur = (i + slides.length) % slides.length;
       mark(cur);
       paint(shotOf(slides[cur]));
-      // Have the next picture ready before it is asked for.
-      const next = slides[(cur + 1) % slides.length].dataset.photo;
-      if (next) new Image().src = next;
+      warm();
       arm();
     }
 
-    // -- turning over on its own --
-    const running = () => playing && held.size === 0;
+    // -- turning over, once Play is pressed: every trip in turn, coming to rest on the lead --
+    // Someone about to follow a link shouldn't have the trip change under them.
+    const onLink = () => [...stage.querySelectorAll<HTMLElement>('.slide:not([hidden]) .slide__go')]
+      .some((p) => (fine.matches && p.matches(':hover')) || p.querySelector(':focus-visible'));
+    const running = () => playing && held.size === 0 && !onLink();
     function arm() {
       clearTimeout(timer);
       progress.classList.remove('is-run');
       if (!running()) return;
       void progress.offsetWidth;
       progress.classList.add('is-run');
-      timer = window.setTimeout(() => show(cur + 1), DWELL);
+      timer = window.setTimeout(turn, DWELL);
+    }
+    function turn() {
+      show(cur + 1);
+      if (cur === lead) setPlaying(false);
     }
     function setPlaying(on: boolean) {
       playing = on;
-      playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
       playIcon.textContent = on ? '❚❚' : '▶';
+      playWord.textContent = on ? 'Pause' : 'Play all trips';
       arm();
     }
     const hold = (why: string, on: boolean) => { on ? held.add(why) : held.delete(why); arm(); };
-    stage.addEventListener('pointerenter', () => fine.matches && hold('hover', true));
-    stage.addEventListener('pointerleave', () => hold('hover', false));
-    stage.addEventListener('focusin', () => hold('focus', true));
-    stage.addEventListener('focusout', () => hold('focus', false));
+    stage.querySelectorAll('.slide__go').forEach((p) => {
+      for (const ev of ['pointerenter', 'pointerleave', 'focusin']) p.addEventListener(ev, arm);
+      // The focus has only moved on once this event is over.
+      p.addEventListener('focusout', () => setTimeout(arm));
+    });
     document.addEventListener('visibilitychange', () => hold('tab', document.hidden));
-    new IntersectionObserver(([e]) => hold('away', !e.isIntersecting), { threshold: 0.35 }).observe(frame);
+    // Any of it on screen counts: on a phone the button can be pressed with the picture scrolled away.
+    new IntersectionObserver(([e]) => hold('away', !e.isIntersecting)).observe(stage);
 
     // -- steering it: someone who picks a trip keeps it until they say otherwise --
     const go = (i: number) => { setPlaying(false); show(i); };
     bar.querySelector('[data-prev]')!.addEventListener('click', () => go(cur - 1));
     bar.querySelector('[data-next]')!.addEventListener('click', () => go(cur + 1));
+    const toTop = () => {
+      if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
+    };
+    playBtn.addEventListener('pointerenter', warm, { once: true });
     playBtn.addEventListener('click', () => {
-      // Coming back from a random day, play picks up at the trip it left.
-      if (!diceSlide.hidden) show(cur);
-      setPlaying(!playing);
+      if (playing) { setPlaying(false); return; }
+      // It answers at once with the next trip; coming back from a random day, with the trip it left.
+      const from = diceSlide.hidden ? cur + 1 : cur;
+      setPlaying(true);
+      show(from);
+      toTop();
     });
     stage.addEventListener('keydown', (ev) => {
       if ((ev.target as Element).closest('select, input, textarea')) return;
@@ -607,7 +641,7 @@ const soonText = (c: (typeof cards)[number]) =>
       dot.addEventListener('click', (ev) => {
         ev.preventDefault();
         go(Number(dot.dataset.go));
-        if (stage.getBoundingClientRect().top < 0) stage.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'start' });
+        toTop();
       });
     });
 
@@ -669,10 +703,33 @@ const soonText = (c: (typeof cards)[number]) =>
       b.addEventListener('focus', loadPicks, { once: true });
     });
 
+    // -- the page may have been built days ago: which trip leads, and the day it is on, by the reader's calendar --
+    const t = new Date();
+    const today = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()));
+    const dated = slides.map((el, i) => ({
+      id: String(i),
+      data: { dateStart: new Date(Number(el.dataset.start)), dateEnd: new Date(Number(el.dataset.end)) },
+    }));
+    const latest = focusTrip(dated, today);
+    // Only ever a later trip than the one it was built with: early on the first day it is still yesterday for some.
+    if (latest && Number(latest.trip.id) > lead) {
+      slides[lead].querySelector('[data-tag]')?.remove();
+      lead = Number(latest.trip.id);
+      show(lead);
+    }
+    if (dated[lead]) {
+      const { dateStart, dateEnd } = dated[lead].data;
+      const dayNo = (d: Date) => Math.max(1, Math.round((+d - +dateStart) / 86_400_000) + 1);
+      const over = +today > +dateEnd;
+      const tag = slides[lead].querySelector<HTMLElement>('[data-tag]');
+      if (tag) tag.textContent = over ? 'Latest trip' : 'On the road now';
+      slides[lead].querySelector<HTMLElement>('[data-length]')!.textContent =
+        over ? `${dayNo(dateEnd)} days` : `Day ${dayNo(today)} of ${dayNo(dateEnd)}`;
+    }
+
     // A link can open the stage on one trip: /trips/?trip=japan-2022
     const asked = slides.findIndex((el) => el.dataset.id === new URLSearchParams(location.search).get('trip'));
     if (asked !== -1 && asked !== cur) go(asked);
-    else arm();
     clocks();
   }
 
@@ -1165,6 +1222,10 @@ const soonText = (c: (typeof cards)[number]) =>
     color: var(--color-rime);
   }
   .ctl--play {
+    height: 2.5rem;
+    padding: 0 0.9rem;
+  }
+  .ctl__icon {
     font-size: 0.7rem;
   }
   .stage__count {
@@ -1627,8 +1688,30 @@ const soonText = (c: (typeof cards)[number]) =>
     padding: 0;
   }
 
+  /* The buttons no longer fit on one line: the dice starts the next one. */
+  @media (max-width: 90rem) {
+    .dice {
+      margin-left: 0;
+    }
+  }
+
   /* ---- narrower: the picture first, the words under it ---- */
   @media (max-width: 56rem) {
+    /* The trip comes straight after the heading; the running totals wait under the years. */
+    .top__in {
+      display: flex;
+      flex-direction: column;
+    }
+    .head {
+      display: contents;
+    }
+    .head__words {
+      padding-top: clamp(1.5rem, 4vw, 2.75rem);
+    }
+    .totals {
+      order: 1;
+      padding: 1rem 0 1.5rem;
+    }
     .stage {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -1643,13 +1726,10 @@ const soonText = (c: (typeof cards)[number]) =>
       grid-column: 1;
       grid-row: 2;
     }
-    /* Trips say different amounts; this keeps the years from jumping about under them. */
+    /* Trips say different amounts; this keeps the buttons and the years from jumping about under them. */
     .slide {
       justify-content: flex-start;
-      min-height: 15rem;
-    }
-    .dice {
-      margin-left: 0;
+      min-height: 21.5rem;
     }
     .totals {
       gap: 0.75rem 1.4rem;

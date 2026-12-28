@@ -145,6 +145,11 @@ every photograph in the trip. **Review & publish** shows exactly what will chang
 **Publish** saves it as one change and the live site updates a minute or two later.
 Fixing the dates fixes the day count with them.
 
+**What the Trips page opens on:** the trip you are on, going by its dates, or the latest
+one when you are home. Its large photo is the hero you picked. Until you pick one it is
+the first photo of your newest entry, as long as that is wide and sharp enough to fill
+the frame; if not, the page looks back to the last one that is.
+
 **By hand:** open `src/content/trips/<slug>.mdx` and change it. Everything is
 editable: summary, hero image, dates, countries, `startHere`, `featured`.
 

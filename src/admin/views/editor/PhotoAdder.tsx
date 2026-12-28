@@ -37,12 +37,14 @@ export function useUploads(): Uploads {
   return { rows, add, set, remove };
 }
 
-export function PhotoAdder({ label = 'Add photos', video = false, help, rows, onFiles, drop, dropTargets, inputRef }: {
+export function PhotoAdder({ label = 'Add photos', video = false, help, children, rows, onFiles, drop, dropTargets, inputRef }: {
   label?: string;
   /** Take videos as well as photographs. Only a picture does; an entry holds photographs alone. */
   video?: boolean;
   /** Beside the button: where the photos will go. */
   help?: ReactNode;
+  /** Anything to choose about the photos before they are added (the entry's "New photos"). */
+  children?: ReactNode;
   rows: UploadRow[];
   /** Photographs (and videos, with `video`) chosen, or dropped. */
   onFiles(files: File[]): void;
@@ -102,6 +104,7 @@ export function PhotoAdder({ label = 'Add photos', video = false, help, rows, on
         />
       </label>
       {help ? <span className="ed-photos__help">{help}</span> : null}
+      {children}
       <ul className="ed-uploads" aria-live="polite">
         {rows.map((r) => (
           <li key={r.id} className={r.bad ? 'is-bad' : undefined}>

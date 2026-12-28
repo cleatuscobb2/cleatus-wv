@@ -21,7 +21,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-  AdminError, Button, Check, Dialog, Field, Page, Panel, Pill, Pills, Select, TextArea, TextInput, adminPost, reasonOf,
+  AdminError, Button, Check, Dialog, Field, Page, Panel, Pill, Pills, Segmented, Select, TextArea, TextInput, adminPost, reasonOf,
 } from '../ui/index.ts';
 import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
 import {
@@ -31,10 +31,11 @@ import {
   type Change, type DiffBlock, type Place, type PreviewHandle, type Problem,
 } from './editor/index.ts';
 import {
-  FLASH, NEW_TRIP, PICTURE, conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, readFlash,
-  retarget, reviewChanges, savedNote, slugProblem, slugify, titleOf, uniqueSlug,
-  type NewTrip, type Saved,
+  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine,
+  photosIn, readFlash, resize, retarget, reviewChanges, savedNote, slugProblem, slugify, titleOf, uniqueSlug,
+  type NewTrip, type PhotoSize, type Saved,
 } from './entry-logic.ts';
+import { PhotoSizes, type ListedPhoto } from './entry/PhotoSizes.tsx';
 
 export interface EntryEditorProps {
   /** On the live site a save publishes; on the laptop it is a commit to publish later. */
@@ -106,6 +107,9 @@ function useLive<T extends object>(first: () => T) {
   return [state, now, patch] as const;
 }
 
+/** What "Photo sizes" shows of a text: not where each photo stands in it, which changes with every key. */
+const listed = (body: string): ListedPhoto[] => photosIn(body).map(({ src, caption, size }) => ({ src, caption, size }));
+
 interface Review { changes: Change[]; diff: DiffBlock[] | null; nudge: { text: string; action: string | null } }
 
 export default function EntryEditor(props: EntryEditorProps) {
@@ -157,6 +161,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   const tripCountries = useRef<Record<string, string[]>>(Object.fromEntries(trips.map((t) => [t.id, t.countries])));
   /** Photographs uploaded but not yet saved, by their final src. Position too, when the camera recorded one: it goes to _coords.json, not the file. */
   const staged = useRef(new Map<string, { token: string; url: string; facts: PhotoFacts }>());
+  /** The browser's own copy of every photo added here, by src. Kept after the save, as the site takes a minute to have the file. */
+  const copies = useRef(new Map<string, string>());
   const problems = useRef<Problem[]>([]);
   const pending = useRef(0);
   const uploading = useRef(0);
@@ -176,6 +182,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   const [error, setError] = useState('');
   const [tripOpen, setTripOpen] = useState(false);
   const uploads = useUploads();
+  const [textPhotos, setTextPhotos] = useState(() => listed(props.body));
+  const [newSize, setNewSize] = useState<PhotoSize>('full');
 
   // ---- where this entry lives (new entries: from trip + web address) ---------------------
   const tripNow = () => (isNew ? now.current.trip : props.trip);
@@ -224,6 +232,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   function refresh() {
     const next = standing();
     setFoot((was) => (was.line === next.line && was.disabled === next.disabled ? was : next));
+    const inText = listed(bodyNow());
+    setTextPhotos((was) => (JSON.stringify(was) === JSON.stringify(inText) ? was : inText));
   }
 
   function showProblems(list: Problem[]) {
@@ -233,7 +243,7 @@ export default function EntryEditor(props: EntryEditorProps) {
 
   // ---- preview ----------------------------------------------------------------------------
   /** Photos not saved yet aren't on the server: show the browser's own copy. */
-  const showStagedPhotos = () => pane.current?.swapImages((src) => staged.current.get(src)?.url);
+  const showStagedPhotos = () => pane.current?.swapImages((src) => copies.current.get(src));
 
   async function runPreview() {
     const mine = ++seq.current;
@@ -283,6 +293,8 @@ export default function EntryEditor(props: EntryEditorProps) {
       for (const [src, v] of [...staged.current]) {
         staged.current.delete(src);
         staged.current.set(next + src.slice(lastPrefix.current.length), v);
+        copies.current.delete(src);
+        copies.current.set(next + src.slice(lastPrefix.current.length), v.url);
       }
       schedulePreview();
     }
@@ -336,6 +348,29 @@ export default function EntryEditor(props: EntryEditorProps) {
     schedulePreview();
   }
 
+  /** Another size for the nth photo in the text: its line changes as if it had been typed, and the preview shows it. */
+  async function sizePhoto(n: number, size: PhotoSize) {
+    const bodyEl = bodyRef.current;
+    if (!bodyEl) return;
+    const was = bodyEl.value;
+    const next = resize(was, n, size);
+    if (next === was) return;
+    const { start, end } = photosIn(was)[n];
+    bodyEl.setRangeText(next.slice(start, end + next.length - was.length), start, end, 'preserve');
+    bodyEl.dispatchEvent(new Event('input', { bubbles: true })); // the grammar check moves its marks along
+    clearTimeout(timer.current);
+    await runPreview();
+    const scroller = pane.current?.scroller();
+    const drawn = [...(pane.current?.content()?.querySelectorAll<HTMLElement>('.photo') ?? [])].slice(0, n + 1);
+    if (!scroller || drawn.length <= n) return;
+    // The new preview's pictures have no height until they load, so the ones down to this one come first.
+    const loads = drawn.flatMap((figure) => [...figure.querySelectorAll('img')]).map((img) => { img.loading = 'eager'; return img.decode().catch(() => {}); });
+    await Promise.race([Promise.all(loads), new Promise((done) => setTimeout(done, 1500))]);
+    const box = scroller.getBoundingClientRect();
+    const at = drawn[n].getBoundingClientRect();
+    if (at.top < box.top || at.bottom > box.bottom) scroller.scrollBy({ top: at.top - box.top - 24 });
+  }
+
   async function addPhotos(files: File[]) {
     if (slugTrouble()) { setNote('Give the entry a title first — photos are filed under its web address.'); return; }
     // Capture order, as the laptop importer does; file date when there's no EXIF.
@@ -354,7 +389,8 @@ export default function EntryEditor(props: EntryEditorProps) {
         const src = `${prefix()}${String(n++).padStart(2, '0')}-${stemOf(file.name)}.jpg`;
         const url = URL.createObjectURL(jpeg);
         staged.current.set(src, { token: out.token, url, facts: photo });
-        lines.push(`<Photo src="${src}" caption="" />`);
+        copies.current.set(src, url);
+        lines.push(photoLine(src, newSize));
         uploads.set(row, {
           thumb: url, state: 'added',
           facts: ['added', { measure: `${Math.round(out.bytes / 1024)} KB` }, ...(photo.lat != null ? ['position saved for the map'] : [])],
@@ -682,7 +718,13 @@ export default function EntryEditor(props: EntryEditorProps) {
           <PhotoAdder
             rows={uploads.rows} onFiles={(files) => void addPhotos(files)} drop dropTargets={[bodyRef]}
             help="or drop them here. They go in where the cursor is, in the order they were taken."
-          />
+          >
+            <div className="ee-newsize">
+              <span>Size for new photos</span>
+              <Segmented label="Size for new photos" choices={PHOTO_SIZES} value={newSize} onChange={(size) => setNewSize(size)} />
+            </div>
+          </PhotoAdder>
+          <PhotoSizes photos={textPhotos} urlFor={(src) => copies.current.get(src) ?? src} onSize={(n, size) => void sizePhoto(n, size)} />
         </Panel>
 
         <Panel

@@ -84,6 +84,46 @@ export function insertAt(v: string, at: number, text: string): { value: string; 
   };
 }
 
+/* ---- photo sizes ------------------------------------------------------------------------- */
+
+/** How large a photo is on the page. "Full" is as wide as the text, and what a line with no size gets. */
+export type PhotoSize = 'small' | 'medium' | 'full';
+export const PHOTO_SIZES: readonly { value: PhotoSize; label: string }[] = [
+  { value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'full', label: 'Full' },
+];
+
+export interface PhotoInText { src: string; caption: string; size: PhotoSize; start: number; end: number }
+
+// Quotes close on their own line, so one left open while typing can't run on into the next photo.
+const PHOTO_TAG = /<Photo(?=[\s/>])(?:"[^"\n]*"|'[^'\n]*'|[^"'<>])*>/g;
+const ATTR = /\s+([a-zA-Z]+)\s*=\s*("[^"\n]*"|'[^'\n]*')/g;
+
+/** The photos a text holds, in order. */
+export function photosIn(body: string): PhotoInText[] {
+  return [...body.matchAll(PHOTO_TAG)].map((m) => {
+    const said = Object.fromEntries([...m[0].matchAll(ATTR)].map(([, name, value]) => [name, value.slice(1, -1)]));
+    return {
+      src: said.src ?? '', caption: said.caption ?? '', size: said.size === 'small' || said.size === 'medium' ? said.size : 'full',
+      start: m.index, end: m.index + m[0].length,
+    };
+  });
+}
+
+const sizeAttr = (size: PhotoSize) => (size === 'full' ? '' : ` size="${size}"`);
+
+/** The line a new photo goes in as. */
+export const photoLine = (src: string, size: PhotoSize) => `<Photo src="${src}" caption=""${sizeAttr(size)} />`;
+
+/** The text with its nth photo (from 0) at another size, and everything else as it was. */
+export function resize(body: string, n: number, size: PhotoSize): string {
+  const photo = photosIn(body)[n];
+  if (!photo || photo.size === size) return body;
+  const tag = body.slice(photo.start, photo.end)
+    .replace(ATTR, (attr, name: string) => (name === 'size' ? '' : attr))
+    .replace(/\s*\/?>$/, (close) => sizeAttr(size) + close);
+  return body.slice(0, photo.start) + tag + body.slice(photo.end);
+}
+
 /** Photo paths follow the entry: when its address changes, so do the `src="…"` in its text. */
 export const retarget = (body: string, from: string, to: string) => body.split(`src="${from}`).join(`src="${to}`);
 

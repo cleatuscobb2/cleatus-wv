@@ -239,6 +239,12 @@ shrunk to the site's size, and **where each was taken is kept for the map**: it 
 saved to the entry's `_coords.json`, exactly as `import:photos` does, while the
 photo file itself is cleaned of all its hidden data.
 
+**How large a photo is:** pick Small, Medium or Full by **Size for new photos** before
+adding them. Under that, **Photo sizes** lists every photo in the entry, new or old, with
+the same three buttons, and the preview shows the change at once. Full is as wide as the
+text; Medium is about two thirds of that and Small under half (a little more on a phone).
+Readers can still press any photo to see it large.
+
 **Tags** sit above the text: tap the ones that fit (and **Beth cried**, where it
 applies). They're the same tags as on the Tags page, and the same row is in the
 editor for an entry that already exists.
@@ -357,6 +363,9 @@ None of these need importing. Just type them.
 ```
 <Photo src="/photos/…" caption="Ali Camp, 3am" />
 ```
+
+Add `size="small"` or `size="medium"` to make it smaller. With no size it is as wide as
+the text.
 
 **Two side by side**
 

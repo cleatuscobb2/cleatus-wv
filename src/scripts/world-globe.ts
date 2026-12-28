@@ -131,7 +131,8 @@ async function start(stage: HTMLElement) {
   const below = firstSymbolLayer(map);
   const byCode = new Map(data.countries.features.map((f) => [f.properties!.code as string, f.properties as unknown as Country]));
 
-  // --- latitude and longitude, every 15°: hidden until the switch turns them on -----------
+  // --- latitude and longitude, every 15°: on unless the switch is off ----------------------
+  // The layers start hidden and the switch shows them, so a box left off stays off across a reload.
   // Drawn first, so the country shading and everything else sit over the lines.
   map.addSource('grid', { type: 'geojson', data: graticule(15) });
   const GRID = '#9fb3c4';
@@ -782,7 +783,7 @@ async function start(stage: HTMLElement) {
       if (box.value === 'advisories') { showAdvisories(box); return; }
       apply();
     });
-    // These two start hidden; a browser that kept the box ticked across a reload gets them back.
+    // These two layers start hidden: the grid's box comes ticked, the advisories' only if the browser kept it so.
     if (box.value === 'grid' && box.checked) apply();
     if (box.value === 'advisories' && box.checked) showAdvisories(box);
   });

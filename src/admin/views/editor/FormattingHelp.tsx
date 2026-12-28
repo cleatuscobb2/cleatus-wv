@@ -13,7 +13,7 @@ export function FormattingHelp({ components }: { components?: boolean }) {
         <dt><code>[words](https://…)</code></dt><dd>A link</dd>
         {components ? <>
           <dt><code>{'<Photo src="/photos/…" caption="…" />'}</code></dt>
-          <dd>A photograph — easiest with <strong>Add photos</strong> below. <code>size="text|wide|full"</code> is optional.</dd>
+          <dd>A photograph — easiest with <strong>Add photos</strong> below. <code>size="small"</code> or <code>size="medium"</code> makes it smaller; the buttons under <strong>Photo sizes</strong> write that for you.</dd>
           <dt><code>{'<PullQuote attribution="Beth">…</PullQuote>'}</code></dt><dd>A big pulled-out quote</dd>
           <dt><code>{'<Aside term="Porter">…</Aside>'}</code></dt><dd>A boxed side note</dd>
         </> : null}

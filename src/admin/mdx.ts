@@ -38,7 +38,7 @@ interface Spec {
 export const COMPONENTS: Record<string, Spec> = {
   Photo: {
     importLine: "import Photo from '../../../components/Photo.astro';",
-    attrs: { src: { required: true, photo: true }, alt: {}, caption: {}, size: { oneOf: ['text', 'wide', 'full'] } },
+    attrs: { src: { required: true, photo: true }, alt: {}, caption: {}, size: { oneOf: ['small', 'medium', 'text', 'wide', 'full'] } },
     children: false,
   },
   PullQuote: {

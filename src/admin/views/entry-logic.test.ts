@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
-  conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, readFlash, retarget, reviewChanges,
-  savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug,
+  PHOTO_SIZES, conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
+  retarget, reviewChanges, savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug,
   type NewTrip, type ReviewFacts,
 } from './entry-logic.ts';
 
@@ -135,6 +136,63 @@ test('photo paths in the text follow the entry when its address changes', () => 
 });
 
 // ---- what a save says ----------------------------------------------------------------------
+
+// ---- photo sizes ---------------------------------------------------------------------------
+
+const ENTRY = `We left at five.
+
+<Photo src="/photos/t/e/01-van.jpg" caption="" />
+
+Then the hills.
+
+<Photo src="/photos/t/e/02-frogs.jpg" alt="Frogs" caption='Legs, "fresh" > 5' size="small" />
+`;
+
+test('the photos in a text, in order, with what is known of each', () => {
+  assert.deepEqual(photosIn(ENTRY).map(({ src, caption, size }) => ({ src, caption, size })), [
+    { src: '/photos/t/e/01-van.jpg', caption: '', size: 'full' },
+    { src: '/photos/t/e/02-frogs.jpg', caption: 'Legs, "fresh" > 5', size: 'small' },
+  ]);
+  assert.deepEqual(photosIn('No photos, only <PhotoPair /> and words.'), []);
+  // The sizes a line could be given by hand before there were buttons are all as wide as the text.
+  for (const old of ['text', 'wide', 'full']) assert.equal(photosIn(`<Photo src="/photos/a.jpg" size="${old}" />`)[0].size, 'full');
+});
+
+test('a photo line still being typed doesn’t swallow the one after it', () => {
+  const half = `<Photo src="/photos/t/e/01-van.jpg caption="" />\n\n${photoLine('/photos/t/e/02-b.jpg', 'medium')}`;
+  assert.deepEqual(photosIn(half).at(-1), { ...photosIn(half).at(-1), src: '/photos/t/e/02-b.jpg', size: 'medium' });
+});
+
+test('changing a photo’s size touches that photo and nothing else', () => {
+  const small = resize(ENTRY, 0, 'small');
+  assert.equal(small, ENTRY.replace('01-van.jpg" caption="" />', '01-van.jpg" caption="" size="small" />'));
+  assert.equal(resize(small, 0, 'medium'), small.replace('caption="" size="small"', 'caption="" size="medium"'));
+  // Full is how a photo has always been, so its line goes back to just what it was.
+  assert.equal(resize(small, 0, 'full'), ENTRY);
+  assert.equal(resize(ENTRY, 1, 'full'), ENTRY.replace(' size="small" />', ' />'));
+  // No such photo, or already that size: the text as it stands.
+  assert.equal(resize(ENTRY, 5, 'small'), ENTRY);
+  assert.equal(resize('<Photo src="/photos/a.jpg" size="text" />', 0, 'full'), '<Photo src="/photos/a.jpg" size="text" />');
+});
+
+test('the same photo twice can be two sizes, and words about a size are left alone', () => {
+  const twice = `${photoLine('/photos/a.jpg', 'full')}\n\n${photoLine('/photos/a.jpg', 'full')}`;
+  assert.deepEqual(photosIn(resize(twice, 1, 'small')).map((p) => p.size), ['full', 'small']);
+  const wordy = `<Photo src="/photos/a.jpg" caption='A sign: size="small"' />`;
+  assert.equal(photosIn(wordy)[0].size, 'full');
+  assert.equal(resize(wordy, 0, 'medium'), `<Photo src="/photos/a.jpg" caption='A sign: size="small"' size="medium" />`);
+});
+
+test('a new photo goes in at the size chosen, and the site takes every size there is', () => {
+  assert.equal(photoLine('/photos/t/e/01-a.jpg', 'full'), '<Photo src="/photos/t/e/01-a.jpg" caption="" />');
+  assert.equal(photoLine('/photos/t/e/01-a.jpg', 'small'), '<Photo src="/photos/t/e/01-a.jpg" caption="" size="small" />');
+  for (const { value } of PHOTO_SIZES) {
+    const { problems, tree } = checkBody(photoLine('/photos/t/e/01-a.jpg', value));
+    assert.deepEqual(problems, []);
+    // The preview draws it at that size too.
+    assert.match(renderPreview(tree!), new RegExp(`photo--${value === 'full' ? 'wide' : value}"`));
+  }
+});
 
 test('what a save says afterwards', () => {
   assert.equal(savedNote({}, false, true), 'Nothing needed saving.');

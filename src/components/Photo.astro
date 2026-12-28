@@ -10,8 +10,11 @@ interface Props {
   src: string;
   alt?: string;
   caption?: string;
-  /** `wide` breaks out past the text measure; `full` bleeds to the container. */
-  size?: 'text' | 'wide' | 'full';
+  /**
+   * The editor offers `small`, `medium` and no size at all ("Full": `wide`, the default).
+   * Inside an entry the text column caps the other three, so they are all as wide as the text.
+   */
+  size?: 'small' | 'medium' | 'text' | 'wide' | 'full';
 }
 const { src, alt = '', caption, size = 'wide' } = Astro.props;
 ---
@@ -41,6 +44,13 @@ const { src, alt = '', caption, size = 'wide' } = Astro.props;
     height: auto;
     background: var(--color-rule);
   }
+  /* A share of the text's width. src/admin/views/editor/editor.css repeats these for the preview. */
+  .photo--small {
+    width: 40%;
+  }
+  .photo--medium {
+    width: 65%;
+  }
   .photo--text {
     max-width: var(--measure);
   }
@@ -64,6 +74,15 @@ const { src, alt = '', caption, size = 'wide' } = Astro.props;
     .photo--wide {
       width: 100%;
       margin-inline: 0;
+    }
+  }
+  /* A phone's column is narrow already, so a small picture takes more of it. */
+  @media (max-width: 600px) {
+    .photo--small {
+      width: 50%;
+    }
+    .photo--medium {
+      width: 75%;
     }
   }
 </style>

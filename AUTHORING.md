@@ -127,7 +127,7 @@ wrote about, use **Map places** in the admin: paste a list, one place per line �
 that isn't in `been-to.ts` gets a warning; add the country there too. Add `(dive)` to a line, or tick 🤿, for a dive site: it gets a dive marker, and the
 country's catch-all "Dived in …" marker goes away.
 
-**Instagram.** Posts come from Instagram's *Download your information* export (JSON). `npm run ig -- import --from "<folder>" --account <name> --author <Andy or Beth>`, then `npm run ig -- geocode`, then `npm run ig -- review` for the review page. Nothing goes on the site until it's ticked there and published: the catalogue, your ticks and the home locations stay in `../cleatus-wv-instagram`, outside this public repo, and posts near home are refused. A published post gets a 📷 marker on the map and, if it has a trip, a place on that trip's page. To correct a wrong pin or attach a post to one entry, edit its line in `../cleatus-wv-instagram/decisions.json` (`pin`, `place`, `country`, `entry`) and publish again: a post with an `entry` shows on that entry instead of the trip's list.
+**Instagram.** Posts come from Instagram's *Download your information* export (JSON). `npm run ig -- import --from "<folder>" --account <name> --author <Andy or Beth>`, then `npm run ig -- geocode`, then `npm run ig -- review` for the review page. Nothing goes on the site until it's ticked there and published: the catalogue, your ticks and the home locations stay in `../cleatus-wv-instagram`, outside this public repo, and posts near home are refused. A published post gets a 📷 marker on the map and, if it has a trip, a place on that trip's page. To correct a wrong pin or attach a post to one entry, edit its line in `../cleatus-wv-instagram/decisions.json` (`pin`, `place`, `country`, `entry`, `onGlobe`) and publish again: a post with an `entry` shows on that entry instead of the trip's list.
 
 **Analytics.** `/admin/analytics` shows where readers are, what they read, how long and how far, what they click (a click map over each page), where they came from, repeat visits, searches and page speed, with suggestions on the first tab. It's anonymous counts only (`src/admin/pulse.ts`), the About page tells readers what's counted, and your own signed-in visits don't count. Under `npm run dev` nothing is collected unless `PUBLIC_PULSE=1` is set. To show Vercel's numbers too, set `VERCEL_ANALYTICS_TOKEN` in Vercel; the Vercel tab has the steps.
 
@@ -333,6 +333,9 @@ plays its small clip on the card, without sound. Pressing a card opens what it i
 There is room for four cards at once on a laptop and two on a phone, so a picture won't
 be up every time round. Tick **Always pop up on the globe** for one that should be: its
 card opens each time the map comes round to it, and the others from that place follow it.
+After about eight seconds it makes way if other places are waiting, so choosing one
+doesn't keep the rest off. (An Instagram post is chosen with `"onGlobe": true` on its line
+in `decisions.json`.)
 
 A video is about 200 KB for each second, kept in the site's public repository for
 good, which is why it stops at a minute. Removing a video from a picture and saving

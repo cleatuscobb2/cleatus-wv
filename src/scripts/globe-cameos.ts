@@ -15,8 +15,10 @@
  *     card gives up its spot once it has been up for HOLD, between one picture and the next;
  *   - who starts is drawn afresh on every visit, since most don't last a whole turn.
  *
- * The one exception is a picture chosen in the admin ("Always pop up on the globe"): its card
- * opens every time round and starts with it, and the rest of its place follows.
+ * The one exception is a picture chosen by hand ("Always pop up on the globe" in the admin, or
+ * `onGlobe` on an Instagram post): its card opens every time round and starts with it, and the
+ * rest of its place follows. It gets in ahead of the others, but once it has been up for HOLD it
+ * makes way like any other, so the places around it are seen too.
  */
 import type { Map as MLMap, Marker } from 'maplibre-gl';
 import { esc } from './map-kit.ts';
@@ -117,6 +119,9 @@ const share = (p: { given: number; shots: unknown[] }) => p.given / p.shots.leng
 export function rota<P>(places: Place<P>[]) {
   // Each card keeps the band it opened with, so a neighbour leaving doesn't cut it short.
   const up = new Map<Place<P>, { span: number; since: number }>();
+  // Chosen ones that have made way this time round: like any other place until they have gone by.
+  const had = new Set<Place<P>>();
+  const owed = (p: Place<P>) => p.pinned && !had.has(p);
   const step = (
     now: number, centre: { lng: number; lat: number }, max: number, held: (p: Place<P>) => boolean = () => false,
   ): { open: Place<P>[]; close: Place<P>[] } => {
@@ -130,6 +135,7 @@ export function rota<P>(places: Place<P>[]) {
     for (const [p, u] of [...up]) {
       if (Math.abs(offsetFrom(centre.lng, p.lng)) > Math.max(span, u.span) + LINGER) drop(p);
     }
+    for (const p of [...had]) if (Math.abs(offsetFrom(centre.lng, p.lng)) > MAX_SPAN + LINGER) had.delete(p);
     // Places come in from the east as the globe turns. One already past the middle would
     // only flash up before it leaves, so it waits for the next time round.
     const waiting = near
@@ -137,13 +143,16 @@ export function rota<P>(places: Place<P>[]) {
         const d = offsetFrom(centre.lng, p.lng);
         return !up.has(p) && !close.includes(p) && d < span && d > -LINGER;
       })
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || share(a) - share(b) || a.luck - b.luck);
+      .sort((a, b) => Number(owed(b)) - Number(owed(a)) || share(a) - share(b) || a.luck - b.luck);
     for (const p of waiting) {
       if (up.size < max) { add(p); continue; }
-      // Full: the card that has had the largest share makes way, once it has had its time. A chosen one doesn't wait for that.
-      const [out] = [...up].filter(([q, u]) => !q.pinned && !held(q) && (p.pinned || (now - u.since >= HOLD && share(q) > share(p))))
-        .sort(([a], [b]) => share(b) - share(a));
+      // Full: the card that has had the largest share makes way, once it has had its time. A chosen one
+      // still owed its card doesn't wait for that, unless it is another chosen one it would put out.
+      const [out] = [...up].filter(([q, u]) => !held(q)
+        && ((owed(p) && !owed(q)) || (now - u.since >= HOLD && (owed(p) || share(q) > share(p)))))
+        .sort(([a], [b]) => Number(owed(a)) - Number(owed(b)) || share(b) - share(a));
       if (!out) break;
+      if (owed(out[0])) had.add(out[0]);
       drop(out[0]);
       add(p);
     }

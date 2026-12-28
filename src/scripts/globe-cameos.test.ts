@@ -8,6 +8,13 @@ const post = (over: Partial<CameoPhoto>): CameoPhoto => ({
 const album = (name: string, n: number, over: Partial<CameoPhoto> = {}) =>
   post({ place: name, media: Array.from({ length: n }, (_, i) => ({ src: `/${name}-${i + 1}` })), ...over });
 const video = post({ place: 'Train Street', media: [{ src: '/v.mp4', thumb: '/v.webp', clip: '/v-clip.mp4', video: true }] });
+/** Shuffles as Math.random would, but the same way for the same number, so a crowd can't fail by bad luck. */
+const drawn = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 /** Always the same "random", so an order can be written down. */
 const still = () => 0;
 const run = <P extends CameoPhoto>(p: Place<P>, n: number) => [openingShot(p), ...Array.from({ length: n - 1 }, () => nextShot(p))].map((s) => s.still);
@@ -95,11 +102,14 @@ function spin(photos: CameoPhoto[], max: number, turns: number, rand: () => numb
 test('in a crowd, every place gets its turn: long stories and big albums don’t keep the rest out', () => {
   const crowd = Array.from({ length: 14 }, (_, i) =>
     album(`p${i}`, i < 4 ? 12 : 1, { lat: -30 + i * 5, lng: 100 + (i % 5) * 3, caption: i < 4 ? 'So much to say. '.repeat(20) : '' }));
-  for (const max of [2, 4]) {
-    const { opened, most, places } = spin(crowd, max, 3);
-    assert.equal(places.length, 14);
-    assert.equal(opened.size, 14, `${max} cards: ${[...opened.keys()].join()}`);
-    assert.ok(most <= max, `${most} up at once`);
+  // On a phone's two cards an unlucky draw can take a few turns to reach everyone.
+  for (const [max, turns] of [[2, 6], [4, 3]]) {
+    for (let seed = 0; seed < 12; seed++) {
+      const { opened, most, places } = spin(crowd, max, turns, drawn(seed));
+      assert.equal(places.length, 14);
+      assert.equal(opened.size, 14, `${max} cards, draw ${seed}: ${[...opened.keys()].join()}`);
+      assert.ok(most <= max, `${most} up at once`);
+    }
   }
 });
 
@@ -107,6 +117,54 @@ test('a chosen picture’s card gets in every time round, even when the cards ar
   const crowd = Array.from({ length: 10 }, (_, i) => album(`p${i}`, 3, { lat: -20 + i * 6, lng: 100 + (i % 4) * 2 }));
   const { opened } = spin([...crowd, { ...video, pin: true }], 2, 4);
   assert.equal(opened.get('Train Street'), 4);
+});
+
+test('a chosen picture keeps its spot no longer than any other while places nobody has seen are waiting', () => {
+  const [a, b, c, d] = placesOf([
+    album('a', 1, { lng: 100, pin: true }), album('b', 1, { lng: 101, lat: 40 }), album('c', 1, { lng: 102, lat: 0 }), album('d', 1, { lng: 103, lat: -20 }),
+  ], still);
+  const r = rota([a, b, c, d]);
+  const centre = { lng: 95, lat: 20 };
+  r.step(0, centre, 2).open.forEach(openingShot);
+  assert.ok(r.up.has(a));
+  assert.deepEqual(r.step(7_000, centre, 2).close, []);
+  const { open, close } = r.step(9_000, centre, 2);
+  assert.equal(open.length, 2);
+  assert.ok(close.includes(a));
+});
+
+test('chosen pictures side by side all come up every time round, and the rest still get a turn', () => {
+  // Two chosen side by side, as Idaho and Nebraska are, among a crowd, on a phone's two cards.
+  const chosen = [
+    album('idaho', 1, { lat: 44, lng: 245, pin: true }), album('nebraska', 1, { lat: 41, lng: 259, pin: true }),
+  ];
+  const crowd = Array.from({ length: 8 }, (_, i) => album(`p${i}`, 1, { lat: -10 + i * 6, lng: 248 + (i % 4) * 3 }));
+  const { opened, most } = spin([...crowd, ...chosen], 2, 3);
+  assert.equal(most, 2);
+  for (const c of ['idaho', 'nebraska']) assert.ok(opened.get(c)! >= 3, `${c} opened ${opened.get(c)} times in 3 turns`);
+  assert.equal(opened.size, 10, [...opened.keys()].join());
+});
+
+test('a chosen picture that made way does not come straight back, and is owed its card the next time round', () => {
+  const [a, b, c] = placesOf([
+    album('a', 1, { lng: 100, pin: true }), album('b', 1, { lng: 102, lat: 40, pin: true }), album('c', 1, { lng: 104, lat: 0 }),
+  ], still);
+  const r = rota([a, b, c]);
+  const at = (lng: number) => ({ lng, lat: 20 });
+  assert.deepEqual(new Set(r.step(0, at(95), 2).open), new Set([a, b]));
+  [a, b].forEach(openingShot);
+  assert.deepEqual(r.step(4_000, at(96), 2), { open: [], close: [] }); // not before it has had its time
+  const first = r.step(9_000, at(97), 2);
+  assert.deepEqual(first.open, [c]);
+  assert.equal(first.close.length, 1);
+  openingShot(c);
+  const [out] = first.close;
+  for (let s = 10; s < 14; s++) assert.ok(!r.step(s * 1000, at(97), 2).open.includes(out), 'came straight back');
+  // Everyone has been seen, so the other chosen one is left up.
+  assert.ok(r.up.has(out === a ? b : a));
+  // Round again: both are owed their card.
+  r.step(60_000, at(200), 2);
+  assert.deepEqual(new Set(r.step(180_000, at(95), 2).open), new Set([a, b]));
 });
 
 test('a card with nobody waiting stays up until its place has gone by', () => {

@@ -158,8 +158,10 @@ Everywhere else, 150ms on hover and focus only. `prefers-reduced-motion: reduce`
 the line complete with no animation. Nothing animates on scroll.
 
 **The trips page and the home page are the exception (November 2026).** Andy asked for
-both to be livelier, so these two move on their own: the trips page turns over one trip
-at a time above the strip of years, the home page counts down to the next trip, turns the
+both to be livelier. The trips page opens on the trip they are on, or the latest one, and
+stays there; pressing Play turns through every trip once above the strip of years and
+comes to rest on that trip again (December 2026: until then it opened on the featured
+trip and turned on its own). The home page moves on its own: it counts down to the next trip, turns the
 featured trip's photographs and runs a slow reel of what is pinned to the map. The limits
 that still hold there: nothing is tied to scrolling, every number shown is a real one
 (a clock to a departure date, not a count-up), `--headlamp` still marks only the thing

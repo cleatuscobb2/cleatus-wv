@@ -12,7 +12,7 @@
  *
  * It also settles which picture a trip shows large. A cover chosen for a small
  * card can be a 180px thumbnail from the old blog; for the big frame the trip
- * falls back to its largest photograph instead.
+ * falls back to its largest photograph instead (src/lib/stage-photo.ts).
  *
  * public/covers/manifest.json records what was made: src/lib/covers.ts reads it,
  * and any picture missing from it is simply served at its original size.
@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { stagePick } from '../src/lib/stage-photo.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PHOTOS = join(ROOT, 'assets');           // a src of /photos/x lives at assets/photos/x
@@ -36,8 +37,6 @@ const POSTS = join(ROOT, 'src/content/instagram/posts.json');
 const SMALL = 960;
 const LARGE = 1800;
 const TINY = 240;
-/** A picture at least this long on one side can fill the big frame. */
-const BIG_ENOUGH = 1000;
 
 interface Cover { w: number; h: number; sm: string; lg?: string }
 
@@ -52,7 +51,7 @@ for (const f of await readdir(TRIPS)) {
   const hero = field(await readFile(join(TRIPS, f), 'utf8'), 'hero');
   if (hero && hero !== 'null') heroes.set(f.slice(0, -4), hero);
 }
-const byTrip = new Map<string, string[]>();    // trip id → every entry's first photo
+const byTrip = new Map<string, { src: string; date: string }[]>();    // trip id → every entry's first photo
 for (const trip of await readdir(ENTRIES)) {
   const dir = join(ENTRIES, trip);
   if (!(await stat(dir)).isDirectory()) continue;
@@ -61,7 +60,7 @@ for (const trip of await readdir(ENTRIES)) {
     const body = await readFile(join(dir, f), 'utf8');
     if (/^draft:\s*true\s*$/m.test(body)) continue;
     const p = firstPhoto(body);
-    if (p) byTrip.set(trip, [...(byTrip.get(trip) ?? []), p]);
+    if (p) byTrip.set(trip, [...(byTrip.get(trip) ?? []), { src: p, date: field(body, 'date') }]);
   }
 }
 
@@ -84,7 +83,7 @@ if (existsSync(PICTURES)) {
 }
 
 // ---- measure them ----
-const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat(), ...pictureShots]);
+const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...pictureShots]);
 const sizes = new Map<string, { w: number; h: number; file: string; key: string }>();
 for (const src of all) {
   const file = join(PHOTOS, decodeURIComponent(src));
@@ -111,16 +110,12 @@ const stage: Record<string, string> = {};
 for (const trip of new Set([...heroes.keys(), ...byTrip.keys()])) {
   const hero = heroes.get(trip);
   const heroSize = hero ? sizes.get(hero) : undefined;
-  if (hero && heroSize && Math.max(heroSize.w, heroSize.h) >= BIG_ENOUGH) { stage[trip] = hero; continue; }
-  const best = (byTrip.get(trip) ?? [])
-    .filter((p) => sizes.has(p))
-    // Wide pictures suit the frame, so a tall one has to be clearly bigger to win.
-    .sort((a, b) => score(sizes.get(b)!) - score(sizes.get(a)!))[0];
-  const pick = best && (!heroSize || score(sizes.get(best)!) > score(heroSize) * 1.5) ? best : hero;
-  if (pick && sizes.has(pick)) stage[trip] = pick;
-}
-function score(s: { w: number; h: number }) {
-  return s.w * s.h * (s.w >= s.h ? 1 : 0.6);
+  const shots = (byTrip.get(trip) ?? []).flatMap((p) => {
+    const size = sizes.get(p.src);
+    return size ? [{ ...p, w: size.w, h: size.h }] : [];
+  });
+  const pick = stagePick(hero && heroSize ? { src: hero, w: heroSize.w, h: heroSize.h } : null, shots);
+  if (pick) stage[trip] = pick;
 }
 
 // ---- write the copies ----

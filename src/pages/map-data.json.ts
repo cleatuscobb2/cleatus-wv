@@ -224,6 +224,7 @@ export async function GET() {
           : trip ? { href: `/${trip.id}/`, title: trip.data.shortTitle } : null,
         media: p.data.media.map(({ src, thumb, poster, clip, video }) => ({ src, thumb, poster, clip, video })),
         ...(p.data.icon ? { icon: p.data.icon } : {}),
+        ...(p.data.onGlobe ? { pin: true } : {}),
       };
     });
   // Pictures with a place join the same layer, then the whole list is put in date order again.

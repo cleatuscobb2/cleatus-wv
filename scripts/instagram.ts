@@ -59,6 +59,8 @@ interface Decision {
   entry?: string;
   /** Marks a moment on the globe with this emoji instead of the camera (🤥 for the whales). */
   icon?: string;
+  /** Pops up by itself every time the globe comes round, like "Always pop up on the globe" in the admin. */
+  onGlobe?: boolean;
 }
 interface Home { name: string; lat: number; lng: number; km: number }
 interface Trip { id: string; title: string; start: string; end: string; countries: string[] }
@@ -338,6 +340,7 @@ async function publish() {
       ...(trip ? { trip } : {}),
       ...(trip && d.entry ? { entry: d.entry } : {}),
       ...(d.icon ? { icon: d.icon } : {}),
+      ...(d.onGlobe ? { onGlobe: true } : {}),
       media,
     });
   }

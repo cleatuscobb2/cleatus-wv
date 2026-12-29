@@ -339,11 +339,18 @@ export function startCameos<P extends CameoPhoto>(
     };
     // Taken hold of by a card, the globe turns all the same, and the map sees to it that no click follows.
     el.addEventListener('click', (e) => { e.stopPropagation(); press(); });
-    // It calls the least wobble of a finger a drag, though, and a tap that wobbled is still a tap.
+    // It calls the least wobble of a finger a drag, though, and a tap that wobbled is still a tap. Its click may
+    // come yet, after the card has gone: it would land on the map behind and shut what the tap has just opened.
     let down: PointerEvent | null = null;
     el.addEventListener('pointerdown', (e) => { down = e; });
     el.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'touch' && down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 10) setTimeout(press, 120);
+      if (e.pointerType === 'touch' && down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 10) {
+        const box = map.getContainer();
+        const late = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+        box.addEventListener('click', late, { capture: true, once: true });
+        setTimeout(() => box.removeEventListener('click', late, true), 600);
+        setTimeout(press, 60);
+      }
       down = null;
     });
     // Fade in once the picture is ready to draw, so it never pops in after the card.

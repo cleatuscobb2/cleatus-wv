@@ -20,6 +20,9 @@ elements, `--headlamp` reserved for *the one thing you are looking at now* — t
 day on a route line, the current trip on the archive spine. This is the beam. If it is
 used for anything decorative it stops meaning anything.
 
+A trusted reader's badge under an entry is the one small dark thing on a reading page: a
+stitched patch in ink and rime, never in headlamp, which is still only the beam.
+
 That gives the palette logic in §6.2 a job: the warm/cold pairing is not a colour scheme,
 it is the difference between light you are given and light you carry.
 

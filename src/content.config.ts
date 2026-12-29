@@ -125,6 +125,8 @@ const comments = defineCollection({
     body: z.string(),
     /** Recovered from the old Squarespace site. */
     archival: z.boolean().default(false),
+    /** From a reader the two of you trust: shows the patch beside their name (src/components/ReaderBadge.astro). */
+    badge: z.boolean().default(false),
   }),
 });
 

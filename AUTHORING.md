@@ -559,12 +559,15 @@ comment can be taken down again with **Take down**.
 have waiting is published. From then on, what they send goes on the site by itself, a
 minute or two later, and you get an email saying so (at most one an hour).
 
+- Their comments wear a badge, **Honorary West Virginian**, beside their name. Ones they
+  sent before you trusted them don't have it: press **Badge earlier comments** beside
+  their name in the list of trusted readers, if you know those are theirs.
 - It is the phone or computer that is trusted, not the name: names are on the site, so
   anyone could type one. On a new phone, or after clearing their cookies, their first
   comment waits for you again.
 - Anyone else using that same browser is trusted too.
 - **Stop trusting**, in the list of trusted readers, makes their next comments wait. What
-  they have already posted stays up; use **Take down** for that.
+  they have already posted stays up, badge and all; use **Take down** for that.
 - Past 40 of these in a day, the rest wait for you, because every one updates the whole
   site and Vercel's free plan allows 100 updates a day.
 

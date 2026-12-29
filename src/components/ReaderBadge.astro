@@ -1,0 +1,37 @@
+---
+/**
+ * The patch beside a trusted reader's name on a comment: West Virginia is the Mountain State,
+ * and these are its honorary citizens. It never says "trusted", which would invite people to
+ * try for it, and never goes on by name alone (src/admin/trusted.ts).
+ */
+---
+
+<span class="patch">
+  <svg class="patch__hills" viewBox="0 0 28 18" width="28" height="18" aria-hidden="true" focusable="false">
+    <circle cx="20.5" cy="5" r="2.6" fill="currentColor" />
+    <path d="M1 17 9.5 4.5 14 11l3.2-4L27 17Z" fill="var(--color-rime-on-light)" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+    <path d="m6.9 8.4 2.6-3.9 2.7 3.9-1.5-.7-1.2 1.2-1.2-1.2Z" fill="var(--color-snow)" />
+  </svg>
+  Honorary West Virginian
+</span>
+
+<style>
+  .patch {
+    display: inline-flex; align-items: center; gap: 0.4em; padding: 0.3em 0.75em 0.3em 0.55em; align-self: center;
+    font-family: var(--font-display); font-size: 0.75rem; font-weight: 600; line-height: 1.2; letter-spacing: 0.01em; white-space: nowrap;
+    color: var(--color-rime); background: var(--color-ink); border-radius: 0.55rem;
+    /* The stitching, just inside the edge. */
+    outline: 1px dashed color-mix(in srgb, var(--color-rime) 65%, transparent); outline-offset: -3px;
+    transform: rotate(-1.5deg);
+  }
+  .patch__hills { flex: none; width: 1.75em; height: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    .patch:hover { animation: patch-wave 600ms ease-in-out; }
+  }
+  @keyframes patch-wave {
+    0%, 100% { transform: rotate(-1.5deg); }
+    25% { transform: rotate(3deg) scale(1.04); }
+    55% { transform: rotate(-4deg) scale(1.04); }
+    80% { transform: rotate(1deg); }
+  }
+</style>

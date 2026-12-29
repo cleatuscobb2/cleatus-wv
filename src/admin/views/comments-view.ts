@@ -27,7 +27,17 @@ export const trustedNote = (hosted: boolean, name: string, published: number, co
   `You trust ${name} now. ${publishedNote(hosted, published, commit)}`;
 
 export const confirmUntrust = (name: string) =>
-  `Stop trusting ${name}? Their next comments wait for you again. What they have already posted stays up.`;
+  `Stop trusting ${name}? Their next comments wait for you again. What they have already posted stays up, badge and all.`;
+
+/** `n` comments already on the site, signed with a trusted reader's name but sent before they were trusted. */
+export const badgeLabel = (n: number) => `Badge ${n} earlier ${n === 1 ? 'comment' : 'comments'}`;
+
+export const confirmBadge = (name: string, n: number) =>
+  `Put the “Honorary West Virginian” badge on ${n === 1 ? 'the 1 comment' : `the ${n} comments`} already on the site signed “${name}”? Anyone could have typed that name, so only do it if you know ${n === 1 ? 'it is' : 'they are'} theirs.`;
+
+export const badgedNote = (hosted: boolean, n: number, commit: string | null) => hosted
+  ? `Badged ${n} as ${commit}. ${n === 1 ? 'It shows' : 'They show'} on the site in a minute or two.`
+  : `Badged ${n} on this laptop as ${commit}. Publish from the Tags page.`;
 
 export const untrustedNote = (name: string) => `${name}’s next comments will wait for you.`;
 

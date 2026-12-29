@@ -20,7 +20,7 @@ import { HOSTED, env } from './mode.ts';
 import { sendMail } from './mail.ts';
 import { getStore } from './store/index.ts';
 import type { Author } from './store/types.ts';
-import { isTrusted } from './trusted.ts';
+import { isTrusted, trustedReaders } from './trusted.ts';
 
 export const PENDING_KEY = 'cm:pending';
 const MAX_PENDING = 300;
@@ -137,9 +137,23 @@ async function goStraightOn(p: Pending): Promise<boolean> {
   }
 }
 
-/** Puts comments on the site: one commit, one file each. */
-export const commitComments = (list: Pending[], message: string, author?: Author) =>
-  getStore().write(list.map((p) => ({ path: commentPath(p), text: commentFile(p), baseVersion: null })), message, author);
+/** Puts comments on the site: one commit, one file each. Those from a trusted browser carry the badge. */
+export async function commitComments(list: Pending[], message: string, author?: Author) {
+  const known = new Set(list.some((p) => p.reader) ? (await trustedReaders()).map((t) => t.id) : []);
+  return getStore().write(
+    list.map((p) => ({ path: commentPath(p), text: commentFile(p, !!p.reader && known.has(p.reader)), baseVersion: null })),
+    message, author,
+  );
+}
+
+/** Puts the badge on comments already on the site, as long as none has changed since the page showed them. */
+export async function badgeComments(list: { path: string; version: string }[], author?: Author) {
+  const store = getStore();
+  const edits = await Promise.all(list.map(async ({ path, version }) => ({
+    path, text: withBadge((await store.read(path)).text), baseVersion: version,
+  })));
+  return store.write(edits, `Give ${edits.length} ${edits.length === 1 ? 'comment' : 'comments'} the reader badge`, author);
+}
 
 /**
  * At most one email an hour of each kind, so a burst of comments is one nudge, not twenty, and a
@@ -179,5 +193,8 @@ export async function dropPending(ids: string[]) {
 export const commentPath = (p: { entry: string; id: string }) => `src/content/comments/${p.entry}/${p.id}.json`;
 
 /** The committed file: what the site shows, nothing more. */
-export const commentFile = (p: Pending) =>
-  `${JSON.stringify({ entry: p.entry, name: p.name, date: p.date, body: p.body }, null, 2)}\n`;
+export const commentFile = (p: Pending, badge = false) =>
+  `${JSON.stringify({ entry: p.entry, name: p.name, date: p.date, body: p.body, ...(badge ? { badge } : {}) }, null, 2)}\n`;
+
+/** A published comment's file with the badge on, and nothing else about it changed. */
+export const withBadge = (text: string) => `${JSON.stringify({ ...JSON.parse(text), badge: true }, null, 2)}\n`;

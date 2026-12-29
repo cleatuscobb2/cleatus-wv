@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Banner, Button, Check, Empty, Page, Panel, Status, adminPost, reasonOf } from '../ui/index.ts';
 import {
-  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, chosenIds, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
+  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
 } from './comments-view.ts';
 
 interface CommentText {
@@ -43,12 +43,14 @@ function Words({ c, href, archival }: { c: CommentText; href: string; archival?:
   );
 }
 
-export default function Comments({ hosted, failed, waiting: first, trusted: known, published: live, publishedTotal }: {
+export default function Comments({ hosted, failed, waiting: first, trusted: known, unbadged: plain, published: live, publishedTotal }: {
   hosted: boolean;
   /** Why the waiting comments couldn't be read; empty when they could. */
   failed: string;
   waiting: WaitingComment[];
   trusted: Trusted[];
+  /** Comments on the site signed with a trusted reader's name, but without the badge. */
+  unbadged: { path: string; version: string; name: string }[];
   /** The newest published ones; `publishedTotal` counts them all. */
   published: PublishedComment[];
   publishedTotal: number;
@@ -56,6 +58,7 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
   const [waiting, setWaiting] = useState(first);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [trusted, setTrusted] = useState(known);
+  const [unbadged, setUnbadged] = useState(plain);
   const [published, setPublished] = useState(live);
   const [sending, setSending] = useState(false);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
@@ -118,6 +121,22 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
     setSending(false);
   }
 
+  async function badge(name: string) {
+    const theirs = unbadged.filter((c) => c.name === name);
+    if (!confirm(confirmBadge(name, theirs.length))) return;
+    setSending(true);
+    try {
+      const out = await adminPost<{ badged: number; commit: string | null; versions: Record<string, string> }>(API, {
+        action: 'badge', comments: theirs.map(({ path, version }) => ({ path, version })),
+      });
+      setUnbadged((all) => all.filter((c) => c.name !== name));
+      // Their files have changed, so "Take down" needs to know the new ones.
+      setPublished((p) => p.map((c) => ({ ...c, version: out.versions[c.path] ?? c.version })));
+      good(badgedNote(hosted, out.badged, out.commit));
+    } catch (e) { bad('No badges were added', e); }
+    setSending(false);
+  }
+
   async function untrust(t: Trusted) {
     if (!confirm(confirmUntrust(t.name))) return;
     setSending(true);
@@ -129,12 +148,16 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
     setSending(false);
   }
 
+  /** How many to offer the badge beside this reader; once only, if two trusted browsers go by one name. */
+  const earlier = (t: Trusted) => (trusted.find((x) => x.name === t.name) === t ? unbadged.filter((c) => c.name === t.name).length : 0);
+
   async function takeDown(c: PublishedComment) {
     if (!confirm(CONFIRM_TAKE_DOWN)) return;
     setRemoving((r) => new Set([...r, c.path]));
     try {
       const out = await adminPost<{ commit: string | null }>(API, { action: 'remove', path: c.path, version: c.version });
       setPublished((p) => p.filter((x) => x.path !== c.path));
+      setUnbadged((all) => all.filter((x) => x.path !== c.path));
       good(takenDownNote(out.commit));
     } catch (e) { bad('Not taken down', e); }
     setRemoving((r) => new Set([...r].filter((path) => path !== c.path)));
@@ -192,12 +215,15 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
           <Empty>No one yet. Press “Trust this reader” on a waiting comment, and what they send next goes on the site by itself.</Empty>
         ) : (
           <>
-            <p className="cm-note">What they send goes on the site by itself, from the phone or computer they used when you trusted them. On another one, their first comment waits for you.</p>
+            <p className="cm-note">What they send goes on the site by itself, from the phone or computer they used when you trusted them. On another one, their first comment waits for you. Their comments wear an “Honorary West Virginian” badge.</p>
             <ul className="cm-list">
               {trusted.map((t) => (
                 <li key={t.id} className="cm-card cm-card--pub">
                   <p className="cm-meta"><strong>{t.name}</strong><span className="cm-when">since <span className="mono">{t.since}</span></span></p>
-                  <Button aria-label={`Stop trusting ${t.name}`} disabled={sending} onClick={() => untrust(t)}>Stop trusting</Button>
+                  <span className="cm-acts">
+                    {earlier(t) ? <Button aria-label={`${badgeLabel(earlier(t))} signed ${t.name}`} disabled={sending} onClick={() => badge(t.name)}>{badgeLabel(earlier(t))}</Button> : null}
+                    <Button aria-label={`Stop trusting ${t.name}`} disabled={sending} onClick={() => untrust(t)}>Stop trusting</Button>
+                  </span>
                 </li>
               ))}
             </ul>

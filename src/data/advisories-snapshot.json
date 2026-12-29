@@ -1,6 +1,16 @@
 {
- "asOf": "2026-12-28T23:24:02Z",
+ "asOf": "2026-12-29T20:48:02Z",
  "list": [
+  {
+   "codes": [
+    "CU"
+   ],
+   "name": "Cuba",
+   "level": 3,
+   "says": "Reconsider Travel",
+   "issued": "2026-12-28",
+   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html"
+  },
   {
    "codes": [
     "AE"
@@ -2014,16 +2024,6 @@
    "says": "Exercise Increased Caution",
    "issued": "2025-05-13",
    "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.deu.html"
-  },
-  {
-   "codes": [
-    "CU"
-   ],
-   "name": "Cuba",
-   "level": 2,
-   "says": "Exercise Increased Caution",
-   "issued": "2025-05-07",
-   "url": "https://travel.state.gov/content/tsg_aem/us/en/home/international-travel/travel-advisories/destination.cub.html"
   },
   {
    "codes": [

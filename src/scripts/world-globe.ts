@@ -7,7 +7,7 @@
  */
 import type { Map as MLMap, GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl';
 import { openLightbox, plainClick } from './lightbox.ts';
-import { startCameos } from './globe-cameos.ts';
+import { arc, startCameos } from './globe-cameos.ts';
 import { leanToward, spinLatitude, turnStep } from './globe-tilt.ts';
 import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, firstSymbolLayer, graticule, HOLIDAYS, holidayBadge, loadMaplibre, reducedMotion, webglOk } from './map-kit.ts';
 
@@ -446,9 +446,12 @@ async function start(stage: HTMLElement) {
   const popup = new ml.Popup({ closeButton: false, maxWidth: '280px', offset: 18, className: 'globe-pop' });
 
   let spinning = !reducedMotion();
-  // The photo teasers belong to the spin; they go as soon as someone takes the globe.
+  /** Someone has turned it, or is turning it now. The photo teasers stay with it, until something is pressed. */
+  let byHand = false;
+  let touring = 0;
   let clearCameos = () => {};
-  const stopSpin = () => { spinning = false; clearCameos(); };
+  /** Something on the map has been pressed, or it is flying somewhere: it stops, and the teasers clear the way. */
+  const stopSpin = () => { spinning = false; byHand = false; clearCameos(); };
   // As it turns it leans north or south toward the densest photos and entries coming up.
   const latFor = spinLatitude([
     ...data.photos.map((p) => ({ lat: p.lat, lng: p.lng, w: p.media.length })),
@@ -462,7 +465,18 @@ async function start(stage: HTMLElement) {
     map.easeTo({ center: [lng, leanToward(c.lat, latFor(lng))], duration: 1000, easing: (t) => t });
   };
   map.on('moveend', spin);
-  for (const ev of ['mousedown', 'touchstart', 'wheel', 'dragstart'] as const) map.on(ev, stopSpin);
+  // Taken hold of, it stops turning by itself and the teasers that are up stay up.
+  for (const ev of ['mousedown', 'touchstart', 'wheel'] as const) map.on(ev, () => { if (spinning) { spinning = false; byHand = true; } });
+  for (const ev of ['dragstart', 'rotatestart'] as const) {
+    map.on(ev, (e) => {
+      // A flight turns the globe too, and nobody's hand is in that.
+      if (!(e as { originalEvent?: Event }).originalEvent || touring) return;
+      spinning = false;
+      byHand = !reducedMotion();
+    });
+  }
+  // A press on the open sea puts them away; so does a press on anything else.
+  map.on('click', stopSpin);
   // Hold the home view a moment — Europe, Africa and Asia — before it starts to turn.
   setTimeout(spin, 4000);
 
@@ -645,8 +659,19 @@ async function start(stage: HTMLElement) {
   };
   // As the globe turns, a place with photographs opens a small card as it crosses the middle.
   const igToggle = stage.querySelector<HTMLInputElement>('[data-layer-toggle][value="instagram"]');
+  /** Something opened from the map is being read, and hasn't been turned out of the way. */
+  const reading = () => [popup, igPopup].some((p) => {
+    if (!p.isOpen() || arc(p.getLngLat(), map.getCenter()) > 40) return false;
+    const { x, y } = map.project(p.getLngLat());
+    return x > 0 && y > 0 && x < el.clientWidth && y < el.clientHeight;
+  });
   clearCameos = startCameos(map, ml, data.photos, {
-    active: () => spinning && map.getZoom() <= homeZ + 0.3 && (igToggle?.checked ?? true) && !document.hidden,
+    by: () => {
+      if (!(igToggle?.checked ?? true) || document.hidden) return null;
+      if (spinning) return map.getZoom() <= homeZ + 0.3 ? 'itself' : null;
+      // Closer in than this the pictures' own markers stand apart, and cards would only hide them.
+      return byHand && map.getZoom() <= homeZ + 2 && !reading() ? 'hand' : null;
+    },
     open: (posts, at, first) => { stopSpin(); showPhotos(posts, at, first); },
   }).clear;
 
@@ -899,7 +924,6 @@ async function start(stage: HTMLElement) {
 
   // --- the tour: every trip in order -------------------------------------------------------------
   const tourBtn = stage.querySelector<HTMLButtonElement>('[data-globe-tour]')!;
-  let touring = 0;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   // The tour plays along the timeline, so it opens a folded one for the run and folds it again after.
   const dockFold = stage.querySelector<HTMLButtonElement>('[data-dock-fold]');

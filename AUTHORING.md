@@ -329,6 +329,9 @@ Pictures and its trip but not the map, and the editor says so when you save.
 As the globe turns, small cards open by themselves over the places it passes. Every
 picture on the map takes its turn on them, Pictures and Instagram alike, and a video
 plays its small clip on the card, without sound. Pressing a card opens what it is showing.
+Turn the globe by hand and the cards stay with it: the places nearest the middle open as
+they come round, and where you let go they go on taking turns. A press on the open sea
+puts them away, and **Reset view** sets it turning again.
 
 There is room for four cards at once on a laptop and two on a phone, so a picture won't
 be up every time round. Tick **Always pop up on the globe** for one that should be: its

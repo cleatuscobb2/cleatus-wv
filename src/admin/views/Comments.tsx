@@ -196,7 +196,7 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
             <ul className="cm-list">
               {trusted.map((t) => (
                 <li key={t.id} className="cm-card cm-card--pub">
-                  <p className="cm-meta"><strong>{t.name}</strong><span className="readout cm-when">since <span className="mono">{t.since}</span></span></p>
+                  <p className="cm-meta"><strong>{t.name}</strong><span className="cm-when">since <span className="mono">{t.since}</span></span></p>
                   <Button aria-label={`Stop trusting ${t.name}`} disabled={sending} onClick={() => untrust(t)}>Stop trusting</Button>
                 </li>
               ))}

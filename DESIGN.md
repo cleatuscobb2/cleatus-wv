@@ -170,9 +170,8 @@ being looked at, a visitor who picks something stops the turning, and
 
 **The trip in motion (December 2026).** Under the introduction the home page leads
 with the trip they are on, or between trips the latest one: where they are, how it
-feels (Fun and Stress on two big dials, Awe, Effort and Danger on three small ones under
-them), and the newest entry. It is an instrument panel on ink, and it
-keeps the rules above. The day of the trip is a real count that the reader's own
+felt (a small dial for each of the five meters, all the same size), and the newest
+entry. It is an instrument panel on ink, and it keeps the rules above. The day of the trip is a real count that the reader's own
 clock moves on; each needle swings up to its reading once and then holds; the one
 gold mark is the place they are now, with a ring that opens twice and then holds
 still, and once the trip is over that mark is an ordinary stop and nothing on the

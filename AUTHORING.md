@@ -483,9 +483,9 @@ the mood strip), on the globe at /map/, and on the front page.
 **The front page leads with the trip you're on.** While a trip is under way it
 shows *On the road now*, the day of the trip, **Where are we now** (the place
 of the newest entry that names one, on a small map with the stops so far), a
-dial for every **How it felt** meter, Fun and Stress the biggest (each reads the
-newest entry that rated it), and the latest entry. So on the road, give each entry
-a place and fill in **How it felt**, and the front page keeps up by itself. Between trips the same
+dial for every **How it felt** meter (each reads the newest entry that rated it),
+and the latest entry. So on the road, give each entry a place and fill in
+**How it felt**, and the front page keeps up by itself. Between trips the same
 panel shows the latest trip: where you went and its average on every meter.
 
 **Home never goes on the map.** A position near home is refused, whatever way

@@ -186,6 +186,15 @@ export function rota<P>(places: Place<P>[]) {
   return { up, step };
 }
 
+type Touch = Pick<PointerEvent, 'clientX' | 'clientY' | 'timeStamp' | 'isPrimary'>;
+/**
+ * A finger that came and went in much the same spot, by itself and without lingering. `pinched` is when a
+ * second finger last came down: resting one on a card while the other zooms is no tap.
+ */
+export const isTap = (down: Touch, up: Touch, pinched: number) => down.isPrimary
+  && Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) < 10
+  && up.timeStamp - down.timeStamp < 500 && pinched < down.timeStamp;
+
 export function startCameos<P extends CameoPhoto>(
   map: MLMap,
   ml: { Marker: typeof Marker },
@@ -208,6 +217,9 @@ export function startCameos<P extends CameoPhoto>(
     due?: number;
   }
   const shown = new Map<Place<P>, Card>();
+  /** When a second finger last came down on the map. */
+  let pinched = -1;
+  map.getContainer().addEventListener('touchstart', (e) => { if (e.touches.length > 1) pinched = e.timeStamp; }, { capture: true, passive: true });
   // A reader who has asked their browser to go easy on data gets the stills.
   const light = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
   let last = 0;
@@ -330,8 +342,11 @@ export function startCameos<P extends CameoPhoto>(
     const s: Card = { marker, el, shot, until: Infinity, due: p.given > before ? 0 : undefined };
     shown.set(p, s);
     name(s);
+    let pressed = false;
     const press = () => {
-      if (shown.get(p) !== s) return;
+      // Once only, and good for a card on its way out too: it is still there to be pressed.
+      if (pressed) return;
+      pressed = true;
       // What the card is showing comes up first, then the rest of its post, then the rest of the place.
       const { post, media } = s.shot;
       clear();
@@ -344,7 +359,7 @@ export function startCameos<P extends CameoPhoto>(
     let down: PointerEvent | null = null;
     el.addEventListener('pointerdown', (e) => { down = e; });
     el.addEventListener('pointerup', (e) => {
-      if (e.pointerType === 'touch' && down && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 10) {
+      if (e.pointerType === 'touch' && down && isTap(down, e, pinched)) {
         const box = map.getContainer();
         const late = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
         box.addEventListener('click', late, { capture: true, once: true });
@@ -431,7 +446,12 @@ export function startCameos<P extends CameoPhoto>(
   };
 
   map.on('move', tick);
-  // Let go of, it moves no more, but the places in view still take their turns.
-  setInterval(() => { if (!map.isMoving() && opts.by() === 'hand') tick(); }, 200);
+  // Let go of, it moves no more, but the places in view still take their turns. And if cards stop being
+  // wanted while it is still, as when the photos are switched off, nothing else would put them away.
+  setInterval(() => {
+    if (map.isMoving()) return;
+    const by = opts.by();
+    if (by === 'hand' || (!by && shown.size)) tick();
+  }, 200);
   return { clear };
 }

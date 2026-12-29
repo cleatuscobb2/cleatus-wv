@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arc, nextShot, openingShot, placesOf, rota, type CameoPhoto, type Hand, type Place } from './globe-cameos.ts';
+import { arc, isTap, nextShot, openingShot, placesOf, rota, type CameoPhoto, type Hand, type Place } from './globe-cameos.ts';
 
 const post = (over: Partial<CameoPhoto>): CameoPhoto => ({
   lat: 21.03, lng: 105.85, caption: '', when: '', place: 'Hanoi', media: [{ src: '/a.jpg', thumb: '/a.webp' }], ...over,
@@ -243,4 +243,17 @@ test('grabbing it leaves the cards that are up where they are', () => {
 test('degrees across the globe', () => {
   assert.ok(Math.abs(arc({ lng: 0, lat: 0 }, { lng: 90, lat: 0 }) - 90) < 0.1);
   assert.ok(Math.abs(arc({ lng: 179, lat: 0 }, { lng: -179, lat: 0 }) - 2) < 0.01);
+});
+
+/* ---- under a finger ---- */
+
+test('a tap may wobble, but a drag, a long hold and one finger of a pinch are not taps', () => {
+  const at = (clientX: number, timeStamp: number, isPrimary = true) => ({ clientX, clientY: 50, timeStamp, isPrimary });
+  assert.equal(isTap(at(100, 1000), at(106, 1120), -1), true);
+  assert.equal(isTap(at(100, 1000), at(112, 1120), -1), false); // dragged
+  assert.equal(isTap(at(100, 1000), at(101, 1900), -1), false); // held on to
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 1080), false); // a second finger came down meanwhile
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 1000), false); // or was there first
+  assert.equal(isTap(at(100, 1000, false), at(100, 1200, false), -1), false);
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 400), true); // a pinch that is over
 });

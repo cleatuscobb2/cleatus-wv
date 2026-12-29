@@ -514,7 +514,17 @@ In the file they're one line each:
 ```
 meters: {"stress":2,"danger":3,"effort":2,"awe":3,"fun":3}
 location: {"name":"Concordia","lat":35.7436,"lng":76.5133}
+arrivedBy: "foot"
 ```
+
+**How you got here**, under **Where** in the entry editor, is what took you there from the
+entry before: plane, train, bus, car, boat, bike or on foot. Pick whatever covered most of
+the way. The trip's map draws that leg in its own line, with a key to them on the map: a
+plane curves in long dashes, a train has sleepers, a bus runs between two lines, a car on
+one, a boat leaves a wave, a bike is dash and dot, and walking is dots. A leg with nothing
+chosen is a thin broken line and reads "Not noted", except a day with trek miles logged,
+which counts as walked. The past trips were filled in on 29 December 2026 from what each
+entry says; change any that's wrong.
 
 **The first pass was a machine's.** On 2 November 2026 every entry got a proposed
 place, tags and dials, read from its own text, and "Beth cried" was set only where

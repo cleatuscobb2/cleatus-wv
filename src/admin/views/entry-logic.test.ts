@@ -260,6 +260,7 @@ const base: ReviewFacts = {
   tags: ['food'], cried: false, origTags: ['food'], origCried: false, tagLabel,
   meters: { fun: 2 }, origMeters: { fun: 2 }, meterOrder: ['stress', 'fun'], meterLabel,
   place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, origPlace: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 },
+  way: '', origWay: '', wayLabel: (w) => ({ plane: '✈️ Plane', bus: '🚌 Bus' })[w] ?? w,
   draft: false, origDraft: false, photos: [],
 };
 
@@ -292,6 +293,12 @@ test('nothing where there was something is said in words', () => {
     { label: 'Where', was: 'Hanoi (on the map)', now: 'nowhere' },
     { label: 'Status', now: 'Published on the site' },
   ]);
+});
+
+test('how they got there is a line of its own: chosen, changed or taken off', () => {
+  assert.deepEqual(reviewChanges({ ...base, way: 'plane' }), [{ label: 'How you got here', was: 'not said', now: '✈️ Plane' }]);
+  assert.deepEqual(reviewChanges({ ...base, origWay: 'plane', way: 'bus' }), [{ label: 'How you got here', was: '✈️ Plane', now: '🚌 Bus' }]);
+  assert.deepEqual(reviewChanges({ ...base, origWay: 'plane' }), [{ label: 'How you got here', was: '✈️ Plane', now: 'not said' }]);
 });
 
 test('photos with no positions say only how many', () => {

@@ -2,7 +2,7 @@
  * The prose editor's two endpoints (see mdx.ts for what is and isn't allowed):
  *
  *   POST /api/admin/preview  { body, marks? }                          → { problems, html }
- *   POST /api/admin/entry    { path, version, title, body, draft?, tags?, bethCried?, meters?, location?, photos? } → { commit, versions }
+ *   POST /api/admin/entry    { path, version, title, body, draft?, tags?, bethCried?, meters?, location?, arrivedBy?, photos? } → { commit, versions }
  *   POST /api/admin/new      { trip, slug, title, date, day, authors, draft, body, tags?, bethCried?, photos?, newTrip? }
  *
  * `newTrip` starts the trip as well (trip-new.ts), in the same commit as its
@@ -23,7 +23,7 @@ import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type Author, type Edit } from '../store/index.ts';
 import { checkBody, joinEntry, renderPreview, splitEntry, type Mark } from '../mdx.ts';
 import { KINDS, type Kind } from '../grammar-core.ts';
-import { jsonOr, line, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine } from '../frontmatter.ts';
+import { jsonOr, line, lineBefore, list, locationLine, metersLine, replaceLine, splitFrontmatter, upsertLine, wayLine } from '../frontmatter.ts';
 import { newTripFile, validateNewTrip } from '../trip-new.ts';
 import { readTrip } from '../trip-edit.ts';
 import { checkPosition, homeSafe, homeZones } from '../home-guard.ts';
@@ -130,8 +130,9 @@ export const save: APIRoute = async ({ request }) => {
     // Sent (even as null) means set or clear; absent means leave alone.
     if (input && 'meters' in input) nextFm = upsertLine(nextFm, 'meters', metersLine(input.meters));
     if (input && 'location' in input) {
-      nextFm = upsertLine(nextFm, 'location', locationLine(input.location), line(nextFm, 'meters') != null ? 'meters' : 'bethCried');
+      nextFm = upsertLine(nextFm, 'location', locationLine(input.location), lineBefore(nextFm, 'location'));
     }
+    if (input && 'arrivedBy' in input) nextFm = upsertLine(nextFm, 'arrivedBy', wayLine(input.arrivedBy), lineBefore(nextFm, 'arrivedBy'));
   } catch (e) {
     return json({ error: (e as Error).message }, 422);
   }
@@ -283,12 +284,14 @@ export const create: APIRoute = async ({ request }) => {
   let photos;
   let meters: string | null;
   let location: string | null;
+  let arrivedBy: string | null;
   try {
     const countries = !hasPosition(input?.location) && !hasPosition(input?.photos) ? []
       : tripEdit ? readTrip(tripEdit.text!).countries ?? [] : await countriesOf(trip);
     photos = await photoEdits(input?.photos, trip, slug, newBody, countries);
     meters = metersLine(input?.meters);
     location = locationLine(homeSafe(input?.location, { countries }));
+    arrivedBy = wayLine(input?.arrivedBy);
   } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const head = [
@@ -303,6 +306,7 @@ export const create: APIRoute = async ({ request }) => {
     `bethCried: ${input?.bethCried === true}`,
     ...(meters ? [`meters: ${meters}`] : []),
     ...(location ? [`location: ${location}`] : []),
+    ...(arrivedBy ? [`arrivedBy: ${arrivedBy}`] : []),
     `draft: ${input?.draft === true}`,
     '---',
     '',

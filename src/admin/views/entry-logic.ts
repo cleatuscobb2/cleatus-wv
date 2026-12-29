@@ -204,6 +204,10 @@ export interface ReviewFacts {
   meterLabel(meter: string): string;
   place: Place | null;
   origPlace: Place | null;
+  /** How they got there; '' where it isn't said. */
+  way: string;
+  origWay: string;
+  wayLabel(way: string): string;
   draft: boolean;
   origDraft: boolean;
   /** New photographs that are in the text: the browser's copy of each, and whether it has a position for the map. */
@@ -244,6 +248,11 @@ export function reviewChanges(f: ReviewFacts): Change[] {
   if (JSON.stringify(f.place) !== JSON.stringify(f.origPlace)) {
     const where = (l: Place | null) => (l ? `${l.name}${l.lat != null ? ' (on the map)' : ''}` : 'nowhere');
     out.push({ label: 'Where', ...(f.isNew ? {} : { was: where(f.origPlace) }), now: where(f.place) });
+  }
+
+  if (f.way !== f.origWay) {
+    const by = (w: string) => (w ? f.wayLabel(w) : 'not said');
+    out.push({ label: 'How you got here', ...(f.isNew ? {} : { was: by(f.origWay) }), now: by(f.way) });
   }
 
   if (f.draft !== f.origDraft || f.isNew) {

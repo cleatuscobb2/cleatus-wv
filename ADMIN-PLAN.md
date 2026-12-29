@@ -404,7 +404,7 @@ needs the Squarespace export). As built:
   JavaScript; with it, sends in place and keeps the text on an error). Name and
   words only — **no email field at all**, the strongest form of "never display an
   email".
-- Bot barrier: hidden honeypot field, a too-fast-to-be-human check, 5 comments an
+- Bot barrier: hidden honeypot field, a too-fast-to-be-human check, 30 comments an
   hour per address, a 300-comment cap on the queue, and Cloudflare Turnstile once
   `PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` are set (its script loads
   only when someone starts typing). Bots are told "sent" and learn nothing.

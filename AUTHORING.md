@@ -555,6 +555,9 @@ with a link to `/admin/comments`. There: tick the ones to keep, press
 **Delete selected** for the rest — deleted ones aren't kept anywhere. A published
 comment can be taken down again with **Take down**.
 
+One internet connection can send 30 comments an hour. After that the reader is asked
+to try again later, and what they wrote stays in the box.
+
 Only a name and the words are collected — no email addresses — and comments
 always show as plain text, so nothing a stranger types can change the page.
 

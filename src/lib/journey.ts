@@ -8,6 +8,7 @@
  * story-worthy first.
  */
 import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, type Tag, type Meter } from '../data/tags.ts';
+import type { Way } from '../data/ways.ts';
 import { entrySlug, fmtDateShort, tripIdOf, type Entry } from './entries.ts';
 
 export type Kind = Tag | 'cried';
@@ -47,6 +48,8 @@ export interface JourneyPoint {
   /** The road or track in from the previous point, where it isn't a straight line. */
   path: [number, number][] | null;
   pathLabel: string | null;
+  /** How they got here from the previous point; null where nobody wrote it down. */
+  by: Way | null;
 }
 
 export const firstPhoto = (e: Entry) => e.body?.match(/<Photo src="([^"]+)"/)?.[1] ?? null;
@@ -72,6 +75,8 @@ export function journeyPoints(entries: Entry[]): JourneyPoint[] {
       photo: firstPhoto(e),
       path: e.data.pathIn?.coords ?? null,
       pathLabel: e.data.pathIn?.label ?? null,
+      // A day with trek miles logged was walked, unless it says otherwise.
+      by: e.data.arrivedBy ?? (e.data.leg?.distanceMi != null ? 'foot' : null),
     }));
 }
 

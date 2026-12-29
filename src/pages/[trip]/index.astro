@@ -18,6 +18,8 @@ import {
   entriesForTrip, entrySlug, routeNodes, fmtRange, fmtDateShort,
   AUTHOR_NAMES, excerpt, type Entry,
 } from '../../lib/entries.ts';
+import WayLine from '../../components/WayLine.astro';
+import { WAYS, WAY_ICONS, WAY_LABELS } from '../../data/ways.ts';
 import { journeyPoints, firstPhoto, kindsOf, peakOf, KIND_ICONS, KIND_LABELS, KIND_ORDER, type Kind } from '../../lib/journey.ts';
 import { METERS, METER_LABELS, METER_ICONS, METER_LEVELS, type Meter } from '../../data/tags.ts';
 
@@ -103,6 +105,9 @@ const stats = [
   { label: 'Countries', value: String(d.countries.length) },
   ...(cried.length ? [{ label: 'Beth cried', value: `${cried.length}×` }] : []),
 ];
+
+/** For the map's key: every way any entry came by. The map hides those it draws no line for. */
+const ways = WAYS.filter((w) => points.slice(1).some((p) => p.by === w));
 
 const journeyConfig = {
   points,
@@ -290,6 +295,17 @@ const jsonLd = {
           <button type="button" class="ui jbtn" data-journey-play>▶ Play the trip</button>
           <button type="button" class="ui jbtn jbtn--quiet" data-journey-overview>Show the whole trip</button>
         </div>
+        {ways.length > 0 && (
+          <details class="jkey" data-journey-key open>
+            <summary class="ui jkey__head">How they got around</summary>
+            <ul class="jkey__list">
+              {ways.map((w) => (
+                <li data-way={w}><WayLine by={w} /><span class="jkey__icon" aria-hidden="true">{WAY_ICONS[w]}</span>{WAY_LABELS[w]}</li>
+              ))}
+              <li data-way="unsaid"><WayLine by="unsaid" /><span class="jkey__icon"></span>Not noted</li>
+            </ul>
+          </details>
+        )}
         <p class="jm-cap" data-journey-caption hidden aria-live="polite"></p>
       </div>
     )}
@@ -534,6 +550,16 @@ const jsonLd = {
     background: var(--color-headlamp); color: var(--color-ink);
   }
   .jbtn--quiet { background: rgb(18 22 28 / 0.85); color: var(--color-snow); box-shadow: inset 0 0 0 1px var(--color-rule-dark); }
+  .jkey {
+    position: absolute; z-index: 2; top: 3.6rem; left: 0.8rem;
+    background: rgb(18 22 28 / 0.85); border: 1px solid var(--color-rule-dark); color: var(--color-snow);
+    font-size: var(--text-step--1);
+  }
+  .jkey__head { padding: 0.45rem 0.8rem; cursor: pointer; }
+  .jkey__list { list-style: none; margin: 0; padding: 0.1rem 0.8rem 0.6rem; display: grid; gap: 0.3rem; }
+  .jkey__list li { display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-display); line-height: 1.3; }
+  .jkey__list li[hidden] { display: none; }
+  .jkey__icon { width: 1.3em; text-align: center; }
   .jm-cap {
     position: absolute; z-index: 2; left: 0.8rem; right: 3.4rem; bottom: 1.6rem;
     margin: 0; padding: 0.65rem 0.85rem;
@@ -684,6 +710,9 @@ const jsonLd = {
       height: 42svh;
       margin-inline: calc(-1 * clamp(1rem, 4vw, 3rem));
     }
+    /* The key folds away here, as the map is only as tall as a hand; open, it is two to a row. */
+    .jkey__head { padding: 0.35rem 0.65rem; }
+    .jkey__list { grid-template-columns: auto auto; gap: 0.2rem 1rem; padding: 0 0.65rem 0.5rem; }
     .jm-cap { bottom: 0.6rem; right: 0.6rem; left: 0.6rem; padding: 0.45rem 0.6rem; }
     .jm-cap :global(a) { font-size: 0.9rem; }
     /* Play and map taps line a card up just below the map, not behind it. */

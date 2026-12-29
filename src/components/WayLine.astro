@@ -1,0 +1,25 @@
+---
+/**
+ * A short length of one way's line, for the key to a trip's map: the same line
+ * src/scripts/journey-map.ts draws there. `unsaid` is a leg nobody wrote down.
+ */
+import type { Way } from '../data/ways.ts';
+interface Props { by: Way | 'unsaid' }
+const { by } = Astro.props;
+const wave = `M2,7${Array.from({ length: 8 }, (_, k) => `q2.5,${k % 2 ? 5.5 : -5.5} 5,0`).join('')}`;
+---
+
+<svg class="wayline" viewBox="0 0 44 14" width="44" height="14" aria-hidden="true" focusable="false">
+  {by === 'plane' && <path d="M2,11Q22,-3 42,11" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="4.6 6" />}
+  {by === 'train' && <><path d="M1,7H43" stroke-width="1.7" /><path d="M2,7H43" stroke-width="8" stroke-dasharray="1.6 6" /></>}
+  {by === 'bus' && <path d="M1,3.4H43M1,10.6H43" stroke-width="1.8" />}
+  {by === 'car' && <path d="M2,7H42" stroke-width="3.2" stroke-linecap="round" />}
+  {by === 'boat' && <path d={wave} stroke-width="2.2" />}
+  {by === 'bike' && <path d="M3,7H42" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="6 5 0.01 5" />}
+  {by === 'foot' && <path d="M3,7H42" stroke-width="3.8" stroke-linecap="round" stroke-dasharray="0.01 6.1" />}
+  {by === 'unsaid' && <path d="M2,7H42" stroke-width="1.4" stroke-dasharray="6 5.3" opacity="0.7" />}
+</svg>
+
+<style>
+  .wayline { display: block; flex: none; fill: none; stroke: var(--color-rime); overflow: visible; }
+</style>

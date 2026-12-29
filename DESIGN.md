@@ -20,6 +20,10 @@ elements, `--headlamp` reserved for *the one thing you are looking at now* — t
 day on a route line, the current trip on the archive spine. This is the beam. If it is
 used for anything decorative it stops meaning anything.
 
+On a trip's map the *shape* of a leg says how it was travelled (`LINES` in
+`src/scripts/journey-map.ts`, and the same shapes in its key, `src/components/WayLine.astro`).
+Its colour still says only how far along you are, so no kind of travel gets a colour of its own.
+
 That gives the palette logic in §6.2 a job: the warm/cold pairing is not a colour scheme,
 it is the difference between light you are given and light you carry.
 

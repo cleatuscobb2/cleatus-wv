@@ -51,6 +51,8 @@ export interface EntryEditorProps {
   bethCried: boolean;
   meters: Record<string, number>;
   location: Place | null;
+  /** How they got here from the last place: one of `wayList`, or '' where it isn't said. */
+  arrivedBy: string;
   /** The entry's trip and web address; for a new entry, the trip to start on. */
   trip: string;
   slug: string;
@@ -69,6 +71,7 @@ export interface EntryEditorProps {
   tagList: { id: string; label: string; icon: string }[];
   meterList: { id: string; label: string; icon: string }[];
   meterLevels: string[];
+  wayList: { id: string; label: string; icon: string; hint: string }[];
   /** The first preview, rendered on the server. */
   firstHtml: string;
   /** Whether Claude reads the grammar check's words (else LanguageTool only). */
@@ -83,6 +86,8 @@ interface Facts {
   draft: boolean;
   /** Each "How it felt" box: '' for not rated, else '0' to '3'. */
   feel: Record<string, string>;
+  /** How they got here: '' for not said. */
+  way: string;
   trip: string;
   date: string;
   day: string;
@@ -131,6 +136,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       const v = props.meters[m.id];
       return [m.id, Number.isInteger(v) && v >= 0 && v < props.meterLevels.length ? String(v) : ''];
     })),
+    way: props.arrivedBy,
     trip: props.trip,
     date: props.date,
     day: '',
@@ -142,6 +148,7 @@ export default function EntryEditor(props: EntryEditorProps) {
   // The boxes those facts are drawn in, to be read once as the page starts (see `adoptBoxes`).
   const tagBoxes = useRef<Record<string, HTMLInputElement | null>>({});
   const feelBoxes = useRef<Record<string, HTMLSelectElement | null>>({});
+  const wayBox = useRef<HTMLSelectElement>(null);
   const criedBox = useRef<HTMLInputElement>(null);
   const draftBox = useRef<HTMLInputElement>(null);
   const tripBox = useRef<HTMLSelectElement>(null);
@@ -153,7 +160,7 @@ export default function EntryEditor(props: EntryEditorProps) {
   // ---- what the page loaded, and what has built up since -----------------------------------
   const orig = useRef({
     title: props.title, body: props.body, draft: props.draft, tags: props.tags, bethCried: props.bethCried,
-    meters: props.meters, location: props.location,
+    meters: props.meters, location: props.location, arrivedBy: props.arrivedBy,
   });
   const version = useRef(props.version);
   const existingPhotos = useRef([...props.existingPhotos]);
@@ -209,7 +216,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   });
 
   const feelChanged = () =>
-    JSON.stringify(metersNow()) !== JSON.stringify(orig.current.meters) || JSON.stringify(where.placeNow()) !== JSON.stringify(orig.current.location);
+    JSON.stringify(metersNow()) !== JSON.stringify(orig.current.meters) || JSON.stringify(where.placeNow()) !== JSON.stringify(orig.current.location)
+    || now.current.way !== orig.current.arrivedBy;
   const tagsChanged = () => tagsNow().join() !== orig.current.tags.join() || now.current.cried !== orig.current.bethCried;
   const stagedInBody = () => { const body = bodyNow(); return [...staged.current.keys()].filter((src) => body.includes(`src="${src}"`)); };
   const dirty = () => (isNew
@@ -420,12 +428,14 @@ export default function EntryEditor(props: EntryEditorProps) {
     const photos = stagedInBody();
     const tagText = (t: string) => { const tag = tagList.find((x) => x.id === t); return tag ? `${tag.icon} ${tag.label}` : t; };
     const meterText = (m: string) => { const meter = meterList.find((x) => x.id === m); return meter ? `${meter.icon} ${meter.label}` : m; };
+    const wayText = (w: string) => { const way = props.wayList.find((x) => x.id === w); return way ? `${way.icon} ${way.label}` : w; };
     const changes = reviewChanges({
       isNew, title: titleNow(), origTitle: orig.current.title, trip: tripNow(), slug: slugNow(),
       newTrip: newTripInUse(), countryName,
       tags: tagsNow(), cried: f.cried, origTags: orig.current.tags, origCried: orig.current.bethCried, tagLabel: tagText,
       meters: metersNow(), origMeters: orig.current.meters, meterOrder: meterList.map((m) => m.id), meterLabel: meterText,
       place: where.placeNow(), origPlace: orig.current.location,
+      way: f.way, origWay: orig.current.arrivedBy, wayLabel: wayText,
       draft: f.draft, origDraft: orig.current.draft,
       photos: photos.map((src) => { const s = staged.current.get(src)!; return { url: s.url, placed: s.facts.lat != null }; }),
     });
@@ -459,7 +469,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       const f = now.current;
       const sent = {
         title: titleNow(), body: bodyNow(), draft: f.draft, tags: tagsNow(), bethCried: f.cried,
-        meters: metersNow(), location: where.placeNow(),
+        meters: metersNow(), location: where.placeNow(), arrivedBy: f.way,
       };
       const photos = stagedInBody().map((src) => {
         const { token, facts: photo } = staged.current.get(src)!;
@@ -533,6 +543,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       cried: criedBox.current?.checked ?? f.cried,
       draft: draftBox.current?.checked ?? f.draft,
       feel: Object.fromEntries(meterList.map((m) => [m.id, feelBoxes.current[m.id]?.value ?? f.feel[m.id] ?? ''])),
+      way: wayBox.current?.value ?? f.way,
     };
     if (isNew) {
       const trip = tripBox.current?.value;
@@ -700,6 +711,12 @@ export default function EntryEditor(props: EntryEditorProps) {
               about a kilometre. Uploading a photo that knows where it was taken fills this in.
             </>}
           />
+          <Field label="How you got here" optional className="ee-way" hint="From the last place, by whatever took you most of the way. It draws that leg on the trip’s map.">
+            <Select ref={wayBox} value={facts.way} onChange={(e) => { patch({ way: e.currentTarget.value }); refresh(); }}>
+              <option value="">not said</option>
+              {props.wayList.map((w) => <option key={w.id} value={w.id}>{`${w.icon} ${w.label}${w.hint ? ` (${w.hint})` : ''}`}</option>)}
+            </Select>
+          </Field>
         </Panel>
       </div>
 

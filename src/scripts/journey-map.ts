@@ -1,10 +1,12 @@
 /**
  * The journey map on a trip page: the route drawn as far as the entry you're
- * reading, the camera following along as you scroll, relief and 3D terrain
- * when it's close enough to see the mountains, and a Play button that walks
- * the whole trip. Enhancement only — the entries read fine without it.
+ * reading, each leg in the line of whatever carried them along it, the camera
+ * following along as you scroll, relief and 3D terrain when it's close enough
+ * to see the mountains, and a Play button that walks the whole trip. Enhancement only — the entries read fine without it.
  */
 import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl';
+import { legsOf } from '../lib/legs.ts';
+import { WAYS, WAY_ICONS, WAY_LABELS, type Way } from '../data/ways.ts';
 import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, holidayBadge, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
 
 interface Pt {
@@ -12,6 +14,8 @@ interface Pt {
   place: string; lat: number; lng: number; kinds: string[]; elevationFt: number | null; distanceMi: number | null;
   /** The road in from the previous point, where a straight line would lie. */
   path?: [number, number][] | null; pathLabel?: string | null;
+  /** How they got here from the previous point. */
+  by?: Way | null;
 }
 interface Cfg { points: Pt[]; icons: Record<string, string>; live: boolean; tripTitle: string }
 
@@ -71,6 +75,41 @@ function legLabel(prev: Stop, next: Stop, pts: Pt[]): string {
   return ma === mb ? `${da} → ${db} ${ma}` : `${a} → ${b}`;
 }
 
+/**
+ * Each way of travelling has its own line, the same ones as in the key (src/components/WayLine.astro):
+ * a flight is long dashes, a railway has its sleepers, a bus runs between two lines, a car on one, a
+ * boat leaves a wave, a bike is dash and dot, and a walk is footprints. A leg nobody wrote down is
+ * thin and broken: plain, two side by side would pass for a bus. Colour says how far along the trip is,
+ * as it always did, and never which way.
+ */
+type LinePaint = Record<string, unknown>;
+const LINES: Record<Way | 'unsaid', { cap: 'round' | 'butt'; width: number; paint?: LinePaint; more?: { width: number; paint: LinePaint } }> = {
+  plane: { cap: 'round', width: 1, paint: { 'line-dasharray': [1.8, 2.4] } },
+  train: { cap: 'butt', width: 0.6, more: { width: 3, paint: { 'line-dasharray': [0.18, 0.75] } } },
+  bus: { cap: 'butt', width: 0.6, paint: { 'line-gap-width': 3 } },
+  car: { cap: 'round', width: 1.1 },
+  boat: { cap: 'butt', width: 2.6 },
+  bike: { cap: 'round', width: 1, paint: { 'line-dasharray': [2.2, 1.8, 0.01, 1.8] } },
+  foot: { cap: 'round', width: 1.25, paint: { 'line-dasharray': [0.01, 1.75] } },
+  unsaid: { cap: 'butt', width: 0.5, paint: { 'line-dasharray': [5, 6], 'line-opacity': 0.7 } },
+};
+
+/** One wave, to be repeated along a boat's line. */
+function addWave(map: MLMap, name: string, color: string) {
+  const W = 32, H = 16;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = color;
+  g.lineWidth = 5;
+  g.beginPath();
+  // Past both ends, so that the joins don't show.
+  for (let x = -4; x <= W + 4; x++) g.lineTo(x, H / 2 - Math.sin((x / W) * Math.PI * 2) * 4.6);
+  g.stroke();
+  const img = g.getImageData(0, 0, W, H);
+  map.addImage(name, { width: W, height: H, data: new Uint8Array(img.data.buffer) }, { pixelRatio: 2 });
+}
+
 const root = document.querySelector<HTMLElement>('[data-journey]');
 const box = root?.querySelector<HTMLElement>('[data-journey-map]');
 // Watch the section, not the map box: the box stays display:none until the map is live.
@@ -88,15 +127,20 @@ async function start(root: HTMLElement, box: HTMLElement) {
 
   // Live first, so the container has a size when the map measures it.
   root.setAttribute('data-live', '');
+  const key = box.querySelector<HTMLDetailsElement>('[data-journey-key]');
+  // The key folds away where the map is small, and the whole trip is shown clear of it where there is room for both.
+  if (key && window.matchMedia('(max-width: 960px)').matches) key.open = false;
+  const room = () => ({ top: 60, right: 60, bottom: 60, left: key?.open && box.clientWidth > 600 ? key.offsetWidth + 50 : 60 });
   const map: MLMap = new ml.Map({
     container: box.querySelector<HTMLElement>('[data-journey-canvas]')!,
     style: BASE_STYLE,
     bounds,
-    fitBoundsOptions: { padding: 60 },
+    fitBoundsOptions: { padding: room() },
     attributionControl: { compact: true },
     maxPitch: 70,
     cooperativeGestures: matchMedia('(pointer: coarse)').matches,
   });
+  if (import.meta.env.DEV) (window as unknown as { __journey: MLMap }).__journey = map;
   map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-right');
   await new Promise<void>((ok) => map.once('load', () => ok()));
   map.setProjection({ type: 'globe' });
@@ -110,21 +154,20 @@ async function start(root: HTMLElement, box: HTMLElement) {
   addEmojiIcons(map, Object.fromEntries(Object.entries(cfg.icons).map(([k, v]) => [`k-${k}`, v])));
   addEmojiIcons(map, { 'k-none': '•' });
 
-  // The drawn route: straight between points, except where an entry brings the road it came in on.
-  const routeCoords: [number, number][] = [];
-  const endOf: number[] = [];
-  pts.forEach((p, i) => {
-    if (i > 0 && p.path?.length) routeCoords.push(...p.path);
-    routeCoords.push(coords[i]);
-    endOf.push(routeCoords.length - 1);
-  });
+  // The drawn route, a leg at a time: straight between stops, except for a flight's curve and where
+  // an entry brings the road it came in on.
+  const { stops, stopOf } = stopsOf(pts, coords);
+  const legs = legsOf(stops, pts);
+  /** The legs behind them once they have reached the n-th entry. */
   const line = (n: number) => ({
-    type: 'Feature' as const, properties: {},
-    geometry: { type: 'LineString' as const, coordinates: routeCoords.slice(0, endOf[Math.max(1, n) - 1] + 1) },
+    type: 'FeatureCollection' as const,
+    features: legs.filter((l) => l.i < n).map((l) => ({
+      type: 'Feature' as const, properties: { by: l.by ?? 'unsaid' },
+      geometry: { type: 'LineString' as const, coordinates: l.coords },
+    })),
   });
   map.addSource('route', { type: 'geojson', data: line(coords.length) });
   map.addSource('progress', { type: 'geojson', data: line(1) });
-  const { stops, stopOf } = stopsOf(pts, coords);
   map.addSource('stops', {
     type: 'geojson',
     data: {
@@ -146,11 +189,19 @@ async function start(root: HTMLElement, box: HTMLElement) {
       type: 'FeatureCollection',
       features: stops.slice(1).flatMap((s, i) => {
         const label = legLabel(stops[i], s, pts);
-        const path = pts[s.from].path ?? [];
         return label
-          ? [{ type: 'Feature' as const, properties: { label }, geometry: { type: 'LineString' as const, coordinates: [stops[i].at, ...path, s.at] } }]
+          ? [{ type: 'Feature' as const, properties: { label, by: legs[i].by }, geometry: { type: 'LineString' as const, coordinates: legs[i].coords } }]
           : [];
       }),
+    },
+  });
+  map.addSource('ways', {
+    type: 'geojson',
+    data: {
+      type: 'FeatureCollection',
+      features: legs.filter((l) => l.by).map((l) => ({
+        type: 'Feature' as const, properties: { by: l.by }, geometry: { type: 'Point' as const, coordinates: l.mid },
+      })),
     },
   });
   // The stop being read, labelled on top of everything so it never collides away.
@@ -161,21 +212,34 @@ async function start(root: HTMLElement, box: HTMLElement) {
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': '#05080b', 'line-opacity': 0.45, 'line-width': 4.5 },
   });
-  map.addLayer({
-    id: 'route', type: 'line', source: 'route',
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#7fd8e8', 'line-opacity': 0.75, 'line-width': 2, 'line-dasharray': [2, 1.5] },
-  });
+  const used = new Set(legs.map((l) => l.by ?? 'unsaid'));
+  /** Every way's line over a source, in one colour, `w` thick. */
+  const drawLines = (source: 'route' | 'progress', color: string, w: number, opacity: number) => {
+    for (const by of [...WAYS, 'unsaid'] as const) {
+      if (!used.has(by)) continue;
+      const style = LINES[by];
+      if (by === 'boat') addWave(map, `wave-${source}`, color);
+      const add = (id: string, width: number, paint: LinePaint = {}) => map.addLayer({
+        id, type: 'line', source, filter: ['==', ['get', 'by'], by],
+        layout: { 'line-join': 'round', 'line-cap': style.cap },
+        paint: {
+          ...(by === 'boat' ? { 'line-pattern': `wave-${source}` } : { 'line-color': color }),
+          'line-opacity': opacity, 'line-width': width * w, ...paint,
+        } as never,
+      });
+      add(`${source}-${by}`, style.width, style.paint);
+      if (style.more) add(`${source}-${by}-more`, style.more.width, style.more.paint);
+    }
+  };
+  drawLines('route', '#7fd8e8', 2.4, 0.8);
+  // The key names only what is drawn: two entries from one town make no line between them.
+  key?.querySelectorAll<HTMLElement>('[data-way]').forEach((li) => { li.hidden = !used.has(li.dataset.way as Way | 'unsaid'); });
   map.addLayer({
     id: 'progress-casing', type: 'line', source: 'progress',
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': '#05080b', 'line-opacity': 0.6, 'line-width': 7 },
   });
-  map.addLayer({
-    id: 'progress', type: 'line', source: 'progress',
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#ffc24b', 'line-width': 3.5, 'line-opacity': 1 },
-  });
+  drawLines('progress', '#ffc24b', 3.2, 1);
   const halo = { 'text-halo-color': 'rgba(8, 11, 15, 0.92)', 'text-halo-width': 1.8, 'text-halo-blur': 0.4 };
   map.addLayer({
     id: 'legs', type: 'symbol', source: 'legs',
@@ -187,9 +251,16 @@ async function start(root: HTMLElement, box: HTMLElement) {
       'text-letter-spacing': 0.04,
       'text-keep-upright': true,
       'text-pitch-alignment': 'viewport',
-      'text-offset': [0, -0.9],
+      // Clear of the leg's icon, where it has one.
+      'text-offset': ['case', ['==', ['get', 'by'], null], ['literal', [0, -0.9]], ['literal', [0, -1.5]]] as never,
     },
     paint: { 'text-color': '#ffd98a', ...halo, 'text-halo-width': 2.2 },
+  });
+  // What carried them, halfway along each leg. It gives way to a stop's own icon.
+  addEmojiIcons(map, Object.fromEntries([...used].flatMap((by) => (by === 'unsaid' ? [] : [[`w-${by}`, WAY_ICONS[by]]]))), '#3a4653');
+  map.addLayer({
+    id: 'ways', type: 'symbol', source: 'ways',
+    layout: { 'icon-image': ['concat', 'w-', ['get', 'by']], 'icon-size': 0.72, 'icon-padding': 1 },
   });
   map.addLayer({
     id: 'here', type: 'circle', source: 'current',
@@ -285,7 +356,11 @@ async function start(root: HTMLElement, box: HTMLElement) {
     if (fly && !reducedMotion()) map.flyTo({ ...cam, duration: 1700, essential: true });
     else map.jumpTo(cam);
     // One fact a span: the readout draws the separators (DESIGN.md §7).
-    const meta = [p.day != null ? `Day ${p.day}` : '', p.when, p.place, p.elevationFt ? `${p.elevationFt.toLocaleString('en-US')} ft` : '']
+    const by = s.from === i && i > 0 ? p.by : null;
+    const meta = [
+      p.day != null ? `Day ${p.day}` : '', p.when, p.place, p.elevationFt ? `${p.elevationFt.toLocaleString('en-US')} ft` : '',
+      by ? `${WAY_ICONS[by]} ${by === 'foot' ? 'On foot' : `By ${WAY_LABELS[by].toLowerCase()}`}` : '',
+    ]
       .filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
     caption.innerHTML = `<span class="jm-cap__meta readout">${meta}</span>
       <a href="${p.href}">${p.kinds.slice(0, 3).map((k) => cfg.icons[k] ?? '').join('')} ${esc(p.title)}</a>`;
@@ -299,7 +374,7 @@ async function start(root: HTMLElement, box: HTMLElement) {
     active = -1;
     setTerrain(map, false);
     (map.getSource('progress') as GeoJSONSource).setData(line(coords.length));
-    map.fitBounds(bounds, { padding: 60, pitch: 0, bearing: 0, duration: reducedMotion() ? 0 : 1400 });
+    map.fitBounds(bounds, { padding: room(), pitch: 0, bearing: 0, duration: reducedMotion() ? 0 : 1400 });
     caption.hidden = true;
     for (const c of cards) c.removeAttribute('data-active');
   }

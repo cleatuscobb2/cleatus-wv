@@ -1,6 +1,7 @@
 import { defineCollection, reference, z } from 'astro:content';
 import { file, glob } from 'astro/loaders';
 import { TAGS, METERS, type Meter } from './data/tags.ts';
+import { WAYS } from './data/ways.ts';
 
 const tag = z.enum(TAGS);
 
@@ -62,6 +63,8 @@ const entries = defineCollection({
         coords: z.array(z.tuple([z.number(), z.number()])).min(1),
       })
       .optional(),
+    /** How they got here from the last place (src/data/ways.ts): draws that leg's line on the trip's map. */
+    arrivedBy: z.enum(WAYS).optional(),
     leg: z
       .object({
         from: z.string().nullable(),

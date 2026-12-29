@@ -3,6 +3,7 @@
 /** The server's own words for an error, where the page has better ones. */
 export const KNOWN_ERRORS: Record<string, string> = {
   conflict: 'someone changed it in the meantime — reload the page',
+  gone: 'that comment is no longer waiting — reload the page',
 };
 
 /** "Publish selected", or "Publish selected (3)" once some are ticked. */
@@ -17,6 +18,18 @@ export const CONFIRM_TAKE_DOWN =
 export const publishedNote = (hosted: boolean, published: number, commit: string | null) => hosted
   ? `Published ${published} as ${commit}. They appear on the site in a minute or two.`
   : `Saved ${published} on this laptop as ${commit}. Publish from the Tags page.`;
+
+/** `n` is how many they have waiting, the one beside the button included. */
+export const confirmTrust = (name: string, n: number) =>
+  `Trust ${name}? ${n === 1 ? 'This comment is' : `All ${n} of their waiting comments are`} published now. After this, whatever is sent from the same browser goes on the site without waiting for you.`;
+
+export const trustedNote = (hosted: boolean, name: string, published: number, commit: string | null) =>
+  `You trust ${name} now. ${publishedNote(hosted, published, commit)}`;
+
+export const confirmUntrust = (name: string) =>
+  `Stop trusting ${name}? Their next comments wait for you again. What they have already posted stays up.`;
+
+export const untrustedNote = (name: string) => `${name}’s next comments will wait for you.`;
 
 export const takenDownNote = (commit: string | null) => `Taken down (${commit}). The site updates in a minute or two.`;
 

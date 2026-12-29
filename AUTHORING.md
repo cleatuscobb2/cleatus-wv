@@ -549,17 +549,32 @@ saving makes a local commit and **Publish to live site** pushes it — so run
 ## Readers' comments
 
 Anyone can leave a comment under an entry. **None appears until one of you
-publishes it.** When something is waiting you get one email (at most one an hour)
-with a link to `/admin/comments`. There: tick the ones to keep, press
-**Publish selected** (they show on the site a minute or two later), and
+publishes it**, unless it comes from a reader you trust (below). When something is
+waiting you get one email (at most one an hour) with a link to `/admin/comments`.
+There: tick the ones to keep, press **Publish selected** (they show on the site a minute or two later), and
 **Delete selected** for the rest — deleted ones aren't kept anywhere. A published
 comment can be taken down again with **Take down**.
+
+**Trusted readers.** Press **Trust this reader** on a waiting comment and everything they
+have waiting is published. From then on, what they send goes on the site by itself, a
+minute or two later, and you get an email saying so (at most one an hour).
+
+- It is the phone or computer that is trusted, not the name: names are on the site, so
+  anyone could type one. On a new phone, or after clearing their cookies, their first
+  comment waits for you again.
+- Anyone else using that same browser is trusted too.
+- **Stop trusting**, in the list of trusted readers, makes their next comments wait. What
+  they have already posted stays up; use **Take down** for that.
+- Past 40 of these in a day, the rest wait for you, because every one updates the whole
+  site and Vercel's free plan allows 100 updates a day.
 
 One internet connection can send 30 comments an hour. After that the reader is asked
 to try again later, and what they wrote stays in the box.
 
-Only a name and the words are collected — no email addresses — and comments
-always show as plain text, so nothing a stranger types can change the page.
+Only a name and the words are published, and no email address is asked for. Sending a
+comment leaves a cookie in the reader's browser, which is how a trusted one is known
+again; it is never published. Comments always show as plain text, so nothing a
+stranger types can change the page.
 
 ---
 

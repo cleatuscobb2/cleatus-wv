@@ -1,8 +1,8 @@
 ---
 /**
- * /admin/comments — read what readers sent, then publish or delete it.
+ * /admin/comments — read what readers sent, then publish or delete it, and choose whose no longer wait.
  *
- * Nothing here is public until it's published. Publishing a batch is one
+ * Nothing waiting here is public until it's published. Publishing a batch is one
  * commit; the site shows it a minute or two later. Published comments can be
  * taken down again (a commit that deletes the file) — the deletion path a
  * stranger's words need.
@@ -17,6 +17,7 @@ import { getStore } from '../store/index.ts';
 import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { pending } from '../comments.ts';
+import { trustedReaders } from '../trusted.ts';
 
 export const prerender = false;
 
@@ -25,8 +26,9 @@ if (blocked) return blocked;
 const user = HOSTED ? userOf(Astro.request) : null;
 
 let waiting: Awaited<ReturnType<typeof pending>> = [];
+let trusted: Awaited<ReturnType<typeof trustedReaders>> = [];
 let failed = '';
-try { waiting = await pending(); } catch (e) { failed = (e as Error).message; }
+try { [waiting, trusted] = await Promise.all([pending(), trustedReaders()]); } catch (e) { failed = (e as Error).message; }
 
 const entries = await getCollection('entries');
 const titleOf = new Map(entries.map((e) => [`${e.data.trip.id}/${e.id.split('/').pop()}`, e.data.title]));
@@ -44,6 +46,8 @@ const published = (await Promise.all(paths.map(async (path) => {
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Los_Angeles' });
+const day = (iso: string) => (Number.isNaN(Date.parse(iso)) ? 'an unknown day'
+  : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Los_Angeles' }));
 const titleFor = (entry: string) => titleOf.get(entry) ?? entry;
 ---
 
@@ -53,8 +57,9 @@ const titleFor = (entry: string) => titleOf.get(entry) ?? entry;
     hosted={HOSTED}
     failed={failed}
     waiting={waiting.map((c) => ({
-      id: c.id, name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,
+      id: c.id, reader: c.reader, name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,
     }))}
+    trusted={trusted.map((t) => ({ id: t.id, name: t.name, since: day(t.since) }))}
     published={published.map((c) => ({
       path: c.path, version: c.version, archival: c.archival,
       name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,

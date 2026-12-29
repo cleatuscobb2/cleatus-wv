@@ -15,6 +15,10 @@
 .cm-when, .cm-on { font-size: 0.8125rem; color: var(--an-muted); }
 /* A 40px touch height that takes no room: padding on an inline link doesn't move the lines. */
 .cm-on a { padding-block: 0.8rem; }
+/* Under the words, in their column: it is about the person, not the pile the tick boxes act on. */
+.cm-trust { grid-column: 2; justify-self: start; margin-top: 0.6rem; }
+.cm-note { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--an-muted); }
+.cm-card--pub > .cm-meta { margin: 0; align-self: center; }
 /* A stranger's text, shown exactly as sent: line breaks kept, nothing interpreted. */
 .cm-body { margin: 0; font-family: var(--font-body); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 640px) {

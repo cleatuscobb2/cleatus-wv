@@ -7,18 +7,30 @@
  * anything that published on submission would sit there in public meanwhile.
  * Approval commits the comment as a JSON file beside the entry.
  *
- * What is kept about a commenter: the name they typed and what they wrote. No
- * email, no address, no identifier.
+ * The exception is a reader you have chosen to trust (./trusted.ts): theirs is
+ * committed as it arrives.
+ *
+ * What is published about a commenter: the name they typed and what they wrote.
+ * No email or address is asked for. While a comment waits, it is kept with the
+ * fingerprint of the browser that sent it, so that reader can be trusted.
  */
 import { getCollection } from 'astro:content';
 import { claimOnce, countHit, kvPipeline } from './kv.ts';
-import { env } from './mode.ts';
+import { HOSTED, env } from './mode.ts';
 import { sendMail } from './mail.ts';
+import { getStore } from './store/index.ts';
+import type { Author } from './store/types.ts';
+import { isTrusted } from './trusted.ts';
 
 export const PENDING_KEY = 'cm:pending';
 const MAX_PENDING = 300;
 /** Room for a reader to comment on every entry of a trip in one sitting, or for a household sharing one address. */
 const PER_IP_PER_HOUR = 30;
+/**
+ * Every comment published on its own updates the whole site, and Vercel's free plan allows 100
+ * updates a day. Past this many, trusted comments wait like anyone's, so your own saves get through.
+ */
+const STRAIGHT_ON_PER_DAY = 40;
 /** A person needs at least this long to read a page and write anything. */
 const MIN_FILL_MS = 3000;
 
@@ -33,9 +45,12 @@ export interface Pending {
   body: string;
   /** ISO time it was sent. */
   date: string;
+  /** The browser it came from (./trusted.ts). Never published. Missing on comments from before 2026-12-29. */
+  reader?: string;
 }
 
-export type Outcome = 'sent' | 'later' | 'invalid';
+/** `sent`: waiting for one of you. `live`: from someone trusted, so already on its way to the page. */
+export type Outcome = 'sent' | 'live' | 'later' | 'invalid';
 
 const clean = (s: unknown, max: number) =>
   String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, max + 1);
@@ -69,10 +84,12 @@ export interface Submission {
   t: unknown;
   turnstile: unknown;
   ip: string;
+  /** The browser it came from, as ./trusted.ts names it. */
+  reader?: string;
 }
 
 /**
- * Queues a comment for approval. 'sent' for anything that looks like a bot too —
+ * Queues a comment for approval, or publishes it if its reader is trusted. 'sent' for anything that looks like a bot too —
  * there is no point telling one what gave it away.
  */
 export async function submit(s: Submission, now = new Date()): Promise<Outcome> {
@@ -91,27 +108,56 @@ export async function submit(s: Submission, now = new Date()): Promise<Outcome> 
 
   if (!(await humanCheck(String(s.turnstile ?? ''), s.ip))) return 'invalid';
   if ((await countHit(`rl:comment:${s.ip}`, 3600)) > PER_IP_PER_HOUR) return 'later';
-  const [queued] = (await kvPipeline([['HLEN', PENDING_KEY]])) as number[];
-  if (Number(queued) >= MAX_PENDING) return 'later';
 
-  const p: Pending = { id: newId(now), entry, name, body, date: now.toISOString() };
-  await kvPipeline([['HSET', PENDING_KEY, p.id, JSON.stringify(p)]]);
-  await notify(p).catch((e) => console.error('[comments] notification failed:', (e as Error).message));
-  return 'sent';
+  const p: Pending = { id: newId(now), entry, name, body, date: now.toISOString(), ...(s.reader ? { reader: s.reader } : {}) };
+  const live = await goStraightOn(p);
+  if (!live) {
+    const [queued] = (await kvPipeline([['HLEN', PENDING_KEY]])) as number[];
+    if (Number(queued) >= MAX_PENDING) return 'later';
+    await kvPipeline([['HSET', PENDING_KEY, p.id, JSON.stringify(p)]]);
+  }
+  await notify(p, live).catch((e) => console.error('[comments] notification failed:', (e as Error).message));
+  return live ? 'live' : 'sent';
 }
 
-/** At most one email an hour, so a burst of comments is one nudge, not twenty. */
-async function notify(p: Pending) {
-  if (!(await claimOnce('cm:notified', 3600))) return;
+/**
+ * Publishes a trusted reader's comment there and then. False if it has to wait after all: they
+ * aren't trusted, there have been a lot today, or GitHub couldn't be reached. Only on the live
+ * site: on the laptop a save is a commit in the working folder, which is never a reader's to make.
+ */
+async function goStraightOn(p: Pending): Promise<boolean> {
+  if (!HOSTED || !p.reader || !(await isTrusted(p.reader))) return false;
+  if ((await countHit('cm:straight-on', 86_400)) > STRAIGHT_ON_PER_DAY) return false;
+  try {
+    await commitComments([p], `Publish a trusted reader’s comment (${p.entry})`);
+    return true;
+  } catch (e) {
+    console.error('[comments] a trusted comment could not be published, so it waits:', (e as Error).message);
+    return false;
+  }
+}
+
+/** Puts comments on the site: one commit, one file each. */
+export const commitComments = (list: Pending[], message: string, author?: Author) =>
+  getStore().write(list.map((p) => ({ path: commentPath(p), text: commentFile(p), baseVersion: null })), message, author);
+
+/**
+ * At most one email an hour of each kind, so a burst of comments is one nudge, not twenty, and a
+ * trusted reader's chatter never hides that a stranger's comment is waiting.
+ */
+async function notify(p: Pending, live: boolean) {
+  if (!(await claimOnce(live ? 'cm:notified:live' : 'cm:notified', 3600))) return;
   const to = (env('ADMIN_EMAILS') ?? '').split(',').map((e) => e.trim()).filter(Boolean);
   if (!to.length) return;
   const site = 'https://cleatusandthewestvirginian.com';
-  await sendMail(to, 'A comment is waiting for you', [
+  await sendMail(to, live ? 'A new comment is on the site' : 'A comment is waiting for you', [
     `${p.name} left a comment on ${site}/${p.entry}/ :`,
     '',
     p.body.length > 400 ? `${p.body.slice(0, 400)}…` : p.body,
     '',
-    `Read it and publish or delete it at ${site}/admin/comments`,
+    live
+      ? `You trust this reader, so it is going on the site now. To take it down or stop trusting them: ${site}/admin/comments`
+      : `Read it and publish or delete it at ${site}/admin/comments`,
     '(More may arrive this hour without another email.)',
   ].join('\n'));
 }

@@ -9,6 +9,7 @@
 import type { APIRoute } from 'astro';
 import { submit, type Outcome } from '../comments.ts';
 import { sameOrigin } from '../guard.ts';
+import { readerOf } from '../trusted.ts';
 
 export const prerender = false;
 
@@ -22,6 +23,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   let ip = '';
   try { ip = clientAddress; } catch { /* not available in every runtime */ }
 
+  // Which browser this is, in case you trust its reader. Every answer sets it, so a robot learns nothing from it.
+  const reader = readerOf(request);
+
   let outcome: Outcome;
   try {
     outcome = await submit({
@@ -32,6 +36,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       t: form?.get('t'),
       turnstile: form?.get('cf-turnstile-response'),
       ip,
+      reader: reader.id,
     });
   } catch (e) {
     console.error('[comments] submission failed:', (e as Error).message);
@@ -40,10 +45,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
   if (wantsJson) {
     return new Response(JSON.stringify({ outcome }), {
-      status: outcome === 'sent' ? 200 : outcome === 'later' ? 429 : 400,
-      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      status: outcome === 'sent' || outcome === 'live' ? 200 : outcome === 'later' ? 429 : 400,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'set-cookie': reader.cookie },
     });
   }
   const back = /^[a-z0-9-]+\/[a-z0-9-]+$/.test(entry) ? `/${entry}/` : '/';
-  return new Response(null, { status: 303, headers: { location: `${back}#comment-${outcome}`, 'cache-control': 'no-store' } });
+  return new Response(null, { status: 303, headers: { location: `${back}#comment-${outcome}`, 'cache-control': 'no-store', 'set-cookie': reader.cookie } });
 };

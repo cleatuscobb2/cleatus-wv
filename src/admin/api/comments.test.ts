@@ -26,6 +26,7 @@ registerHooks({
 const { POST: send } = await import('./comment.ts');
 const { POST: moderate } = await import('./comments.ts');
 const { sessionCookie } = await import('../session.ts');
+const { versionOf } = await import('../store/types.ts');
 const signedIn = sessionCookie('someone@example.com').split(';')[0];
 
 // ---- the pretend outside world ----
@@ -35,7 +36,9 @@ let hashes = new Map<string, Map<string, string>>();
 let commits: { message: string; files: { path: string; content: string }[] }[] = [];
 let mails: { subject: string; text: string }[] = [];
 let githubDown = false;
-beforeEach(() => { counts = new Map(); once = new Set(); hashes = new Map(); commits = []; mails = []; githubDown = false; });
+/** What is on the site already, by path. */
+const published = new Map<string, string>();
+beforeEach(() => { published.clear(); counts = new Map(); once = new Set(); hashes = new Map(); commits = []; mails = []; githubDown = false; });
 const waiting = () => [...(hashes.get('cm:pending') ?? new Map()).values()].map((s) => JSON.parse(s));
 const trusted = () => [...(hashes.get('cm:trusted') ?? new Map()).entries()];
 const real = globalThis.fetch;
@@ -64,7 +67,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   }
   assert.equal(url.host, 'api.github.com');
   if (githubDown) return say({ message: 'down' }, 503);
-  if (url.pathname === '/graphql') return say({ data: { repository: { ref: { target: { oid: 'tip', file: null } } } } });
+  if (url.pathname === '/graphql') {
+    const entries = [...published].map(([path, text]) => ({ path, object: { text } }));
+    return say({ data: { repository: { ref: { target: { oid: 'tip', file: { object: { entries } } } } } } });
+  }
   if (url.pathname.includes('/git/ref/')) return say({ object: { sha: 'tip' } });
   if (url.pathname.endsWith('/git/trees')) { tree = body.tree; return say({ sha: 'tree' }); }
   if (url.pathname.endsWith('/git/commits')) { commits.push({ message: body.message, files: tree }); return say({ sha: 'c0ffee1234567' }); }
@@ -146,7 +152,7 @@ test('nothing that recognises the browser is written into the public repository'
   await jan.send(2);
   assert.equal(commits.length, 2);
   for (const c of commits) for (const f of c.files) {
-    assert.deepEqual(Object.keys(JSON.parse(f.content)), ['entry', 'name', 'date', 'body']);
+    assert.deepEqual(Object.keys(JSON.parse(f.content)), ['entry', 'name', 'date', 'body', 'badge']);
     assert.ok(!f.content.includes(reader) && !f.content.includes(token));
   }
   assert.ok(!JSON.stringify([...hashes].map(([k, h]) => [k, [...h]])).includes(token), 'the store keeps only its fingerprint');
@@ -170,6 +176,50 @@ test('the cookie is the browser’s own, hidden from scripts, and only ever sent
   const plain = await browser().send(4, 'Pat', {}, { accept: 'text/html' });
   assert.equal(plain.status, 303);
   assert.ok(plain.headers.get('set-cookie'));
+});
+
+const files = () => commits.flatMap((c) => c.files.map((f) => JSON.parse(f.content)));
+
+test('a trusted reader’s comments wear the badge: those waiting, the next, and one published by hand', async () => {
+  const jan = browser();
+  await jan.send(1);
+  await admin({ action: 'trust', id: waiting()[0].id });
+  await jan.send(2);
+  // Made to wait, though trusted, and then published by one of you.
+  githubDown = true;
+  await jan.send(3);
+  githubDown = false;
+  await admin({ action: 'publish', ids: [waiting()[0].id] });
+  assert.deepEqual(files().map((f) => [f.entry, f.badge]), [['a-trip/day-1', true], ['a-trip/day-2', true], ['a-trip/day-3', true]]);
+});
+
+test('typing a trusted reader’s name earns no badge', async () => {
+  const jan = browser(), copycat = browser('198.51.100.4');
+  await jan.send(1);
+  await admin({ action: 'trust', id: waiting()[0].id });
+  commits = [];
+  await copycat.send(2, 'Jan');
+  await admin({ action: 'publish', ids: [waiting()[0].id] });
+  assert.deepEqual(files().map((f) => [f.name, 'badge' in f]), [['Jan', false]]);
+});
+
+test('earlier comments get the badge only when you say so, and nothing else about them changes', async () => {
+  const path = 'src/content/comments/a-trip/day-1/20261228-010203-abcd.json';
+  const before = { entry: 'a-trip/day-1', name: 'Jan', date: '2026-12-28T01:02:03.000Z', body: 'Hé “there” 🐐\n\nBye', archival: true };
+  published.set(path, `${JSON.stringify(before, null, 2)}\n`);
+  const r = await admin({ action: 'badge', comments: [{ path, version: versionOf(published.get(path)!) }] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.badged, 1);
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0].message, 'Give 1 comment the reader badge');
+  assert.deepEqual(files(), [{ ...before, badge: true }]);
+  // Changed since the page was opened: refused.
+  assert.equal((await admin({ action: 'badge', comments: [{ path, version: 'old' }] })).status, 409);
+  // Nothing but a comment can be named.
+  for (const bad of ['src/content/entries/a-trip/day-1.md', 'src/content/comments/../x/y/z.json', '']) {
+    assert.equal((await admin({ action: 'badge', comments: [{ path: bad, version: 'v1' }] })).status, 400);
+  }
+  assert.equal(commits.length, 1);
 });
 
 test('stop trusting: the next one waits again', async () => {

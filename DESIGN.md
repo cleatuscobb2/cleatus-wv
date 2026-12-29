@@ -24,6 +24,9 @@ On a trip's map the *shape* of a leg says how it was travelled (`LINES` in
 `src/scripts/journey-map.ts`, and the same shapes in its key, `src/components/WayLine.astro`).
 Its colour still says only how far along you are, so no kind of travel gets a colour of its own.
 
+A trusted reader's badge under an entry is the one small dark thing on a reading page: a
+stitched patch in ink and rime, never in headlamp, which is still only the beam.
+
 That gives the palette logic in §6.2 a job: the warm/cold pairing is not a colour scheme,
 it is the difference between light you are given and light you carry.
 

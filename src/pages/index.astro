@@ -2,7 +2,7 @@
 /**
  * The front door. The mosaic and the introduction open it; under them the page
  * leads with the trip they are on — or, between trips, the latest one: where
- * they are, and how it is going on the fun and stress meters. Then the trip
+ * they are, and how it is going on every "how it felt" meter. Then the trip
  * that is coming, the trip to start with (and its line, to pick a day from),
  * every trip in a row to run a thumb along, the map, and the themes that cut
  * across all of it. Everything is there without JavaScript; the script at the
@@ -29,7 +29,7 @@ import { published } from '../lib/pictures.ts';
 import { travelMetrics } from '../lib/travel.ts';
 import { beenTo } from '../data/been-to.ts';
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
-import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METER_ICONS, METER_LABELS, METER_LEVELS } from '../data/tags.ts';
+import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, METER_ICONS, METER_LABELS, METER_LEVELS, type Meter } from '../data/tags.ts';
 
 const now = new Date();
 const DAY = 86_400_000;
@@ -64,11 +64,13 @@ const focusDay = focus ? Math.floor((+now - +focus.trip.data.dateStart) / DAY) +
 /** Counted from the dates, first day and last included: the page's own script counts the same way. */
 const focusDays = focus ? Math.round((+focus.trip.data.dateEnd - +focus.trip.data.dateStart) / DAY) + 1 : 0;
 const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
-const dials = (['fun', 'stress'] as const).map((m) => {
+/** Every "how it felt" meter: fun and stress on the big dials, the rest on small ones under them. */
+const BIG = ['fun', 'stress'] as const satisfies readonly Meter[];
+const dials = [...BIG, ...METERS.filter((m) => !(BIG as readonly Meter[]).includes(m)).reverse()].map((m, i) => {
   const r = reading(focusEntries, m);
   // On the road the needle is the latest word on it; once they're home it is the whole trip.
   const level = focus?.away ? r.latest?.level ?? null : r.average;
-  return { m, r, level, word: level == null ? null : sentence(METER_LEVELS[Math.round(level)]) };
+  return { m, r, level, big: i < BIG.length, word: level == null ? null : sentence(METER_LEVELS[Math.round(level)]) };
 });
 /** The dial's face: a half circle in four parts, none to off the charts. */
 const dialPt = (deg: number, r: number) =>
@@ -296,9 +298,9 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
 
           <div class="now__side">
           <div class="now__dials">
-            {dials.map(({ m, r, level, word }) => (
-              <div class="dial">
-                <h3 class="ui now__label"><span aria-hidden="true">{METER_ICONS[m]}</span> {METER_LABELS[m]} meter</h3>
+            {dials.map(({ m, r, level, word, big }) => (
+              <div class:list={['dial', { 'dial--small': !big }]}>
+                <h3 class="ui now__label"><span aria-hidden="true">{METER_ICONS[m]}</span> {METER_LABELS[m]}{big ? ' meter' : <span class="sr-only"> meter</span>}</h3>
                 <svg class="dial__face" viewBox="0 0 120 66" aria-hidden="true" focusable="false">
                   {DIAL_ZONES.map((d, k) => <path class:list={['dial__zone', { on: level != null && k <= Math.round(level) }]} data-k={k} d={d} />)}
                   {focus.away && r.rated > 1 && r.average != null && <path class="dial__avg" style={`--turn:${needleTurn(r.average).toFixed(1)}deg`} d="M60,3.5L60,8.5" />}
@@ -1120,13 +1122,26 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     font-size: var(--text-step--1);
     line-height: 1.5;
   }
+  /* Two big dials over three small ones, like a dashboard. */
   .now__dials {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(1rem, 2.5vw, 2rem);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(1rem, 2.5vw, 1.6rem) clamp(0.8rem, 2vw, 1.5rem);
   }
   .dial {
+    grid-column: span 3;
     min-width: 0;
+  }
+  .dial--small {
+    grid-column: span 2;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .dial__face {
     display: block;
@@ -1168,9 +1183,15 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     font-stretch: 112%;
     line-height: 1.15;
   }
+  .dial--small .dial__word {
+    font-size: var(--text-step-0);
+  }
   .dial__word--none {
     color: var(--color-stone-on-dark);
     font-size: var(--text-step-0);
+  }
+  .dial--small .dial__word--none {
+    font-size: var(--text-step--1);
   }
   .dial__note {
     margin: 0.2rem 0 0;

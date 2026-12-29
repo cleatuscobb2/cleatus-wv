@@ -235,6 +235,8 @@ async function start(root: HTMLElement, box: HTMLElement) {
   };
   drawLines('route', '#7fd8e8', 2.4, 0.8);
   // The key names only what is drawn: two entries from one town make no line between them.
+  // With no leg to name, as in a new trip's first days in one town, there is no key.
+  if (key) key.hidden = !legs.some((l) => l.by);
   key?.querySelectorAll<HTMLElement>('[data-way]').forEach((li) => { li.hidden = !used.has(li.dataset.way as Way | 'unsaid'); });
   map.addLayer({
     id: 'progress-casing', type: 'line', source: 'progress',

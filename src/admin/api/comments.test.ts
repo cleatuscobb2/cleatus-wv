@@ -36,6 +36,8 @@ let hashes = new Map<string, Map<string, string>>();
 let commits: { message: string; files: { path: string; content: string }[] }[] = [];
 let mails: { subject: string; text: string }[] = [];
 let githubDown = false;
+/** How many times everything was read from GitHub. */
+let loads = 0;
 /** What is on the site already, by path. */
 const published = new Map<string, string>();
 beforeEach(() => { published.clear(); counts = new Map(); once = new Set(); hashes = new Map(); commits = []; mails = []; githubDown = false; });
@@ -68,6 +70,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   assert.equal(url.host, 'api.github.com');
   if (githubDown) return say({ message: 'down' }, 503);
   if (url.pathname === '/graphql') {
+    loads++;
     const entries = [...published].map(([path, text]) => ({ path, object: { text } }));
     return say({ data: { repository: { ref: { target: { oid: 'tip', file: { object: { entries } } } } } } });
   }
@@ -215,11 +218,26 @@ test('earlier comments get the badge only when you say so, and nothing else abou
   assert.deepEqual(files(), [{ ...before, badge: true }]);
   // Changed since the page was opened: refused.
   assert.equal((await admin({ action: 'badge', comments: [{ path, version: 'old' }] })).status, 409);
+  // Taken down in the meantime: "reload the page", not a file name.
+  const gone = await admin({ action: 'badge', comments: [{ path: path.replace('abcd', 'gone'), version: 'v' }] });
+  assert.deepEqual([gone.status, gone.body.error], [409, 'conflict']);
   // Nothing but a comment can be named.
   for (const bad of ['src/content/entries/a-trip/day-1.md', 'src/content/comments/../x/y/z.json', '']) {
     assert.equal((await admin({ action: 'badge', comments: [{ path: bad, version: 'v1' }] })).status, 400);
   }
   assert.equal(commits.length, 1);
+});
+
+test('badging many comments reads them from GitHub once, not once each', async () => {
+  const comments = Array.from({ length: 6 }, (_, i) => {
+    const path = `src/content/comments/a-trip/day-${i + 1}/20261228-010203-abcd.json`;
+    published.set(path, JSON.stringify({ entry: `a-trip/day-${i + 1}`, name: 'Jan', date: '2026-12-28T01:02:03.000Z', body: 'Hi' }));
+    return { path, version: versionOf(published.get(path)!) };
+  });
+  loads = 0;
+  assert.equal((await admin({ action: 'badge', comments })).body.badged, 6);
+  assert.ok(loads <= 2, `${loads} loads`);
+  assert.equal(files().every((f) => f.badge === true), true);
 });
 
 test('stop trusting: the next one waits again', async () => {

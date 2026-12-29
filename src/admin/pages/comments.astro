@@ -59,8 +59,10 @@ const titleFor = (entry: string) => titleOf.get(entry) ?? entry;
     waiting={waiting.map((c) => ({
       id: c.id, reader: c.reader, name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,
     }))}
-    trusted={trusted.map((t) => ({ id: t.id, name: t.name, since: day(t.since) }))}
-    unbadged={published.filter((c) => !c.badge && trusted.some((t) => t.name === c.name)).map((c) => ({ path: c.path, version: c.version, name: c.name }))}
+    trusted={trusted.map((t) => ({ id: t.id, name: t.name, since: day(t.since), at: t.since }))}
+    unbadged={published.filter((c) => !c.badge && [...trusted, ...waiting].some((t) => t.name === c.name)).map((c) => ({
+      path: c.path, version: c.version, name: c.name, date: c.date, on: `${day(c.date)}, ${titleFor(c.entry)}`,
+    }))}
     published={published.slice(0, 50).map((c) => ({
       path: c.path, version: c.version, archival: c.archival,
       name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,

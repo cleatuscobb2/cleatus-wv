@@ -573,8 +573,9 @@ have waiting is published. From then on, what they send goes on the site by itse
 minute or two later, and you get an email saying so (at most one an hour).
 
 - Their comments wear a badge, **Honorary West Virginian**, beside their name. Ones they
-  sent before you trusted them don't have it: press **Badge earlier comments** beside
-  their name in the list of trusted readers, if you know those are theirs.
+  sent before you trusted them don't have it: press **Badge … earlier comments** beside
+  their name in the list of trusted readers. It lists the comments first, since anyone
+  could have typed that name.
 - It is the phone or computer that is trusted, not the name: names are on the site, so
   anyone could type one. On a new phone, or after clearing their cookies, their first
   comment waits for you again.

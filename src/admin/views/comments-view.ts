@@ -29,11 +29,25 @@ export const trustedNote = (hosted: boolean, name: string, published: number, co
 export const confirmUntrust = (name: string) =>
   `Stop trusting ${name}? Their next comments wait for you again. What they have already posted stays up, badge and all.`;
 
-/** `n` comments already on the site, signed with a trusted reader's name but sent before they were trusted. */
+/** A comment on the site without the badge. */
+export interface Unbadged { path: string; version: string; name: string; /** ISO time it was sent. */ date: string; /** Its day and entry, to know it by. */ on: string }
+
+/**
+ * Comments signed with a trusted reader's name and sent before they were trusted (`at`). One sent since,
+ * and still without the badge, came from another browser: a second phone, or somebody using the name.
+ */
+export const earlierThan = <C extends { name: string; date: string }>(t: { name: string; at: string }, all: C[]) =>
+  all.filter((c) => c.name === t.name && Date.parse(c.date) < Date.parse(t.at));
+
 export const badgeLabel = (n: number) => `Badge ${n} earlier ${n === 1 ? 'comment' : 'comments'}`;
 
-export const confirmBadge = (name: string, n: number) =>
-  `Put the “Honorary West Virginian” badge on ${n === 1 ? 'the 1 comment' : `the ${n} comments`} already on the site signed “${name}”? Anyone could have typed that name, so only do it if you know ${n === 1 ? 'it is' : 'they are'} theirs.`;
+/** `on` is the day and entry of each. */
+export const confirmBadge = (name: string, on: string[]) => [
+  `Put the “Honorary West Virginian” badge on ${on.length === 1 ? 'this comment' : `these ${on.length} comments`} signed “${name}”? Anyone could have typed that name, so only do it if you know ${on.length === 1 ? 'it is' : 'they are all'} theirs.`,
+  '',
+  ...on.slice(0, 12).map((x) => `• ${x}`),
+  ...(on.length > 12 ? [`and ${on.length - 12} more`] : []),
+].join('\n');
 
 export const badgedNote = (hosted: boolean, n: number, commit: string | null) => hosted
   ? `Badged ${n} as ${commit}. ${n === 1 ? 'It shows' : 'They show'} on the site in a minute or two.`

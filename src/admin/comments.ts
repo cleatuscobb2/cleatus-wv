@@ -18,7 +18,7 @@ import { getCollection } from 'astro:content';
 import { claimOnce, countHit, kvPipeline } from './kv.ts';
 import { HOSTED, env } from './mode.ts';
 import { sendMail } from './mail.ts';
-import { getStore } from './store/index.ts';
+import { ConflictError, getStore } from './store/index.ts';
 import type { Author } from './store/types.ts';
 import { isTrusted, trustedReaders } from './trusted.ts';
 
@@ -149,6 +149,10 @@ export async function commitComments(list: Pending[], message: string, author?: 
 /** Puts the badge on comments already on the site, as long as none has changed since the page showed them. */
 export async function badgeComments(list: { path: string; version: string }[], author?: Author) {
   const store = getStore();
+  // Listing them first loads them all once, however many are to be read after.
+  const there = new Set(await store.list('src/content/comments', '.json'));
+  const gone = list.filter((c) => !there.has(c.path));
+  if (gone.length) throw new ConflictError(gone.map((c) => c.path));
   const edits = await Promise.all(list.map(async ({ path, version }) => ({
     path, text: withBadge((await store.read(path)).text), baseVersion: version,
   })));

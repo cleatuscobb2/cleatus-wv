@@ -1,9 +1,11 @@
-// /admin/comments: read what readers sent, then publish or delete it. A reader's name and words are
-// only ever drawn as text.
+// /admin/comments: read what readers sent, then publish or delete it, or trust its reader so the next
+// ones publish themselves. A reader's name and words are only ever drawn as text.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Banner, Button, Check, Empty, Page, Panel, Status, adminPost, reasonOf } from '../ui/index.ts';
-import { CONFIRM_TAKE_DOWN, KNOWN_ERRORS, chosenIds, confirmDelete, labelFor, publishedNote, takenDownNote } from './comments-view.ts';
+import {
+  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, chosenIds, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
+} from './comments-view.ts';
 
 interface CommentText {
   name: string;
@@ -15,7 +17,12 @@ interface CommentText {
   title: string;
   body: string;
 }
-export interface WaitingComment extends CommentText { id: string }
+export interface WaitingComment extends CommentText {
+  id: string;
+  /** The browser it came from; missing when it was sent before the site remembered browsers. */
+  reader?: string;
+}
+export interface Trusted { id: string; name: string; since: string }
 export interface PublishedComment extends CommentText { path: string; version: string; archival: boolean }
 
 const API = '/api/admin/comments';
@@ -36,17 +43,19 @@ function Words({ c, href, archival }: { c: CommentText; href: string; archival?:
   );
 }
 
-export default function Comments({ hosted, failed, waiting: first, published: live, publishedTotal }: {
+export default function Comments({ hosted, failed, waiting: first, trusted: known, published: live, publishedTotal }: {
   hosted: boolean;
   /** Why the waiting comments couldn't be read; empty when they could. */
   failed: string;
   waiting: WaitingComment[];
+  trusted: Trusted[];
   /** The newest published ones; `publishedTotal` counts them all. */
   published: PublishedComment[];
   publishedTotal: number;
 }) {
   const [waiting, setWaiting] = useState(first);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [trusted, setTrusted] = useState(known);
   const [published, setPublished] = useState(live);
   const [sending, setSending] = useState(false);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
@@ -97,6 +106,29 @@ export default function Comments({ hosted, failed, waiting: first, published: li
     setSending(false);
   }
 
+  async function trust(c: WaitingComment) {
+    if (!confirm(confirmTrust(c.name, waiting.filter((w) => w.reader === c.reader).length))) return;
+    setSending(true);
+    try {
+      const out = await adminPost<{ trusted: { id: string; name: string }; ids: string[]; commit: string | null }>(API, { action: 'trust', id: c.id });
+      drop(out.ids);
+      setTrusted((t) => [{ id: out.trusted.id, name: out.trusted.name, since: 'just now' }, ...t.filter((x) => x.id !== out.trusted.id)]);
+      good(trustedNote(hosted, out.trusted.name, out.ids.length, out.commit));
+    } catch (e) { bad('Nothing was changed', e); }
+    setSending(false);
+  }
+
+  async function untrust(t: Trusted) {
+    if (!confirm(confirmUntrust(t.name))) return;
+    setSending(true);
+    try {
+      await adminPost(API, { action: 'untrust', reader: t.id });
+      setTrusted((all) => all.filter((x) => x.id !== t.id));
+      good(untrustedNote(t.name));
+    } catch (e) { bad('Nothing was changed', e); }
+    setSending(false);
+  }
+
   async function takeDown(c: PublishedComment) {
     if (!confirm(CONFIRM_TAKE_DOWN)) return;
     setRemoving((r) => new Set([...r, c.path]));
@@ -112,7 +144,7 @@ export default function Comments({ hosted, failed, waiting: first, published: li
     <Page
       narrow
       title="Comments"
-      lede="What readers have sent. Nothing appears on the site until one of you publishes it. Names and words only — no email addresses are collected."
+      lede="What readers have sent. Nothing appears on the site until one of you publishes it, unless it comes from a reader you trust. No email addresses are collected."
     >
       {failed ? <Banner tone="warn">The waiting comments couldn't be read just now ({failed}).</Banner> : null}
 
@@ -146,9 +178,30 @@ export default function Comments({ hosted, failed, waiting: first, published: li
                   />
                 </label>
                 <Words c={c} href={`/${c.entry}/`} />
+                {c.reader && !trusted.some((t) => t.id === c.reader) ? (
+                  <Button small className="cm-trust" aria-label={`Trust ${c.name}, who sent this`} disabled={sending} onClick={() => trust(c)}>Trust this reader</Button>
+                ) : null}
               </li>
             ))}
           </ul>
+        )}
+      </Panel>
+
+      <Panel id="cm-known" title="Trusted readers" count={trusted.length}>
+        {trusted.length === 0 ? (
+          <Empty>No one yet. Press “Trust this reader” on a waiting comment, and what they send next goes on the site by itself.</Empty>
+        ) : (
+          <>
+            <p className="cm-note">What they send goes on the site by itself, from the phone or computer they used when you trusted them. On another one, their first comment waits for you.</p>
+            <ul className="cm-list">
+              {trusted.map((t) => (
+                <li key={t.id} className="cm-card cm-card--pub">
+                  <p className="cm-meta"><strong>{t.name}</strong><span className="readout cm-when">since <span className="mono">{t.since}</span></span></p>
+                  <Button aria-label={`Stop trusting ${t.name}`} disabled={sending} onClick={() => untrust(t)}>Stop trusting</Button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </Panel>
 

@@ -2,11 +2,11 @@
 /**
  * Readers' comments under an entry, and the form to leave one (ADMIN-PLAN.md §7b).
  *
- * Shown: only comments one of you has approved — they are committed files, read
- * at build time. A stranger's words are always rendered as plain text.
+ * Shown: only comments one of you has approved, or from a reader you trust
+ * (src/admin/trusted.ts) — they are committed files, read at build time. A stranger's words are always rendered as plain text.
  *
  * The form works with no JavaScript at all: it posts, and the answer redirects
- * back here to #comment-sent / -later / -invalid, which CSS reveals. With
+ * back here to #comment-sent / -live / -later / -invalid, which CSS reveals. With
  * JavaScript, a few lines send it in place so the text survives an error, and
  * Cloudflare Turnstile (if configured) loads only once someone starts typing —
  * a reader who never comments never talks to Cloudflare.
@@ -49,6 +49,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
   )}
 
   <p class="comments__outcome" id="comment-sent" tabindex="-1">Thanks — it will appear here once Beth or Andy has read it. They are sometimes up a mountain, so it may be a little while.</p>
+  <p class="comments__outcome" id="comment-live" tabindex="-1">Thanks — it will be on this page in a minute or two.</p>
   <p class="comments__outcome" id="comment-later" tabindex="-1">Too many comments are arriving just now. Please try again later.</p>
   <p class="comments__outcome" id="comment-invalid" tabindex="-1">That didn't go through — please check your name and comment and try again.</p>
 
@@ -70,8 +71,9 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     </div>
     {turnstileKey && <div class="comments__check" id="cf-box"></div>}
     <p class="comments__fine">
-      Comments are read by Beth or Andy before they appear. Only your name and what you
-      write are kept — no email address, nothing else.
+      Beth or Andy read a comment before it appears, unless they already know the reader. Your
+      name and what you write are kept, and no email address. Sending one leaves a cookie in this
+      browser, so they can let your next ones straight through.
     </p>
     <button type="submit" class="ui">Send comment</button>
     <p class="comments__status" id="comment-status" role="status"></p>
@@ -100,6 +102,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
     var words = {
       sent: document.getElementById('comment-sent').textContent,
+      live: document.getElementById('comment-live').textContent,
       later: document.getElementById('comment-later').textContent,
       invalid: document.getElementById('comment-invalid').textContent,
     };
@@ -112,8 +115,9 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
         .then(function (r) { return r.json().catch(function () { return { outcome: 'later' }; }); })
         .then(function (o) {
           status.textContent = words[o.outcome] || words.later;
-          status.className = 'comments__status is-' + (o.outcome === 'sent' ? 'ok' : 'bad');
-          if (o.outcome === 'sent') {
+          var ok = o.outcome === 'sent' || o.outcome === 'live';
+          status.className = 'comments__status is-' + (ok ? 'ok' : 'bad');
+          if (ok) {
             form.reset();
             form.elements.t.value = String(Date.now());
           }

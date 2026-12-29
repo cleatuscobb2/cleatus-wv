@@ -410,6 +410,8 @@ needs the Squarespace export). As built:
   only when someone starts typing). Bots are told "sent" and learn nothing.
 - Pending queue: an Upstash hash, nothing on disk. One email an hour at most to
   `ADMIN_EMAILS` when comments are waiting.
+- Trusted readers (2026-12-29): a browser you trust publishes without waiting. Known by a random
+  cookie, never by name; only its fingerprint is stored (`src/admin/trusted.ts`), and at most 40 a day.
 - `/admin/comments`: read, select, publish (one commit) or delete; published ones
   can be taken down again (a commit deleting the file) — the deletion path.
 - Committed as **JSON**, not Markdown: `src/content/comments/<trip>/<entry>/<id>.json`

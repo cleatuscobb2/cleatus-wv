@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Banner, Button, Check, Empty, Page, Panel, Status, adminPost, reasonOf } from '../ui/index.ts';
 import {
-  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
+  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, badgeLabel, badgedNote, chosenIds, earlierThan, confirmBadge, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
 } from './comments-view.ts';
+import type { Unbadged } from './comments-view.ts';
 
 interface CommentText {
   name: string;
@@ -22,7 +23,7 @@ export interface WaitingComment extends CommentText {
   /** The browser it came from; missing when it was sent before the site remembered browsers. */
   reader?: string;
 }
-export interface Trusted { id: string; name: string; since: string }
+export interface Trusted { id: string; name: string; since: string; /** The same as an ISO time. */ at: string }
 export interface PublishedComment extends CommentText { path: string; version: string; archival: boolean }
 
 const API = '/api/admin/comments';
@@ -49,8 +50,8 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
   failed: string;
   waiting: WaitingComment[];
   trusted: Trusted[];
-  /** Comments on the site signed with a trusted reader's name, but without the badge. */
-  unbadged: { path: string; version: string; name: string }[];
+  /** Comments on the site without the badge, signed with the name of someone trusted or waiting. */
+  unbadged: Unbadged[];
   /** The newest published ones; `publishedTotal` counts them all. */
   published: PublishedComment[];
   publishedTotal: number;
@@ -113,23 +114,23 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
     if (!confirm(confirmTrust(c.name, waiting.filter((w) => w.reader === c.reader).length))) return;
     setSending(true);
     try {
-      const out = await adminPost<{ trusted: { id: string; name: string }; ids: string[]; commit: string | null }>(API, { action: 'trust', id: c.id });
+      const out = await adminPost<{ trusted: { id: string; name: string; since: string }; ids: string[]; commit: string | null }>(API, { action: 'trust', id: c.id });
       drop(out.ids);
-      setTrusted((t) => [{ id: out.trusted.id, name: out.trusted.name, since: 'just now' }, ...t.filter((x) => x.id !== out.trusted.id)]);
+      setTrusted((t) => [{ id: out.trusted.id, name: out.trusted.name, since: 'just now', at: out.trusted.since }, ...t.filter((x) => x.id !== out.trusted.id)]);
       good(trustedNote(hosted, out.trusted.name, out.ids.length, out.commit));
     } catch (e) { bad('Nothing was changed', e); }
     setSending(false);
   }
 
-  async function badge(name: string) {
-    const theirs = unbadged.filter((c) => c.name === name);
-    if (!confirm(confirmBadge(name, theirs.length))) return;
+  async function badge(t: Trusted) {
+    const theirs = earlierThan(t, unbadged);
+    if (!confirm(confirmBadge(t.name, theirs.map((c) => c.on)))) return;
     setSending(true);
     try {
       const out = await adminPost<{ badged: number; commit: string | null; versions: Record<string, string> }>(API, {
         action: 'badge', comments: theirs.map(({ path, version }) => ({ path, version })),
       });
-      setUnbadged((all) => all.filter((c) => c.name !== name));
+      setUnbadged((all) => all.filter((c) => !theirs.includes(c)));
       // Their files have changed, so "Take down" needs to know the new ones.
       setPublished((p) => p.map((c) => ({ ...c, version: out.versions[c.path] ?? c.version })));
       good(badgedNote(hosted, out.badged, out.commit));
@@ -149,7 +150,7 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
   }
 
   /** How many to offer the badge beside this reader; once only, if two trusted browsers go by one name. */
-  const earlier = (t: Trusted) => (trusted.find((x) => x.name === t.name) === t ? unbadged.filter((c) => c.name === t.name).length : 0);
+  const earlier = (t: Trusted) => (trusted.find((x) => x.name === t.name) === t ? earlierThan(t, unbadged).length : 0);
 
   async function takeDown(c: PublishedComment) {
     if (!confirm(CONFIRM_TAKE_DOWN)) return;
@@ -221,7 +222,7 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
                 <li key={t.id} className="cm-card cm-card--pub">
                   <p className="cm-meta"><strong>{t.name}</strong><span className="cm-when">since <span className="mono">{t.since}</span></span></p>
                   <span className="cm-acts">
-                    {earlier(t) ? <Button aria-label={`${badgeLabel(earlier(t))} signed ${t.name}`} disabled={sending} onClick={() => badge(t.name)}>{badgeLabel(earlier(t))}</Button> : null}
+                    {earlier(t) ? <Button aria-label={`${badgeLabel(earlier(t))} signed ${t.name}`} disabled={sending} onClick={() => badge(t)}>{badgeLabel(earlier(t))}</Button> : null}
                     <Button aria-label={`Stop trusting ${t.name}`} disabled={sending} onClick={() => untrust(t)}>Stop trusting</Button>
                   </span>
                 </li>

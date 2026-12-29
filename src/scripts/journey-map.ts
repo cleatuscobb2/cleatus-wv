@@ -206,11 +206,13 @@ async function start(root: HTMLElement, box: HTMLElement) {
   });
   // The stop being read, labelled on top of everything so it never collides away.
   map.addSource('current', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  // Dark casings under both lines, so they read on snow and glacier as well as on the dark map.
+  // Dark casings under both lines, so they read on snow and glacier as well as on the dark map. A leg
+  // nobody wrote down is too thin for a full one: it would show as a black line of its own.
+  const casing = (w: number) => ['case', ['==', ['get', 'by'], 'unsaid'], w * 0.45, w] as never;
   map.addLayer({
     id: 'route-casing', type: 'line', source: 'route',
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#05080b', 'line-opacity': 0.45, 'line-width': 4.5 },
+    paint: { 'line-color': '#05080b', 'line-opacity': 0.45, 'line-width': casing(4.5) },
   });
   const used = new Set(legs.map((l) => l.by ?? 'unsaid'));
   /** Every way's line over a source, in one colour, `w` thick. */
@@ -237,7 +239,7 @@ async function start(root: HTMLElement, box: HTMLElement) {
   map.addLayer({
     id: 'progress-casing', type: 'line', source: 'progress',
     layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#05080b', 'line-opacity': 0.6, 'line-width': 7 },
+    paint: { 'line-color': '#05080b', 'line-opacity': 0.6, 'line-width': casing(7) },
   });
   drawLines('progress', '#ffc24b', 3.2, 1);
   const halo = { 'text-halo-color': 'rgba(8, 11, 15, 0.92)', 'text-halo-width': 1.8, 'text-halo-blur': 0.4 };

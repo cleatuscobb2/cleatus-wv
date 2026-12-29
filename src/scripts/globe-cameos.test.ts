@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextShot, openingShot, placesOf, rota, type CameoPhoto, type Place } from './globe-cameos.ts';
+import { arc, isTap, nextShot, openingShot, placesOf, rota, type CameoPhoto, type Hand, type Place } from './globe-cameos.ts';
 
 const post = (over: Partial<CameoPhoto>): CameoPhoto => ({
   lat: 21.03, lng: 105.85, caption: '', when: '', place: 'Hanoi', media: [{ src: '/a.jpg', thumb: '/a.webp' }], ...over,
@@ -180,4 +180,80 @@ test('a card being pointed at is not taken away for another', () => {
   openingShot(first);
   assert.equal(r.step(30_000, { lng: 98, lat: 20 }, 1, (p) => p === first).close.length, 0);
   assert.deepEqual(r.step(30_200, { lng: 98, lat: 20 }, 1).close, [first]);
+});
+
+/* ---- turned by hand ---- */
+
+const inHand = (over: Partial<Hand<CameoPhoto>> = {}): Hand<CameoPhoto> => ({ seen: () => true, pointedAt: () => false, rush: false, ...over });
+const no = () => false;
+const names = (list: Place<CameoPhoto>[]) => list.map((p) => p.posts[0].place).sort();
+
+test('turned by hand, places open on every side of the middle, nearest first', () => {
+  const places = placesOf([
+    album('west', 1, { lng: 80, lat: 20 }), album('north', 1, { lng: 100, lat: 45 }), album('south', 1, { lng: 100, lat: 0 }), album('far', 1, { lng: 160, lat: 20 }),
+  ], still);
+  const centre = { lng: 100, lat: 20 };
+  assert.deepEqual(names(rota(places).step(0, centre, 4, no, inHand()).open), ['north', 'south', 'west']);
+  assert.deepEqual(names(rota(places).step(0, centre, 2, no, inHand()).open), ['south', 'west']);
+  // By itself it turns one way, and a place already past the middle waits for the next time round.
+  assert.deepEqual(names(rota(places).step(0, centre, 4).open), ['north', 'south']);
+});
+
+test('a card rides along under a hand, and gives way at once to a nearer place when it is far out', () => {
+  const [a, b] = placesOf([album('a', 1, { lng: 100, lat: 0 }), album('b', 1, { lng: 180, lat: 0 })], still);
+  const r = rota([a, b]);
+  const busy = () => true; // both still showing their first picture
+  assert.deepEqual(r.step(0, { lng: 100, lat: 0 }, 1, busy, inHand()).open, [a]);
+  assert.deepEqual(r.step(500, { lng: 130, lat: 0 }, 1, busy, inHand()), { open: [], close: [] });
+  // 45 degrees out, and b is 35 degrees away on the other side.
+  assert.deepEqual(r.step(1000, { lng: 145, lat: 0 }, 1, busy, inHand({ pointedAt: (p) => p === a })), { open: [], close: [] });
+  assert.deepEqual(r.step(1200, { lng: 145, lat: 0 }, 1, busy, inHand()), { open: [b], close: [a] });
+});
+
+test('a card goes once it is round the side of the globe or off the screen', () => {
+  for (const [centre, hand] of [[{ lng: 170, lat: 0 }, inHand()], [{ lng: 100, lat: 0 }, inHand({ seen: no })]] as const) {
+    const [a] = placesOf([album('a', 1, { lng: 100, lat: 0 })], still);
+    const r = rota([a]);
+    r.step(0, { lng: 100, lat: 0 }, 2, no, inHand());
+    assert.deepEqual(r.step(200, centre, 2, no, hand).close, [a]);
+  }
+});
+
+test('flung round, nothing new opens until it slows', () => {
+  const r = rota(placesOf([album('a', 1, { lng: 100, lat: 0 })], still));
+  assert.deepEqual(r.step(0, { lng: 100, lat: 0 }, 2, no, inHand({ rush: true })).open, []);
+  assert.equal(r.step(200, { lng: 100, lat: 0 }, 2, no, inHand()).open.length, 1);
+});
+
+test('left still where a hand let go, every place in view gets its turn', () => {
+  const places = placesOf(Array.from({ length: 7 }, (_, i) => album(`p${i}`, 2, { lng: 100 + (i % 4) * 4, lat: i * 5 })), still);
+  const r = rota(places);
+  const seen = new Set<string>();
+  for (let ms = 0; ms < 40_000; ms += 200) for (const p of r.step(ms, { lng: 104, lat: 15 }, 2, no, inHand()).open) { openingShot(p); seen.add(p.posts[0].place); }
+  assert.equal(seen.size, 7, [...seen].join());
+});
+
+test('grabbing it leaves the cards that are up where they are', () => {
+  const places = placesOf([album('a', 1, { lng: 110, lat: 20 }), album('b', 1, { lng: 104, lat: 60 })], still);
+  const r = rota(places);
+  assert.equal(r.step(0, { lng: 100, lat: 20 }, 4).open.length, 2);
+  assert.deepEqual(r.step(200, { lng: 100, lat: 20 }, 4, no, inHand()), { open: [], close: [] });
+});
+
+test('degrees across the globe', () => {
+  assert.ok(Math.abs(arc({ lng: 0, lat: 0 }, { lng: 90, lat: 0 }) - 90) < 0.1);
+  assert.ok(Math.abs(arc({ lng: 179, lat: 0 }, { lng: -179, lat: 0 }) - 2) < 0.01);
+});
+
+/* ---- under a finger ---- */
+
+test('a tap may wobble, but a drag, a long hold and one finger of a pinch are not taps', () => {
+  const at = (clientX: number, timeStamp: number, isPrimary = true) => ({ clientX, clientY: 50, timeStamp, isPrimary });
+  assert.equal(isTap(at(100, 1000), at(106, 1120), -1), true);
+  assert.equal(isTap(at(100, 1000), at(112, 1120), -1), false); // dragged
+  assert.equal(isTap(at(100, 1000), at(101, 1900), -1), false); // held on to
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 1080), false); // a second finger came down meanwhile
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 1000), false); // or was there first
+  assert.equal(isTap(at(100, 1000, false), at(100, 1200, false), -1), false);
+  assert.equal(isTap(at(100, 1000), at(100, 1200), 400), true); // a pinch that is over
 });

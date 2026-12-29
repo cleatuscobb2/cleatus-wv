@@ -7,6 +7,7 @@
  * line isn't where it's expected, the edit refuses rather than guessing.
  */
 import { TAGS, METERS, type Meter } from '../data/tags.ts';
+import { isWay, type Way } from '../data/ways.ts';
 
 export type AuthorId = 'andy' | 'beth';
 
@@ -21,6 +22,8 @@ export interface EntryMeta {
   draft: boolean;
   meters: Meters;
   location: Place | null;
+  /** How they got here from the last place. */
+  arrivedBy: Way | null;
 }
 
 /** 0–3 per meter; a missing key is "not rated". */
@@ -51,6 +54,12 @@ export function jsonOr<T>(raw: string | null, fallback: T): T {
   try { return JSON.parse(raw) as T; } catch { return fallback; }
 }
 
+/** `arrivedBy: "boat"`, with or without its quotes. */
+const wayOr = (raw: string | null): Way | null => {
+  const w = raw?.replace(/^(["'])(.*)\1$/, '$2');
+  return isWay(w) ? w : null;
+};
+
 export function readMeta(text: string): EntryMeta {
   const { head } = splitFrontmatter(text);
   const titleRaw = line(head, 'title') ?? '';
@@ -67,6 +76,7 @@ export function readMeta(text: string): EntryMeta {
     draft: line(head, 'draft') === 'true',
     meters: jsonOr<Meters>(line(head, 'meters'), {}),
     location: jsonOr<Place | null>(line(head, 'location'), null),
+    arrivedBy: wayOr(line(head, 'arrivedBy')),
   };
 }
 
@@ -105,6 +115,17 @@ export function metersLine(raw: unknown): string | null {
   }
   return Object.keys(out).length ? JSON.stringify(out) : null;
 }
+
+/** How they got here, as its line; null (or nothing chosen) to clear. */
+export function wayLine(raw: unknown): string | null {
+  if (raw == null || raw === '') return null;
+  if (!isWay(raw)) throw new Error('how you got here must be one of the choices');
+  return JSON.stringify(raw);
+}
+
+/** The newest facts sit in one order: meters, then the place, then how they got to it. */
+export const lineBefore = (head: string, key: 'location' | 'arrivedBy') =>
+  (key === 'arrivedBy' ? ['location', 'meters'] : ['meters']).find((k) => line(head, k) != null) ?? 'bethCried';
 
 /** A location as one JSON line; null to clear. */
 export function locationLine(raw: unknown): string | null {

@@ -12,6 +12,7 @@
  * a reader who never comments never talks to Cloudflare.
  */
 import { getCollection } from 'astro:content';
+import ReaderBadge from './ReaderBadge.astro';
 
 interface Props {
   /** `trip/entry-slug` */
@@ -37,6 +38,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
         <li class="comment" id={`c-${c.id.split('/').pop()}`}>
           <p class="comment__who">
             <span class="comment__name">{c.data.name}</span>
+            {c.data.badge && <ReaderBadge />}
             <span class="readout comment__when">
               <span class="mono">{fmt(c.data.date)}</span>
               {c.data.archival && <span class="ui">From the old site</span>}

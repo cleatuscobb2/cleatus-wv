@@ -20,6 +20,13 @@ elements, `--headlamp` reserved for *the one thing you are looking at now* — t
 day on a route line, the current trip on the archive spine. This is the beam. If it is
 used for anything decorative it stops meaning anything.
 
+On a trip's map the *shape* of a leg says how it was travelled (`LINES` in
+`src/scripts/journey-map.ts`, and the same shapes in its key, `src/components/WayLine.astro`).
+Its colour still says only how far along you are, so no kind of travel gets a colour of its own.
+
+A trusted reader's badge under an entry is the one small dark thing on a reading page: a
+stitched patch in ink and rime, never in headlamp, which is still only the beam.
+
 That gives the palette logic in §6.2 a job: the warm/cold pairing is not a colour scheme,
 it is the difference between light you are given and light you carry.
 
@@ -169,9 +176,9 @@ being looked at, a visitor who picks something stops the turning, and
 `prefers-reduced-motion` stills all of it. Reading pages are unchanged.
 
 **The trip in motion (December 2026).** Under the introduction the home page leads
-with the trip they are on, or between trips the latest one: where they are, a Fun
-and a Stress meter, and the newest entry. It is an instrument panel on ink, and it
-keeps the rules above. The day of the trip is a real count that the reader's own
+with the trip they are on, or between trips the latest one: where they are, how it
+felt (a small dial for each of the five meters, all the same size), and the newest
+entry. It is an instrument panel on ink, and it keeps the rules above. The day of the trip is a real count that the reader's own
 clock moves on; each needle swings up to its reading once and then holds; the one
 gold mark is the place they are now, with a ring that opens twice and then holds
 still, and once the trip is over that mark is an ordinary stop and nothing on the

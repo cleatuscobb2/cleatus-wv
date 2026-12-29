@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chosenIds, confirmDelete, confirmTrust, labelFor, publishedNote, takenDownNote, trustedNote } from './comments-view.ts';
+import { badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, earlierThan, confirmTrust, labelFor, publishedNote, takenDownNote, trustedNote } from './comments-view.ts';
 
 test('the buttons say how many are ticked, and nothing when none are', () => {
   assert.equal(labelFor('Publish', 0), 'Publish selected');
@@ -22,6 +22,26 @@ test('trusting someone says first what it publishes, and what it means from then
   assert.equal(confirmTrust('Jan', 1), 'Trust Jan? This comment is published now. After this, whatever is sent from the same browser goes on the site without waiting for you.');
   assert.match(confirmTrust('Jan', 3), /^Trust Jan\? All 3 of their waiting comments are published now\./);
   assert.equal(trustedNote(true, 'Jan', 1, 'abc1234'), 'You trust Jan now. Published 1 as abc1234. They appear on the site in a minute or two.');
+});
+
+test('badging earlier comments warns that a name proves nothing', () => {
+  assert.equal(badgeLabel(1), 'Badge 1 earlier comment');
+  assert.equal(badgeLabel(6), 'Badge 6 earlier comments');
+  assert.match(confirmBadge('Jan', ['1 Dec 2026, Hanoi', '2 Dec 2026, Sa Pa']), /on these 2 comments signed “Jan”\? Anyone could have typed that name, so only do it if you know they are all theirs\.\n\n• 1 Dec 2026, Hanoi\n• 2 Dec 2026, Sa Pa$/);
+  assert.match(confirmBadge('Jan', ['1 Dec 2026, Hanoi']), /on this comment .* if you know it is theirs\.\n\n• 1 Dec 2026, Hanoi$/);
+  assert.match(confirmBadge('Jan', Array(15).fill('x')), /and 3 more$/);
+  assert.equal(badgedNote(true, 6, 'abc1234'), 'Badged 6 as abc1234. They show on the site in a minute or two.');
+  assert.equal(badgedNote(false, 1, 'abc1234'), 'Badged 1 on this laptop as abc1234. Publish from the Tags page.');
+});
+
+test('only what was sent before they were trusted counts as earlier: a later one came from somewhere else', () => {
+  const all = [
+    { name: 'Jan', date: '2026-12-20T10:00:00.000Z' }, { name: 'Jan', date: '2026-12-29T10:00:00.000Z' },
+    { name: 'jan', date: '2026-12-20T10:00:00.000Z' }, { name: 'Sam', date: '2026-12-20T10:00:00.000Z' },
+  ];
+  assert.deepEqual(earlierThan({ name: 'Jan', at: '2026-12-28T00:00:00.000Z' }, all), [all[0]]);
+  // Trusted, but nobody knows since when: nothing is offered.
+  assert.deepEqual(earlierThan({ name: 'Jan', at: '' }, all), []);
 });
 
 test('the ids sent are the ones still listed, in list order', () => {

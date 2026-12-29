@@ -89,3 +89,5 @@
 .ee-chips button:hover { color: var(--an-down); }
 .ee-nt__addr { margin: 0; font-size: 0.8125rem; color: var(--an-muted); }
 .ee-nt__addr span { color: var(--an-text); overflow-wrap: anywhere; }
+/* A question of its own, under the place it is about. */
+.ee-way { margin-top: 1rem; }

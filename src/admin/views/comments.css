@@ -18,6 +18,7 @@
 /* Under the words, in their column: it is about the person, not the pile the tick boxes act on. */
 .cm-trust { grid-column: 2; justify-self: start; margin-top: 0.6rem; }
 .cm-note { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--an-muted); }
+.cm-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .cm-card--pub > .cm-meta { margin: 0; align-self: center; }
 /* A stranger's text, shown exactly as sent: line breaks kept, nothing interpreted. */
 .cm-body { margin: 0; font-family: var(--font-body); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

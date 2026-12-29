@@ -6,11 +6,13 @@
  *   { action: 'remove',  path, version }  take down a published comment (a commit that deletes its file)
  *   { action: 'trust',   id }         trust the browser that sent this pending comment: everything it has waiting
  *                                     is published now, and what it sends later publishes itself (../trusted.ts)
+ *   { action: 'badge',   comments }   put the reader badge on these published comments, [{ path, version }]: for a trusted
+ *                                     reader's from before they were trusted. You vouch for them; a name alone proves nothing
  *   { action: 'untrust', reader }     its later comments wait again; what is published stays
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
-import { commitComments, dropPending, pending, type Pending } from '../comments.ts';
+import { badgeComments, commitComments, dropPending, pending, type Pending } from '../comments.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { COMMENT_PATH } from '../store/types.ts';
@@ -26,7 +28,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (blocked) return blocked;
   const author = HOSTED ? userOf(request)?.author : undefined;
 
-  let body: { action?: unknown; ids?: unknown; id?: unknown; reader?: unknown; path?: unknown; version?: unknown };
+  let body: { action?: unknown; ids?: unknown; id?: unknown; reader?: unknown; path?: unknown; version?: unknown; comments?: unknown };
   try { body = await request.json(); } catch { return json({ error: 'expected JSON' }, 400); }
   const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 200) : [];
 
@@ -64,6 +66,14 @@ export const POST: APIRoute = async ({ request }) => {
       const ids = theirs.map((p) => p.id);
       await dropPending(ids);
       return json({ trusted, ids, commit: result.commit, published: ids.length });
+    }
+
+    if (body.action === 'badge') {
+      const chosen = (Array.isArray(body.comments) ? body.comments : []).slice(0, 200)
+        .map((c) => ({ path: String(c?.path ?? ''), version: String(c?.version ?? '') }));
+      if (!chosen.length || chosen.some((c) => !COMMENT_PATH.test(c.path) || !c.version)) return json({ error: 'not a comment' }, 400);
+      const result = await badgeComments(chosen, author);
+      return json({ commit: result.commit, badged: chosen.length, versions: result.versions });
     }
 
     if (body.action === 'untrust') {

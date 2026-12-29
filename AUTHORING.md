@@ -329,6 +329,9 @@ Pictures and its trip but not the map, and the editor says so when you save.
 As the globe turns, small cards open by themselves over the places it passes. Every
 picture on the map takes its turn on them, Pictures and Instagram alike, and a video
 plays its small clip on the card, without sound. Pressing a card opens what it is showing.
+Turn the globe by hand and the cards stay with it: the places nearest the middle open as
+they come round, and where you let go they go on taking turns. A press on the open sea
+puts them away, and **Reset view** sets it turning again.
 
 There is room for four cards at once on a laptop and two on a phone, so a picture won't
 be up every time round. Tick **Always pop up on the globe** for one that should be: its
@@ -483,10 +486,10 @@ the mood strip), on the globe at /map/, and on the front page.
 **The front page leads with the trip you're on.** While a trip is under way it
 shows *On the road now*, the day of the trip, **Where are we now** (the place
 of the newest entry that names one, on a small map with the stops so far), a
-**Fun meter** and a **Stress meter** (each reads the newest entry that rated
-it), and the latest entry. So on the road, give each entry a place and rate
-Fun and Stress, and the front page keeps up by itself. Between trips the same
-panel shows the latest trip: where you went and its average on both meters.
+dial for every **How it felt** meter (each reads the newest entry that rated it),
+and the latest entry. So on the road, give each entry a place and fill in
+**How it felt**, and the front page keeps up by itself. Between trips the same
+panel shows the latest trip: where you went and its average on every meter.
 
 **Home never goes on the map.** A position near home is refused, whatever way
 it was given: before the page uses it, before any outside service (the
@@ -514,7 +517,17 @@ In the file they're one line each:
 ```
 meters: {"stress":2,"danger":3,"effort":2,"awe":3,"fun":3}
 location: {"name":"Concordia","lat":35.7436,"lng":76.5133}
+arrivedBy: "foot"
 ```
+
+**How you got here**, under **Where** in the entry editor, is what took you there from the
+entry before: plane, train, bus, car, boat, bike or on foot. Pick whatever covered most of
+the way. The trip's map draws that leg in its own line, with a key to them on the map: a
+plane curves in long dashes, a train has sleepers, a bus runs between two lines, a car on
+one, a boat leaves a wave, a bike is dash and dot, and walking is dots. A leg with nothing
+chosen is a thin broken line and reads "Not noted", except a day with trek miles logged,
+which counts as walked. The past trips were filled in on 29 December 2026 from what each
+entry says; change any that's wrong.
 
 **The first pass was a machine's.** On 2 November 2026 every entry got a proposed
 place, tags and dials, read from its own text, and "Beth cried" was set only where
@@ -559,12 +572,16 @@ comment can be taken down again with **Take down**.
 have waiting is published. From then on, what they send goes on the site by itself, a
 minute or two later, and you get an email saying so (at most one an hour).
 
+- Their comments wear a badge, **Honorary West Virginian**, beside their name. Ones they
+  sent before you trusted them don't have it: press **Badge … earlier comments** beside
+  their name in the list of trusted readers. It lists the comments first, since anyone
+  could have typed that name.
 - It is the phone or computer that is trusted, not the name: names are on the site, so
   anyone could type one. On a new phone, or after clearing their cookies, their first
   comment waits for you again.
 - Anyone else using that same browser is trusted too.
 - **Stop trusting**, in the list of trusted readers, makes their next comments wait. What
-  they have already posted stays up; use **Take down** for that.
+  they have already posted stays up, badge and all; use **Take down** for that.
 - Past 40 of these in a day, the rest wait for you, because every one updates the whole
   site and Vercel's free plan allows 100 updates a day.
 

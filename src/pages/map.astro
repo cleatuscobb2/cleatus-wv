@@ -1301,6 +1301,8 @@ const globeConfig = {
     transition: opacity 900ms cubic-bezier(0.22, 0.61, 0.36, 1), transform 900ms cubic-bezier(0.22, 0.61, 0.36, 1), filter 900ms ease;
   }
   :global(.cameo.is-in) { opacity: 1; transform: none; }
+  /* Turned by hand, places go by faster than the globe takes them past by itself. */
+  :global(.is-hand .cameo:not(.is-out)) { transition-duration: 320ms; }
   /* Overlapping cards take turns in front; the ones behind step back and dim. */
   :global(.cameo.is-in.is-back) { opacity: 0.42; transform: scale(0.95); filter: saturate(0.6); }
   :global(.cameo) { will-change: opacity, transform; }

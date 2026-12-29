@@ -17,7 +17,8 @@ import { sendMail } from './mail.ts';
 
 export const PENDING_KEY = 'cm:pending';
 const MAX_PENDING = 300;
-const PER_IP_PER_HOUR = 5;
+/** Room for a reader to comment on every entry of a trip in one sitting, or for a household sharing one address. */
+const PER_IP_PER_HOUR = 30;
 /** A person needs at least this long to read a page and write anything. */
 const MIN_FILL_MS = 3000;
 

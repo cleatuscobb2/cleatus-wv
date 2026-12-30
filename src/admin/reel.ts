@@ -50,7 +50,7 @@ export interface ReelPlan {
 }
 
 /** The two shapes one plan is made in. */
-export const SHAPES = { tall: { w: 720, h: 1280 }, wide: { w: 1280, h: 720 } } as const;
+export const SHAPES = { tall: { w: 816, h: 1088 }, wide: { w: 1280, h: 720 } } as const;
 export type Shape = keyof typeof SHAPES;
 
 /** One finished cut, as the site serves it: /video/reels/<trip>/NN-tall.mp4 and its still, /photos/reels/<trip>/NN-tall.jpg. */

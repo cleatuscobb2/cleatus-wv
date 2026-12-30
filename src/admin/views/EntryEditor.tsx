@@ -3,10 +3,11 @@
  * /admin/new: write a new one (the same editor, plus trip, date, day, byline and web
  * address). "New trip…" in the trip list starts a trip too, saved with the entry.
  *
- * The text as it is stored (Markdown, plus <Photo>, <PullQuote> and <Aside>) in a plain text
- * box, with the page preview beside it, checked as you type. Photographs are shrunk and
+ * The text as it is stored (Markdown, plus <Photo>, <Video>, <PullQuote> and <Aside>) in a plain
+ * text box, with the page preview beside it, checked as you type. Photographs are shrunk and
  * re-encoded in the browser (which drops their EXIF, GPS included), cleaned again by the
- * server, held until save, and committed in the same commit as the text.
+ * server, held until save, and committed in the same commit as the text. A video is made again
+ * from its pictures and sound (editor/adding.ts), and stands in the text as its still.
  *
  * Where each thing lives, so it can be held against the old page script line by line:
  *  - the title and the text are uncontrolled boxes, read through refs and listened to natively
@@ -23,17 +24,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AdminError, Button, Check, Dialog, Field, Page, Panel, Pill, Pills, Segmented, Select, TextArea, TextInput, adminPost, reasonOf,
 } from '../ui/index.ts';
-import { prepare, readExif, stemOf, type PhotoFacts } from '../photo-client.ts';
+import { stemOf, type PhotoFacts } from '../photo-client.ts';
+import { clock, type VideoSent } from '../video-rules.ts';
 import {
   EditorFoot, FormattingHelp, GrammarAbout, GrammarButton, GrammarList, GrammarStatus, PhotoAdder, Preview, Problems, ReviewDialog, Where,
-  WHERE_WORDS, byCapture, diffBlocks, grammarNudge, jumpToLine, norm, photoSent, sendPhoto, townAt,
-  useGrammar, useKeptTyping, useLeaveWarning, useUploads, useWhere,
-  type Change, type DiffBlock, type Place, type PreviewHandle, type Problem,
+  WHERE_WORDS, addingText, diffBlocks, grammarNudge, jumpToLine, norm, photoSent, townAt,
+  useAdding, useGrammar, useKeptTyping, useLeaveWarning, useUploads, useWhere,
+  type Change, type DiffBlock, type Place, type PreviewHandle, type Problem, type UploadFact,
 } from './editor/index.ts';
 import {
-  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine,
-  photosIn, readFlash, resize, retarget, reviewChanges, savedNote, slugProblem, slugify, titleOf, uniqueSlug,
-  type NewTrip, type PhotoSize, type Saved,
+  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, metersOf, newTripId, newTripProblem, nextNumber,
+  photoLine, photosIn, readFlash, resize, retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, uniqueSlug, videosTakenOut,
+  type NewTrip, type PhotoSize, type Saved, type Spot,
 } from './entry-logic.ts';
 import { PhotoSizes, type ListedPhoto } from './entry/PhotoSizes.tsx';
 
@@ -113,7 +115,7 @@ function useLive<T extends object>(first: () => T) {
 }
 
 /** What "Photo sizes" shows of a text: not where each photo stands in it, which changes with every key. */
-const listed = (body: string): ListedPhoto[] => photosIn(body).map(({ src, caption, size }) => ({ src, caption, size }));
+const listed = (body: string): ListedPhoto[] => photosIn(body).map(({ kind, src, caption, size }) => ({ kind, src, caption, size }));
 
 interface Review { changes: Change[]; diff: DiffBlock[] | null; nudge: { text: string; action: string | null } }
 
@@ -166,13 +168,17 @@ export default function EntryEditor(props: EntryEditorProps) {
   const existingPhotos = useRef([...props.existingPhotos]);
   const takenSlugs = useRef<Record<string, string[]>>({ ...props.takenSlugs });
   const tripCountries = useRef<Record<string, string[]>>(Object.fromEntries(trips.map((t) => [t.id, t.countries])));
-  /** Photographs uploaded but not yet saved, by their final src. Position too, when the camera recorded one: it goes to _coords.json, not the file. */
-  const staged = useRef(new Map<string, { token: string; url: string; facts: PhotoFacts }>());
+  /**
+   * Photographs uploaded but not yet saved, by their final src. Position too, when the camera recorded one: it goes to
+   * _coords.json, not the file. A video is here as its still, with the server's receipts for the rest of it.
+   */
+  const staged = useRef(new Map<string, { token: string; url: string; facts: PhotoFacts; video?: VideoSent }>());
   /** The browser's own copy of every photo added here, by src. Kept after the save, as the site takes a minute to have the file. */
   const copies = useRef(new Map<string, string>());
   const problems = useRef<Problem[]>([]);
   const pending = useRef(0);
-  const uploading = useRef(0);
+  /** Where in the text each photo and video on its way will go. Files chosen together share a place, and follow one another there. */
+  const places = useRef(new Map<File, { spot: Spot }>());
   const leaving = useRef(false);
   const committing = useRef(false);
   const timer = useRef(0);
@@ -189,6 +195,25 @@ export default function EntryEditor(props: EntryEditorProps) {
   const [error, setError] = useState('');
   const [tripOpen, setTripOpen] = useState(false);
   const uploads = useUploads();
+  const fileBox = useRef<HTMLInputElement>(null);
+  const adding = useAdding({
+    uploads,
+    photo({ file, facts: photo, jpeg, out }) {
+      const url = placeIn(file, 'Photo', jpeg, { token: out.token, facts: photo });
+      // The first photo that knows where it was taken places the entry, if nothing has yet.
+      // A photograph's position is used only once it has passed the same check as the phone's own.
+      if (photo.lat != null && photo.lng != null) where.offerPhotoFix(photo.lat, photo.lng);
+      return addedRow(url, [{ measure: `${Math.round(out.bytes / 1024)} KB` }, ...(photo.lat != null ? ['position saved for the map'] : [])]);
+    },
+    // A video never says where it was: nothing of the kind is read from one.
+    video({ file, still, soundLost, out }) {
+      const url = placeIn(file, 'Video', still, { token: out.token, facts: { taken: null }, video: out.sent });
+      return addedRow(url, [{ measure: clock(out.secs) }, ...(soundLost ? ['without its sound'] : [])]);
+    },
+    say: setNote,
+    changed: () => { if (!adding.unfinished()) places.current.clear(); refresh(); },
+    removed: () => fileBox.current?.focus(),
+  });
   const [textPhotos, setTextPhotos] = useState(() => listed(props.body));
   const [newSize, setNewSize] = useState<PhotoSize>('full');
 
@@ -230,10 +255,11 @@ export default function EntryEditor(props: EntryEditorProps) {
   function standing() {
     const d = dirty();
     const n = problems.current.length;
-    const blocker = n ? `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving` : slugTrouble();
+    const coming = adding.uploading();
+    const blocker = n ? `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving` : coming ? addingText(coming, adding.videos()) : slugTrouble();
     const line = blocker ?? (where.busy() ? 'Checking the position…' : where.naming() ? 'Finding the place’s name…' : d ? 'Unsaved changes' : 'No unsaved changes');
     // A position still being checked would be lost, or saved unchecked: Review waits for the answer.
-    const disabled = !d || !!blocker || where.busy() || where.naming() > 0 || pending.current > 0 || uploading.current > 0
+    const disabled = !d || !!blocker || where.busy() || where.naming() > 0 || pending.current > 0
       || !titleNow() || (isNew && !bodyNow().trim());
     return { line, disabled };
   }
@@ -298,6 +324,7 @@ export default function EntryEditor(props: EntryEditorProps) {
     const bodyEl = bodyRef.current;
     if (staged.current.size && bodyEl) {
       bodyEl.value = retarget(bodyEl.value, lastPrefix.current, next);
+      movePlaces();
       for (const [src, v] of [...staged.current]) {
         staged.current.delete(src);
         staged.current.set(next + src.slice(lastPrefix.current.length), v);
@@ -345,14 +372,28 @@ export default function EntryEditor(props: EntryEditorProps) {
   }
 
   // ---- photographs -------------------------------------------------------------------------
-  function insertAtCursor(text: string) {
+  /** The text has changed: the places chosen for what is still uploading go with it. */
+  function movePlaces() {
+    for (const place of new Set(places.current.values())) place.spot = followSpot(place.spot, bodyNow());
+  }
+
+  /** Puts a photo's or a video's line in the text, where the cursor was when it was chosen. */
+  function insertLine(file: File, line: string) {
     const bodyEl = bodyRef.current;
     if (!bodyEl) return;
+    movePlaces();
     const v = bodyEl.value;
-    const at = document.activeElement === bodyEl || bodyEl.selectionStart ? bodyEl.selectionEnd : v.length;
-    const next = insertAt(v, at, text);
-    bodyEl.value = next.value;
-    bodyEl.setSelectionRange(next.caret, next.caret);
+    const place = places.current.get(file);
+    const at = place ? landing(place.spot) : v.length;
+    const next = insertAt(v, at, line);
+    // Only what changes is touched, so a cursor anywhere else stays with its words.
+    const from = v.slice(0, at).trimEnd().length;
+    const to = v.length - v.slice(at).trimStart().length;
+    const cursorHere = bodyEl.selectionEnd >= from && bodyEl.selectionStart <= to;
+    bodyEl.setRangeText(next.value.slice(from, next.value.length - (v.length - to)), from, to, 'preserve');
+    if (cursorHere) bodyEl.setSelectionRange(next.caret, next.caret);
+    if (place) place.spot = spotAt(next.value, next.caret);
+    movePlaces();
     schedulePreview();
   }
 
@@ -379,41 +420,27 @@ export default function EntryEditor(props: EntryEditorProps) {
     if (at.top < box.top || at.bottom > box.bottom) scroller.scrollBy({ top: at.top - box.top - 24 });
   }
 
-  async function addPhotos(files: File[]) {
-    if (slugTrouble()) { setNote('Give the entry a title first — photos are filed under its web address.'); return; }
-    // Capture order, as the laptop importer does; file date when there's no EXIF.
-    const timed = await byCapture(files, readExif);
+  /** Files one that is uploaded under this entry's address, and writes its line. Gives back the browser's own copy. */
+  function placeIn(file: File, kind: 'Photo' | 'Video', picture: Blob, what: { token: string; facts: PhotoFacts; video?: VideoSent }): string {
+    const n = nextNumber(existingPhotos.current, bodyNow(), [...staged.current.keys()]);
+    const src = `${prefix()}${String(n).padStart(2, '0')}-${stemOf(file.name)}.jpg`;
+    const url = URL.createObjectURL(picture);
+    staged.current.set(src, { ...what, url });
+    copies.current.set(src, url);
+    insertLine(file, photoLine(src, newSize, kind));
+    return url;
+  }
+  const addedRow = (thumb: string, facts: UploadFact[]) => ({ thumb, state: 'added', facts: ['added', ...facts] });
 
-    const lines: string[] = [];
-    let n = nextNumber(existingPhotos.current, bodyNow(), [...staged.current.keys()]);
-    for (const { file, facts: photo } of timed) {
-      const row = uploads.add(file.name); // "shrinking…"
-      uploading.current++;
-      refresh();
-      try {
-        const jpeg = await prepare(file);
-        uploads.set(row, { state: 'uploading…' });
-        const out = await sendPhoto(jpeg);
-        const src = `${prefix()}${String(n++).padStart(2, '0')}-${stemOf(file.name)}.jpg`;
-        const url = URL.createObjectURL(jpeg);
-        staged.current.set(src, { token: out.token, url, facts: photo });
-        copies.current.set(src, url);
-        lines.push(photoLine(src, newSize));
-        uploads.set(row, {
-          thumb: url, state: 'added',
-          facts: ['added', { measure: `${Math.round(out.bytes / 1024)} KB` }, ...(photo.lat != null ? ['position saved for the map'] : [])],
-        });
-        // The first photo that knows where it was taken places the entry, if nothing has yet.
-        // A photograph's position is used only once it has passed the same check as the phone's own.
-        if (photo.lat != null && photo.lng != null) where.offerPhotoFix(photo.lat, photo.lng);
-      } catch (e) {
-        uploads.set(row, { bad: true, state: (e as Error).message || 'something went wrong' });
-      } finally {
-        uploading.current--;
-        refresh();
-      }
-    }
-    if (lines.length) insertAtCursor(lines.join('\n\n'));
+  function addPhotos(files: File[]) {
+    if (slugTrouble()) { setNote('Give the entry a title first — photos and videos are filed under its web address.'); return; }
+    const bodyEl = bodyRef.current;
+    if (!files.length || !bodyEl) return;
+    // The place is chosen now, not when a video is ready minutes later.
+    const at = document.activeElement === bodyEl || bodyEl.selectionStart ? bodyEl.selectionEnd : bodyEl.value.length;
+    const place = { spot: spotAt(bodyEl.value, at) };
+    for (const file of files) places.current.set(file, place);
+    void adding.add(files);
   }
 
   // ---- review & save ------------------------------------------------------------------------
@@ -437,7 +464,8 @@ export default function EntryEditor(props: EntryEditorProps) {
       place: where.placeNow(), origPlace: orig.current.location,
       way: f.way, origWay: orig.current.arrivedBy, wayLabel: wayText,
       draft: f.draft, origDraft: orig.current.draft,
-      photos: photos.map((src) => { const s = staged.current.get(src)!; return { url: s.url, placed: s.facts.lat != null }; }),
+      photos: photos.map((src) => { const s = staged.current.get(src)!; return { url: s.url, placed: s.facts.lat != null, video: !!s.video }; }),
+      videosOut: videosTakenOut(orig.current.body, bodyNow(), prefix()).length,
     });
     const diff = norm(bodyNow()) !== norm(orig.current.body) ? diffBlocks(orig.current.body, bodyNow()) : null;
     // A nudge, never a gate: fragments and slang are theirs to keep.
@@ -472,8 +500,8 @@ export default function EntryEditor(props: EntryEditorProps) {
         meters: metersNow(), location: where.placeNow(), arrivedBy: f.way,
       };
       const photos = stagedInBody().map((src) => {
-        const { token, facts: photo } = staged.current.get(src)!;
-        return photoSent(src, token, photo);
+        const { token, facts: photo, video } = staged.current.get(src)!;
+        return { ...photoSent(src, token, photo), ...(video ? { video } : {}) };
       });
       let out: Saved;
       try {
@@ -522,11 +550,11 @@ export default function EntryEditor(props: EntryEditorProps) {
     }
   }
 
-  useLeaveWarning(() => !leaving.current && dirty());
+  useLeaveWarning(() => !leaving.current && (dirty() || adding.unfinished()));
 
   // What the native listeners below call: always this render's, though everything in them reads refs.
-  const act = useRef({ syncSlug, refresh, schedulePreview });
-  act.current = { syncSlug, refresh, schedulePreview };
+  const act = useRef({ syncSlug, refresh, schedulePreview, movePlaces });
+  act.current = { syncSlug, refresh, schedulePreview, movePlaces };
 
   // Text typed into the box before the script arrived (or put back by the browser) is kept, and then treated as typed.
   const typedBody = useKeptTyping(bodyRef, BODY_BOX, () => act.current.schedulePreview());
@@ -569,7 +597,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       pane.current?.title(titleNow() || 'Untitled');
       act.current.refresh();
     };
-    const onBody = () => act.current.schedulePreview();
+    const onBody = () => { act.current.movePlaces(); act.current.schedulePreview(); };
     titleEl.addEventListener('input', onTitle);
     bodyEl.addEventListener('input', onBody);
     pane.current?.title(titleNow() || 'Untitled');
@@ -733,12 +761,12 @@ export default function EntryEditor(props: EntryEditorProps) {
             onJump={(line) => { if (bodyRef.current) jumpToLine(bodyRef.current, line); }}
           />
           <PhotoAdder
-            rows={uploads.rows} onFiles={(files) => void addPhotos(files)} drop dropTargets={[bodyRef]}
-            help="or drop them here. They go in where the cursor is, in the order they were taken."
+            rows={uploads.rows} onFiles={addPhotos} drop dropTargets={[bodyRef]} inputRef={fileBox}
+            help="or drop them here. They go in where the cursor is, in the order they were taken. A video can be up to a minute long."
           >
             <div className="ee-newsize">
-              <span>Size for new photos</span>
-              <Segmented label="Size for new photos" choices={PHOTO_SIZES} value={newSize} onChange={(size) => setNewSize(size)} />
+              <span>Size for new ones</span>
+              <Segmented label="Size for new photos and videos" choices={PHOTO_SIZES} value={newSize} onChange={(size) => setNewSize(size)} />
             </div>
           </PhotoAdder>
           <PhotoSizes photos={textPhotos} urlFor={(src) => copies.current.get(src) ?? src} onSize={(n, size) => void sizePhoto(n, size)} />

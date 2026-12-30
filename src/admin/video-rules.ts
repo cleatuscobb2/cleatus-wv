@@ -68,14 +68,14 @@ export interface VideoSent {
   parts: string[];
 }
 
-/** Where a picture's video files go, from the still's own address (/photos/pictures/<slug>/NN-name.jpg). */
+/** Where a video's files go, from the still's own address: /photos/pictures/<slug>/NN-name.jpg, or /photos/<trip>/<entry>/… for one in an entry. */
 export function videoPaths(still: string): { src: string; clip: string; clipFile: string; partFile(n: number): string } {
   const stem = still.replace(/^\/photos\//, '').replace(/\.jpg$/, '');
   return {
     src: `/video/${stem}.mp4`,
     clip: `/photos/${stem}-clip.mp4`,
     clipFile: `assets/photos/${stem}-clip.mp4`,
-    /** Parts are numbered from 1: assets/video/pictures/<slug>/NN-name.mp4.p01 */
+    /** Parts are numbered from 1: assets/video/<…>/<…>/NN-name.mp4.p01 */
     partFile: (n: number) => `assets/video/${stem}.mp4.p${String(n).padStart(2, '0')}`,
   };
 }

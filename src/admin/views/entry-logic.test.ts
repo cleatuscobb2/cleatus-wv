@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
-  PHOTO_SIZES, conflictNote, flashFor, insertAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
-  retarget, reviewChanges, savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug,
+  PHOTO_SIZES, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
+  retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
   type NewTrip, type ReviewFacts,
 } from './entry-logic.ts';
 
@@ -126,6 +126,31 @@ test('a photo line goes in as its own paragraph where the cursor is', () => {
   assert.equal(out.value.slice(0, out.caret), `First.\n\n${line}`);
 });
 
+test('a video goes in where the cursor was, however much is written while it uploads', () => {
+  const line = '<Video src="/photos/t/s/01-a.jpg" caption="" />';
+  const after = (at: number, ...texts: string[]) => {
+    let spot = spotAt(texts[0], at);
+    for (const t of texts.slice(1)) spot = followSpot(spot, t);
+    return insertAt(spot.text, landing(spot), line).value;
+  };
+  const text = 'First.\n\nSecond.\n\nThird.';
+  const placed = `First.\n\n${line}\n\nSecond.\n\nThird.`;
+  assert.equal(after(6, text), placed);
+  // Words put in or taken out above it, and below it.
+  assert.equal(after(6, text, `Before.\n\n${text}`), `Before.\n\n${placed}`);
+  assert.equal(after(15, text, 'Second.\n\nThird.'), `Second.\n\n${line}\n\nThird.`);
+  assert.equal(after(6, text, 'First.\n\nSecond.\n\nThird, and more.', 'First.\n\nThird, and more.'), `First.\n\n${line}\n\nThird, and more.`);
+  // They carried on with the sentence they were in: it is not cut in two.
+  assert.equal(after(6, 'We wen', 'We went', 'We went out.'), `We went out.\n\n${line}\n`);
+  assert.equal(after(6, 'We wen', 'We went out.\n\nThen home.'), `We went out.\n\n${line}\n\nThen home.`);
+  // A new paragraph begun below it is left below it.
+  assert.equal(after(6, 'First.', 'First.\n\nThen'), `First.\n\n${line}\n\nThen`);
+  // A cursor put between two sentences is where it goes, as for a photo.
+  assert.equal(after(6, 'First. Second.'), `First.\n\n${line}\n\nSecond.`);
+  // The words it stood in were deleted: it goes where they were.
+  assert.equal(after(9, 'Up.\n\nGone now.\n\nDown.', 'Up.\n\nDown.'), `Up.\n\n${line}\n\nDown.`);
+});
+
 test('photo paths in the text follow the entry when its address changes', () => {
   const body = 'Text\n\n<Photo src="/photos/t/entry/01-a.jpg" caption="" />\n\n<Photo src="/photos/t/other/02-b.jpg" caption="/photos/t/entry/" />\n';
   assert.equal(
@@ -192,6 +217,25 @@ test('a new photo goes in at the size chosen, and the site takes every size ther
     // The preview draws it at that size too.
     assert.match(renderPreview(tree!), new RegExp(`photo--${value === 'full' ? 'wide' : value}"`));
   }
+});
+
+test('a video is listed, sized and written as a photo is', () => {
+  const src = '/photos/t/e/03-boats.jpg';
+  assert.equal(photoLine(src, 'full', 'Video'), `<Video src="${src}" caption="" />`);
+  const body = `${ENTRY}\n${photoLine(src, 'small', 'Video')}\n`;
+  assert.deepEqual(photosIn(body).map((p) => [p.kind, p.src, p.size]), [
+    ['Photo', '/photos/t/e/01-van.jpg', 'full'], ['Photo', '/photos/t/e/02-frogs.jpg', 'small'], ['Video', src, 'small'],
+  ]);
+  assert.equal(resize(body, 2, 'full'), `${ENTRY}\n${photoLine(src, 'full', 'Video')}\n`);
+  for (const { value } of PHOTO_SIZES) assert.deepEqual(checkBody(photoLine(src, value, 'Video')).problems, []);
+});
+
+test('the videos a save will delete: this entry’s own, no longer in its text', () => {
+  const at = '/photos/t/e/';
+  const [a, b, theirs] = [`${at}01-a.jpg`, `${at}02-b.jpg`, '/photos/t/other/01-c.jpg'].map((s) => photoLine(s, 'full', 'Video'));
+  assert.deepEqual(videosTakenOut(`${a}\n\n${b}\n\n${theirs}\n\n${photoLine(`${at}09-z.jpg`, 'full')}`, b, at), [`${at}01-a.jpg`]);
+  assert.deepEqual(videosTakenOut(a, a.replace('caption=""', 'caption="Boats"'), at), []);
+  assert.deepEqual(videosTakenOut('Words.', a, at), []);
 });
 
 test('what a save says afterwards', () => {
@@ -261,7 +305,7 @@ const base: ReviewFacts = {
   meters: { fun: 2 }, origMeters: { fun: 2 }, meterOrder: ['stress', 'fun'], meterLabel,
   place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, origPlace: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 },
   way: '', origWay: '', wayLabel: (w) => ({ plane: '✈️ Plane', bus: '🚌 Bus' })[w] ?? w,
-  draft: false, origDraft: false, photos: [],
+  draft: false, origDraft: false, photos: [], videosOut: 0,
 };
 
 test('an entry with nothing changed but its text has no lines in the review', () => {
@@ -303,6 +347,11 @@ test('how they got there is a line of its own: chosen, changed or taken off', ()
 
 test('photos with no positions say only how many', () => {
   assert.deepEqual(reviewChanges({ ...base, photos: [{ url: 'blob:a', placed: false }] }), [{ label: 'Photos', now: '1 new', thumbs: ['blob:a'] }]);
+  // Videos are counted apart, by their stills; and one taken out is said to be deleted, for it is.
+  assert.deepEqual(reviewChanges({ ...base, photos: [{ url: 'blob:a', placed: false }, { url: 'blob:v', placed: false, video: true }], videosOut: 0 }), [
+    { label: 'Photos', now: '1 new', thumbs: ['blob:a'] }, { label: 'Video', now: '1 new', thumbs: ['blob:v'] },
+  ]);
+  assert.deepEqual(reviewChanges({ ...base, videosOut: 2 }), [{ label: 'Video', plain: '2 taken out, and deleted from the site' }]);
 });
 
 test('a new entry says where it will live, its tags and its status, whatever they are', () => {

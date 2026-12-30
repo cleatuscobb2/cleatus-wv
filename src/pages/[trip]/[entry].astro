@@ -8,6 +8,7 @@ import RouteLine from '../../components/RouteLine.astro';
 import LegStats from '../../components/LegStats.astro';
 import TrekProfile from '../../components/TrekProfile.astro';
 import Photo from '../../components/Photo.astro';
+import Video from '../../components/Video.astro';
 import PhotoPair from '../../components/PhotoPair.astro';
 import PhotoStrip from '../../components/PhotoStrip.astro';
 import Aside from '../../components/Aside.astro';
@@ -136,7 +137,7 @@ const ogImage = `/og/entry-${trip?.id}--${me}.png`;
       {d.leg && trip && <TrekProfile siblings={siblings} current={me} tripSlug={trip.id} />}
 
       <div class="prose-entry">
-        <Content components={{ Photo, PhotoPair, PhotoStrip, Aside, PullQuote }} />
+        <Content components={{ Photo, Video, PhotoPair, PhotoStrip, Aside, PullQuote }} />
       </div>
 
       {instagram.length > 0 && <InstagramPosts posts={instagram} large />}

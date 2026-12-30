@@ -18,7 +18,9 @@ shows as a light clip; tapping it opens the full video. Nothing heavy loads unti
 
 ## Not goals
 
-- Video inside entries (the `<Photo>` component). Pictures only.
+- Video inside entries (the `<Photo>` component). Pictures only. *(Added 2026-12-30, at Andy's
+  asking: the same three files under `<trip>/<entry>` in place of `pictures/<slug>`, and a
+  `<Video>` line in the text naming the still. See DESIGN.md §10.)*
 - Trimming or editing video in the page. Over 60 seconds is refused, with words.
 - Streaming formats, multiple qualities, captions.
 

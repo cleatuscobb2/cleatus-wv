@@ -15,7 +15,7 @@
  * before the upload and not after it.
  *
  * The work is done by the browser's own video encoder (WebCodecs), driven by Mediabunny. This
- * module is the only one that loads Mediabunny, and the picture editor loads this module only
+ * module is the only one that loads Mediabunny, and the editors load this module only
  * when a video is chosen.
  */
 import {

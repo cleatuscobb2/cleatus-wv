@@ -325,20 +325,20 @@ night surfaces everywhere; the public pages are untouched.
 ## 10. Video
 
 Andy asked for video on the map: a light version there, the heavy one on a tap (December
-2026). A video belongs to a picture and is listed as its still, so every page that knows
-nothing of video shows a photograph.
+2026), then in entries. A video belongs to a picture or an entry and is listed as its
+still, so every page that knows nothing of video shows a photograph.
 
 - **Three files.** A still, a small silent clip (the first 6 seconds, 480 on the long side)
   and the full video (720p with its sound, up to a minute). The numbers are in
   `src/admin/video-rules.ts` and nowhere else.
 - **Nothing heavy unasked.** No page requests a full video until a reader presses to play
   it. The map's card plays the clip; **Play with sound** opens the full video in the
-  viewer. A picture's page shows the still until its own play button is pressed.
+  viewer. A picture's page, or an entry's, shows the still until its own play button is pressed.
 - **Motion.** The clip is silent, small and loops only while its card is open. With
   "reduce motion" set it does not play at all: the still shows, under the same button.
 - **The marker** for a post with a video is a film camera, unless the post has a moment
   icon of its own.
-- **Made on the phone, checked on the server.** The picture editor makes the three files
+- **Made on the phone, checked on the server.** The editor makes the three files
   in the browser, so no original is ever sent. The server takes a video file only if it is
   laid out exactly as the editor makes them, with nothing in it but pictures and sound
   (`src/admin/mp4.ts`, an allow-list like `mdx.ts`). A box it has not been told about is
@@ -346,4 +346,7 @@ nothing of video shows a photograph.
 - **In parts.** A full video is too big for one request, so it is sent and stored in parts
   and joined by the build (`scripts/join-video.ts`) into `public/video`, which git ignores.
   A video that will not join is left out with a warning; it never fails a deploy.
-- **Pictures only.** Entries take photographs.
+- **In an entry** a video is a `<Video>` line naming its still (`src/components/Video.astro`),
+  at a photograph's sizes and with a photograph's caption. An upright one stops short of the
+  screen's height, so its controls are in view. If there is no video to play, the still
+  stands as a photograph. An entry's video is not on the map, as its photographs are not.

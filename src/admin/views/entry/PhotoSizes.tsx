@@ -1,12 +1,12 @@
 /**
- * "Photo sizes": every photo in the entry's text with how large it is on the page, so a size is
- * a tap and not something to type. The text stays the truth: this is read from it, and a choice
- * is written back into that photo's line (`resize`, ../entry-logic.ts).
+ * "Photo sizes": every photo in the entry's text, and every video by its still, with how large it
+ * is on the page, so a size is a tap and not something to type. The text stays the truth: this is
+ * read from it, and a choice is written back into that line (`resize`, ../entry-logic.ts).
  */
 import { Segmented } from '../../ui/index.ts';
 import { PHOTO_SIZES, type PhotoInText, type PhotoSize } from '../entry-logic.ts';
 
-export type ListedPhoto = Pick<PhotoInText, 'src' | 'caption' | 'size'>;
+export type ListedPhoto = Pick<PhotoInText, 'kind' | 'src' | 'caption' | 'size'>;
 
 export function PhotoSizes({ photos, urlFor, onSize }: {
   photos: readonly ListedPhoto[];
@@ -18,16 +18,16 @@ export function PhotoSizes({ photos, urlFor, onSize }: {
   if (!photos.length) return null;
   return (
     <details className="ee-sizes" open>
-      <summary>Photo sizes</summary>
+      <summary>{photos.some((p) => p.kind === 'Video') ? 'Photo and video sizes' : 'Photo sizes'}</summary>
       <ul>
         {photos.map((p, i) => (
           // By place in the text: the same photo can be there twice.
           <li key={i}>
             <img src={urlFor(p.src)} alt="" loading="lazy" decoding="async" />
             <div>
-              <span className="ee-sizes__name">{p.caption || `Photo ${i + 1}`}</span>
+              <span className="ee-sizes__name">{p.caption || `${p.kind} ${i + 1}`}</span>
               <Segmented
-                label={`Size of photo ${i + 1}${p.caption ? `, ${p.caption}` : ''}`}
+                label={`Size of ${p.kind.toLowerCase()} ${i + 1}${p.caption ? `, ${p.caption}` : ''}`}
                 choices={PHOTO_SIZES} value={p.size} onChange={(size) => onSize(i, size)}
               />
             </div>

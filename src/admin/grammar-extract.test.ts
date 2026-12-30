@@ -66,6 +66,13 @@ test('the reading text has the words and none of the markup', () => {
   for (const absent of ['example.com', '/photos/', 'A lake', 'Porter', 'in a block', '**', 'Photo']) assert.ok(!text.includes(absent), absent);
 });
 
+test('a video’s caption is read as a photograph’s is', () => {
+  const body = '<Video src="/photos/a/b/01-x.jpg" caption="Their going to the lake" />\n';
+  const out = read(body);
+  assert.equal(out.text.trim(), 'Their going to the lake');
+  assertExact(out.text, out.segs, { body });
+});
+
 test('a fix lands on the right characters of the source, and the page still builds', () => {
   const { text, segs } = read(BODY);
   const fixes: [string, string, number?][] = [

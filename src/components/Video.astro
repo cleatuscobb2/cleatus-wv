@@ -1,0 +1,47 @@
+---
+/**
+ * A video in the narrative, in a photograph's place and at a photograph's sizes. `src` is its
+ * still: the video's own files are named after it (src/admin/video-rules.ts).
+ *
+ * The still is all a page loads: nothing of the video is fetched until somebody presses play.
+ * When there is no video to play (its parts were taken off the site, or the build left it out
+ * because it doesn't pass) the still stands as the photograph it is, never a dead player.
+ */
+import Figure from './Figure.astro';
+import Photo from './Photo.astro';
+import { entryVideo } from '../lib/entry-video.ts';
+
+interface Props {
+  src: string;
+  caption?: string;
+  size?: 'small' | 'medium' | 'text' | 'wide' | 'full';
+}
+const { src, caption, size } = Astro.props;
+const video = entryVideo(src);
+---
+
+{video ? (
+  <Figure caption={caption} size={size}>
+    <video
+      src={video.src}
+      poster={src}
+      width={video.w}
+      height={video.h}
+      style={`--shape: ${video.w / video.h}`}
+      aria-label={caption ? `Video: ${caption}` : 'Video'}
+      controls
+      playsinline
+      preload="none"
+    ></video>
+  </Figure>
+) : <Photo src={src} caption={caption} size={size} />}
+
+<style>
+  /* An upright video stops short of the screen's height, so its controls are in view with it. */
+  video {
+    display: block;
+    width: min(100%, calc(85svh * var(--shape)));
+    height: auto;
+    background: #000;
+  }
+</style>

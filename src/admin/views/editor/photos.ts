@@ -5,19 +5,17 @@
  * A photograph is shrunk and re-encoded in the browser first (`prepare`, ../../photo-client.ts),
  * which also drops its EXIF, GPS included; the server cleans it again and holds it until the
  * save. Where the camera recorded a position it is read before that (`readExif`) and kept
- * apart from the file. The page keeps its own loop: what it does with an uploaded photo is its
- * own business (an entry writes a <Photo> line, a picture adds to its list).
+ * apart from the file. adding.ts sees each chosen file through, videos too; what an editor does
+ * with one that is in is its own business (an entry writes a line in its text, a picture adds
+ * to its list).
  */
 import { ADMIN_HEADERS, reasonOf } from '../../ui/api.ts';
 import type { PhotoFacts } from '../../photo-client.ts';
 
 export type { PhotoFacts };
 
-/** The file types the "Add photos" button offers. */
-export const PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
-
-/** The same with videos, for "Add photos or video". `video/*` is what makes a phone's library offer them. */
-export const MEDIA_ACCEPT = `${PHOTO_ACCEPT},video/mp4,video/quicktime,video/webm,video/*`;
+/** The file types "Add photos or video" offers. `video/*` is what makes a phone's library offer videos. */
+export const MEDIA_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/quicktime,video/webm,video/*';
 
 /** Whether a chosen file is a video, by its type, or by its name when it arrives with none. */
 export const isVideoFile = (f: { type: string; name: string }) => (f.type ? f.type.startsWith('video/') : /\.(mp4|m4v|mov|webm)$/i.test(f.name));
@@ -72,6 +70,11 @@ export async function sendPhoto(jpeg: Blob, send: Send = fetch, again?: Again): 
   return out as StagedPhoto;
 }
 
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** The foot's line while files are on their way: `videos` of the `uploading` are videos. */
+export const addingText = (uploading: number, videos: number) =>
+  `Adding ${[uploading > videos ? counted(uploading - videos, 'photo') : '', videos ? counted(videos, 'video') : ''].filter(Boolean).join(' and ')}…`;
+
 /** What a save sends for a photograph: where it goes, the server's token, and its position and time when the camera recorded them. */
 export function photoSent(src: string, token: string, facts: PhotoFacts): { src: string; token: string; lat?: number; lng?: number; taken?: string } {
   return {
@@ -92,7 +95,7 @@ export interface UploadRow {
   thumb?: string;
   /** In place of `state` when it is in: each fact its own item ("added", "position saved for the map"). */
   facts?: UploadFact[];
-  /** What can be done about it: "Remove", "Try again". Only the picture editor gives any. */
+  /** What can be done about it: "Remove", "Try again". */
   buttons?: RowButton[];
 }
 /** `name` is the whole of it for a screen reader, starting with the words on the button: "Remove boats.mp4". */

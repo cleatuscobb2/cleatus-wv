@@ -24,6 +24,7 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { stagePick } from '../src/lib/stage-photo.ts';
+import { firstStill } from '../src/lib/entry-media.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PHOTOS = join(ROOT, 'assets');           // a src of /photos/x lives at assets/photos/x
@@ -40,7 +41,6 @@ const TINY = 240;
 
 interface Cover { w: number; h: number; sm: string; lg?: string }
 
-const firstPhoto = (body: string) => body.match(/<Photo src="([^"]+)"/)?.[1] ?? null;
 const field = (body: string, key: string) =>
   body.match(new RegExp(`^${key}:\\s*"?([^"\\n]*)"?\\s*$`, 'm'))?.[1]?.trim() ?? '';
 
@@ -59,7 +59,7 @@ for (const trip of await readdir(ENTRIES)) {
     if (!f.endsWith('.mdx')) continue;
     const body = await readFile(join(dir, f), 'utf8');
     if (/^draft:\s*true\s*$/m.test(body)) continue;
-    const p = firstPhoto(body);
+    const p = firstStill(body);
     if (p) byTrip.set(trip, [...(byTrip.get(trip) ?? []), { src: p, date: field(body, 'date') }]);
   }
 }

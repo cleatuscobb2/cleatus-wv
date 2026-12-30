@@ -16,7 +16,7 @@ import type { Seg } from './grammar-core.ts';
 export interface Field {
   id: string;
   text: string;
-  /** An entry or picture body: Markdown plus the site's three components. */
+  /** An entry or picture body: Markdown plus the site's own components. */
   mdx?: boolean;
 }
 
@@ -171,7 +171,7 @@ function blocks(node: Node, source: string, out: Piece[][]) {
         break;
       }
       case 'mdxJsxFlowElement': {
-        const caption = c.name === 'Photo' ? attribute(c, 'caption', source) : null;
+        const caption = c.name === 'Photo' || c.name === 'Video' ? attribute(c, 'caption', source) : null;
         if (caption) out.push([caption]);
         blocks(c, source, out);
         break;

@@ -5,6 +5,7 @@
  */
 import type { Change } from './editor/diff.ts';
 import type { Place } from './editor/where.ts';
+import { ATTR, mediaIn, type MediaLine } from '../../lib/entry-media.ts';
 
 /** The two choices in the trip list that are not trips. */
 export const NEW_TRIP = '__new';
@@ -84,6 +85,42 @@ export function insertAt(v: string, at: number, text: string): { value: string; 
   };
 }
 
+/**
+ * A place in the text as it is being written: where photos and videos go, chosen when they were.
+ * A video can be minutes on its way and nobody stops writing for it, so the place is carried
+ * along with every change (`followSpot`) until something goes in there (`landing`).
+ */
+export interface Spot {
+  at: number;
+  /** The text `at` is a place in. */
+  text: string;
+  /** Whether nothing stood after it on its line. */
+  ending: boolean;
+}
+
+/** What is left of the line at a place. */
+const restOfLine = (text: string, at: number) => /^[^\n]*/.exec(text.slice(at))![0];
+
+export const spotAt = (text: string, at: number): Spot => ({ at, text, ending: !restOfLine(text, at).trim() });
+
+/** The same place once the text has changed, in one spot as typing does. Words typed at the place itself come after it. */
+export function followSpot(spot: Spot, text: string): Spot {
+  const was = spot.text;
+  if (text === was) return spot;
+  const most = Math.min(was.length, text.length);
+  let head = 0;
+  while (head < most && was[head] === text[head]) head++;
+  let tail = 0;
+  while (tail < most - head && was[was.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+  const at = spot.at <= head ? spot.at : spot.at >= was.length - tail ? spot.at + text.length - was.length : text.length - tail;
+  return { ...spot, at, text };
+}
+
+/** Where to put something for a spot. A sentence that was carried on with from there is finished first, not cut in two. */
+export function landing({ at, text, ending }: Spot): number {
+  return ending ? at + restOfLine(text, at).length : at;
+}
+
 /* ---- photo sizes ------------------------------------------------------------------------- */
 
 /** How large a photo is on the page. "Full" is as wide as the text, and what a line with no size gets. */
@@ -92,27 +129,23 @@ export const PHOTO_SIZES: readonly { value: PhotoSize; label: string }[] = [
   { value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'full', label: 'Full' },
 ];
 
-export interface PhotoInText { src: string; caption: string; size: PhotoSize; start: number; end: number }
+export interface PhotoInText extends MediaLine { size: PhotoSize }
 
-// Quotes close on their own line, so one left open while typing can't run on into the next photo.
-const PHOTO_TAG = /<Photo(?=[\s/>])(?:"[^"\n]*"|'[^'\n]*'|[^"'<>])*>/g;
-const ATTR = /\s+([a-zA-Z]+)\s*=\s*("[^"\n]*"|'[^'\n]*')/g;
+/** The photos a text holds, in order, and the videos, which are shown by their stills and sized the same way. */
+export const photosIn = (body: string): PhotoInText[] =>
+  mediaIn(body).map((m) => ({ ...m, size: m.size === 'small' || m.size === 'medium' ? m.size : 'full' }));
 
-/** The photos a text holds, in order. */
-export function photosIn(body: string): PhotoInText[] {
-  return [...body.matchAll(PHOTO_TAG)].map((m) => {
-    const said = Object.fromEntries([...m[0].matchAll(ATTR)].map(([, name, value]) => [name, value.slice(1, -1)]));
-    return {
-      src: said.src ?? '', caption: said.caption ?? '', size: said.size === 'small' || said.size === 'medium' ? said.size : 'full',
-      start: m.index, end: m.index + m[0].length,
-    };
-  });
+/** This entry's own videos that were in its text and no longer are: a save deletes them. `prefix` is where the entry's photos are. */
+export function videosTakenOut(was: string, now: string, prefix: string): string[] {
+  const videos = (body: string) => mediaIn(body).filter((m) => m.kind === 'Video').map((m) => m.src);
+  const kept = new Set(videos(now));
+  return [...new Set(videos(was))].filter((src) => src.startsWith(prefix) && !kept.has(src));
 }
 
 const sizeAttr = (size: PhotoSize) => (size === 'full' ? '' : ` size="${size}"`);
 
-/** The line a new photo goes in as. */
-export const photoLine = (src: string, size: PhotoSize) => `<Photo src="${src}" caption=""${sizeAttr(size)} />`;
+/** The line a new photo goes in as, or a new video (`src` is then its still). */
+export const photoLine = (src: string, size: PhotoSize, kind: MediaLine['kind'] = 'Photo') => `<${kind} src="${src}" caption=""${sizeAttr(size)} />`;
 
 /** The text with its nth photo (from 0) at another size, and everything else as it was. */
 export function resize(body: string, n: number, size: PhotoSize): string {
@@ -210,8 +243,10 @@ export interface ReviewFacts {
   wayLabel(way: string): string;
   draft: boolean;
   origDraft: boolean;
-  /** New photographs that are in the text: the browser's copy of each, and whether it has a position for the map. */
-  photos: readonly { url: string; placed: boolean }[];
+  /** New photographs and videos that are in the text: the browser's copy of each, and whether it has a position for the map. */
+  photos: readonly { url: string; placed: boolean; video?: boolean }[];
+  /** How many of the entry's own videos are no longer in its text. */
+  videosOut: number;
 }
 
 /** The review's lines, in the order the old page gave them. */
@@ -259,13 +294,17 @@ export function reviewChanges(f: ReviewFacts): Change[] {
     out.push(f.draft ? { label: 'Status', plain: 'Draft — kept off the site' } : { label: 'Status', now: 'Published on the site' });
   }
 
-  if (f.photos.length) {
-    const k = f.photos.filter((p) => p.placed).length;
+  const stills = f.photos.filter((p) => !p.video);
+  const videos = f.photos.filter((p) => p.video);
+  if (stills.length) {
+    const k = stills.filter((p) => p.placed).length;
     out.push({
-      label: 'Photos', now: `${f.photos.length} new`,
+      label: 'Photos', now: `${stills.length} new`,
       ...(k ? { facts: [`${k} with a position for the map`] } : {}),
-      thumbs: f.photos.map((p) => p.url),
+      thumbs: stills.map((p) => p.url),
     });
   }
+  if (videos.length) out.push({ label: 'Video', now: `${videos.length} new`, thumbs: videos.map((p) => p.url) });
+  if (f.videosOut) out.push({ label: 'Video', plain: `${f.videosOut} taken out, and deleted from the site` });
   return out;
 }

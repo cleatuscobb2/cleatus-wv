@@ -1,17 +1,16 @@
 /**
- * "Add photos": the button (a file chooser), an optional place to drop them, and the list of
- * what is on its way up. The page owns the uploading (photos.ts has the shared steps) and
- * tells this what to list.
+ * "Add photos or video": the button (a file chooser), an optional place to drop them, and the
+ * list of what is on its way up. adding.ts does the uploading and writes the list.
  *
  *   const uploads = useUploads();
- *   <PhotoAdder rows={uploads.rows} onFiles={(files) => void addPhotos(files)} drop dropTargets={[bodyRef]}
+ *   const adding = useAdding({ uploads, … });
+ *   <PhotoAdder rows={uploads.rows} onFiles={(files) => void adding.add(files)} drop dropTargets={[bodyRef]}
  *     help="or drop them here. They go in where the cursor is, in the order they were taken." />
- *   // in addPhotos:  const id = uploads.add(file.name);  uploads.set(id, { state: 'uploading…' });  uploads.remove(id);
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode, Ref, RefObject } from 'react';
 import { Button } from '../../ui/index.ts';
-import { MEDIA_ACCEPT, PHOTO_ACCEPT, isPhotoFile, isVideoFile, type UploadRow } from './photos.ts';
+import { MEDIA_ACCEPT, isPhotoFile, isVideoFile, type UploadRow } from './photos.ts';
 
 export interface Uploads {
   rows: UploadRow[];
@@ -37,18 +36,15 @@ export function useUploads(): Uploads {
   return { rows, add, set, remove };
 }
 
-export function PhotoAdder({ label = 'Add photos', video = false, help, children, rows, onFiles, drop, dropTargets, inputRef }: {
-  label?: string;
-  /** Take videos as well as photographs. Only a picture does; an entry holds photographs alone. */
-  video?: boolean;
-  /** Beside the button: where the photos will go. */
+export function PhotoAdder({ help, children, rows, onFiles, drop, dropTargets, inputRef }: {
+  /** Beside the button: where they will go. */
   help?: ReactNode;
-  /** Anything to choose about the photos before they are added (the entry's "New photos"). */
+  /** Anything to choose about them before they are added (the entry's size). */
   children?: ReactNode;
   rows: UploadRow[];
-  /** Photographs (and videos, with `video`) chosen, or dropped. */
+  /** Photographs and videos chosen, or dropped. */
   onFiles(files: File[]): void;
-  /** Take photographs dropped on this part of the page. */
+  /** Take them dropped on this part of the page. */
   drop?: boolean;
   /** Other elements that take a drop too (the entry's text box). Needs `drop`. */
   dropTargets?: RefObject<HTMLElement | null>[];
@@ -70,7 +66,7 @@ export function PhotoAdder({ label = 'Add photos', video = false, help, children
     };
     const onLeave = () => setOver(false);
     const onDrop = (ev: DragEvent) => {
-      const dropped = [...(ev.dataTransfer?.files ?? [])].filter((f) => isPhotoFile(f) || (video && isVideoFile(f)));
+      const dropped = [...(ev.dataTransfer?.files ?? [])].filter((f) => isPhotoFile(f) || isVideoFile(f));
       if (!dropped.length) return;
       ev.preventDefault();
       setOver(false);
@@ -88,14 +84,14 @@ export function PhotoAdder({ label = 'Add photos', video = false, help, children
         el.removeEventListener('drop', onDrop);
       }
     };
-  }, [drop, video]);
+  }, [drop]);
 
   return (
     <div ref={zone} className={['ed-photos', drop ? 'ed-photos--drop' : '', over ? 'is-over' : ''].filter(Boolean).join(' ')}>
       <label className="ad-btn ed-add">
-        {label}
+        Add photos or video
         <input
-          ref={inputRef} type="file" accept={video ? MEDIA_ACCEPT : PHOTO_ACCEPT} multiple
+          ref={inputRef} type="file" accept={MEDIA_ACCEPT} multiple
           onChange={(ev) => {
             const input = ev.currentTarget;
             files.current([...(input.files ?? [])]);

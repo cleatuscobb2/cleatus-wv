@@ -10,6 +10,7 @@
 import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, type Tag, type Meter } from '../data/tags.ts';
 import type { Way } from '../data/ways.ts';
 import { entrySlug, fmtDateShort, tripIdOf, type Entry } from './entries.ts';
+import { firstStill } from './entry-media.ts';
 
 export type Kind = Tag | 'cried';
 
@@ -52,7 +53,7 @@ export interface JourneyPoint {
   by: Way | null;
 }
 
-export const firstPhoto = (e: Entry) => e.body?.match(/<Photo src="([^"]+)"/)?.[1] ?? null;
+export const firstPhoto = (e: Entry) => firstStill(e.body);
 
 /** Entries with coordinates, in the order given (already chronological). */
 export function journeyPoints(entries: Entry[]): JourneyPoint[] {

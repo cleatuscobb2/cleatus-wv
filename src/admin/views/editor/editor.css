@@ -165,7 +165,17 @@
 /* The site's components carry their own scoped styles, so the preview restates them. */
 .ed-preview .photo { margin-block: 1.5rem; }
 .ed-preview .photo img { display: block; width: 100%; height: auto; background: var(--color-rule); }
-/* The same shares of the text's width as src/components/Photo.astro. */
+/* A video is shown by its still, with a play mark: the preview doesn't play. */
+.ed-preview .photo__still { display: block; position: relative; }
+.ed-preview .photo__still::before {
+  content: ''; position: absolute; top: 50%; left: 50%; width: 3.25rem; height: 3.25rem; margin: -1.625rem 0 0 -1.625rem;
+  border-radius: 50%; background: rgb(0 0 0 / 0.6);
+}
+.ed-preview .photo__still::after {
+  content: ''; position: absolute; top: 50%; left: 50%; margin: -0.6rem 0 0 -0.4rem;
+  border-style: solid; border-width: 0.6rem 0 0.6rem 1rem; border-color: transparent transparent transparent #fff;
+}
+/* The same shares of the text's width as src/components/Figure.astro. */
 .ed-preview .photo--small { width: 40%; }
 .ed-preview .photo--medium { width: 65%; }
 @media (max-width: 600px) {

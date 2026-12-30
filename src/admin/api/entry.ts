@@ -10,7 +10,9 @@
  *
  * `photos` are uploads from /api/admin/photo: [{ src, token }], committed with
  * the text in one commit. `token` is the receipt that route signed (receipt.ts):
- * nothing else is taken for a photograph.
+ * nothing else is taken for a photograph. A video is its still, sent as a photograph, with
+ * `video: { clip, parts }` beside it: the receipts /api/admin/video answered with. Taking a
+ * <Video> out of an entry's text deletes that video's files from the entry's own folder.
  *
  * `marks` are the grammar check's spots, [start, end, id, kind] in the body's
  * own characters; the preview underlines them (mdx.ts).
@@ -32,8 +34,12 @@ import { TAGS } from '../../data/tags.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
-import { photoToken } from '../receipt.ts';
-import { photoExpired } from '../store/types.ts';
+import { photoToken, readReceipt } from '../receipt.ts';
+import { mediaNote, newVideo, videoFiles } from '../video-sent.ts';
+import { videoPaths } from '../video-rules.ts';
+import { showLocally } from '../show-videos.ts';
+import { mediaIn } from '../../lib/entry-media.ts';
+import { PHOTO_PATH, VIDEO_PART_PATH, photoExpired } from '../store/types.ts';
 
 export const prerender = false;
 
@@ -111,7 +117,7 @@ export const save: APIRoute = async ({ request }) => {
 
   const [, , , trip, file] = path.split('/');
   const slug = file.replace(/\.mdx$/, '');
-  const { head, imported } = splitEntry(current.text);
+  const { head, body: oldBody, imported } = splitEntry(current.text);
   const { head: fm, rest } = splitFrontmatter(head);
   let photos;
   try {
@@ -119,7 +125,7 @@ export const save: APIRoute = async ({ request }) => {
     // Home never goes on the map: said plainly, before anything is written. A position the file already
     // holds is not this save's doing; a new one is checked whatever the page says about it.
     if (input && 'location' in input) homeSafe(input.location, { was: jsonOr(line(fm, 'location'), null), countries });
-    photos = await photoEdits(input?.photos, trip, slug, newBody, countries);
+    photos = await mediaEdits(input?.photos, { trip, slug, body: newBody, was: oldBody, countries });
   } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   let nextFm = replaceLine(fm, 'title', JSON.stringify(title));
@@ -137,13 +143,11 @@ export const save: APIRoute = async ({ request }) => {
     return json({ error: (e as Error).message }, 422);
   }
   const text = joinEntry(nextFm + rest, newBody, [...new Set([...checked.components, ...imported])]);
-  if (text === current.text && !photos.length) return json({ commit: null, versions: {}, ...leftOff(photos) });
+  if (text === current.text && !photos.edits.length) return json({ commit: null, versions: {}, ...leftOff(photos) });
 
-  const n = photos.filter((e) => e.staged).length;
-  const what = n ? ` (+${n} ${n === 1 ? 'photo' : 'photos'})` : '';
   return commit(
-    [...(text === current.text ? [] : [{ path, text, baseVersion: current.version }]), ...photos],
-    `Edit entry ${trip}/${slug}: “${title}”${what}`, user?.author, leftOff(photos),
+    [...(text === current.text ? [] : [{ path, text, baseVersion: current.version }]), ...photos.edits],
+    `Edit entry ${trip}/${slug}: “${title}”${photos.note}`, user?.author, leftOff(photos),
   );
 };
 
@@ -153,27 +157,54 @@ const MAX_PHOTOS = 60;
 /** One line of an entry's `_coords.json` — the format `npm run import:photos` writes. */
 interface Point { file: string; lat: number; lng: number; taken?: string }
 
+/** What a save does with an entry's photographs and videos. */
+interface Media {
+  edits: Edit[];
+  /** The same for the commit message: " (+2 photos)", or nothing. */
+  note: string;
+  /** How many of the photographs' positions were kept off the map. */
+  positionsLeftOff: number;
+  settingUnread: boolean;
+}
+
+/** The videos a text shows, each by its still. */
+const videosIn = (body: string) => new Set(mediaIn(body).filter((m) => m.kind === 'Video').map((m) => m.src));
+
 /**
- * The photographs uploaded for this save: each must live in this entry's own
+ * The photographs and videos uploaded for this save: each must live in this entry's own
  * folder, carry the upload's receipt, and actually appear in the text. Where the
- * camera recorded a position, it comes back as a point for `_coords.json`.
+ * camera recorded a photograph's position, it comes back as a point for `_coords.json`.
+ *
+ * @param e.was the text as the file has it; empty for a new entry
  */
-async function photoEdits(raw: unknown, trip: string, slug: string, body: string, tripCountries: string[]): Promise<Photos> {
-  if (raw == null) return [];
-  if (!Array.isArray(raw) || raw.length > MAX_PHOTOS) throw new Error(`at most ${MAX_PHOTOS} new photographs at a time`);
+async function mediaEdits(raw: unknown, e: { trip: string; slug: string; body: string; was: string; countries: string[] }): Promise<Media> {
+  const sent = raw ?? [];
+  if (!Array.isArray(sent) || sent.length > MAX_PHOTOS) throw new Error(`at most ${MAX_PHOTOS} new photographs at a time`);
+  const prefix = `/photos/${e.trip}/${e.slug}/`;
+  const shown = videosIn(e.body);
+  const before = videosIn(e.was);
   const seen = new Set<string>();
+  const added = new Set<string>();
   const out: Edit[] = [];
   const points: Point[] = [];
-  for (const p of raw as { src?: unknown; token?: unknown; lat?: unknown; lng?: unknown; taken?: unknown }[]) {
+  for (const p of sent as { src?: unknown; token?: unknown; video?: unknown; lat?: unknown; lng?: unknown; taken?: unknown }[]) {
     const src = String(p?.src ?? '');
-    const prefix = `/photos/${trip}/${slug}/`;
     if (!src.startsWith(prefix)) throw new Error(`a photograph is outside this entry's folder: ${src}`);
-    if (!body.includes(`src="${src}"`)) continue; // uploaded, then removed from the text: leave it out
+    if (!e.body.includes(`src="${src}"`)) continue; // uploaded, then removed from the text: leave it out
     if (seen.has(src)) continue;
     seen.add(src);
     const held = photoToken(p?.token);
     if (!held) throw new Error(photoExpired(src));
     out.push({ path: `assets${src}`, staged: held, baseVersion: null });
+    if (p.video != null) {
+      // Its line turned into a photograph's by hand: the still is all that is wanted. A video never says where it was.
+      if (!shown.has(src)) continue;
+      const made = newVideo(src, p.video, readReceipt);
+      if (typeof made === 'string') throw new Error(made);
+      out.push(...made.files.map((f): Edit => ({ path: f.path, staged: f.token, baseVersion: null })));
+      added.add(src);
+      continue;
+    }
 
     const lat = Number(p?.lat);
     const lng = Number(p?.lng);
@@ -183,19 +214,34 @@ async function photoEdits(raw: unknown, trip: string, slug: string, body: string
       points.push({ file: src.slice(prefix.length), lat: +lat.toFixed(6), lng: +lng.toFixed(6), ...(taken ? { taken } : {}) });
     }
   }
+  // A video's line with no video behind it would be a player that plays nothing. One the entry
+  // already had is let be, whatever has become of its files: that is not this save's doing.
+  for (const src of shown) {
+    if (added.has(src) || before.has(src)) continue;
+    const first = videoPaths(src).partFile(1);
+    const cut = first.lastIndexOf('/');
+    if (!(await getStore().listDir(first.slice(0, cut))).includes(first.slice(cut + 1))) {
+      throw new Error(`the site has no video for ${src.split('/').pop()} — take its line out of the text and add the video again`);
+    }
+  }
+  // Taken out of the text: its files go, from this entry's own folder and no other.
+  const removed = [...before].filter((src) => !shown.has(src) && src.startsWith(prefix) && PHOTO_PATH.test(`assets${src}`));
+  out.push(...removed.flatMap((src) => videoFiles(src)).map((path): Edit => ({ path, remove: true, baseVersion: null })));
+
   // A photograph's position is nobody's deliberate choice, so it gets the stricter check:
   // in one of the trip's countries, and never near home. The photograph itself is kept.
-  const kept = points.filter((pt) => checkPosition(pt.lat, pt.lng, { source: 'photo', countries: tripCountries }).ok);
-  const coords = kept.length ? await coordsEdit(trip, slug, kept) : null;
-  const edits: Photos = coords ? [...out, coords] : out;
-  edits.positionsLeftOff = points.length - kept.length;
-  edits.settingUnread = points.length > 0 && homeZones().bad;
-  return edits;
+  const kept = points.filter((pt) => checkPosition(pt.lat, pt.lng, { source: 'photo', countries: e.countries }).ok);
+  const coords = kept.length ? await coordsEdit(e.trip, e.slug, kept) : null;
+  return {
+    edits: coords ? [...out, coords] : out,
+    note: mediaNote(seen.size - added.size, added.size, removed.length),
+    positionsLeftOff: points.length - kept.length,
+    settingUnread: points.length > 0 && homeZones().bad,
+  };
 }
 
-/** The edits for a save's photographs, and how many of their positions were kept off the map. */
-type Photos = Edit[] & { positionsLeftOff?: number; settingUnread?: boolean };
-const leftOff = (photos: Photos) => (photos.positionsLeftOff
+/** What the answer says of positions kept off the map. */
+const leftOff = (photos: Media) => (photos.positionsLeftOff
   ? { positionsLeftOff: photos.positionsLeftOff, ...(photos.settingUnread ? { positionsLeftOffWhy: 'config' } : {}) }
   : {});
 
@@ -227,7 +273,9 @@ async function coordsEdit(trip: string, slug: string, points: Point[]): Promise<
 
 async function commit(edits: Edit[], message: string, author?: Author, extra: Record<string, unknown> = {}) {
   try {
-    return json({ ...(await getStore().write(edits, message, author)), ...extra });
+    const saved = await getStore().write(edits, message, author);
+    if (edits.some((e) => VIDEO_PART_PATH.test(e.path))) await showLocally();
+    return json({ ...saved, ...extra });
   } catch (e) {
     if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
     const msg = (e as Error).message;
@@ -288,7 +336,7 @@ export const create: APIRoute = async ({ request }) => {
   try {
     const countries = !hasPosition(input?.location) && !hasPosition(input?.photos) ? []
       : tripEdit ? readTrip(tripEdit.text!).countries ?? [] : await countriesOf(trip);
-    photos = await photoEdits(input?.photos, trip, slug, newBody, countries);
+    photos = await mediaEdits(input?.photos, { trip, slug, body: newBody, was: '', countries });
     meters = metersLine(input?.meters);
     location = locationLine(homeSafe(input?.location, { countries }));
     arrivedBy = wayLine(input?.arrivedBy);
@@ -313,12 +361,10 @@ export const create: APIRoute = async ({ request }) => {
   ].join('\n');
   const path = `src/content/entries/${trip}/${slug}.mdx`;
   const text = joinEntry(head, newBody, checked.components);
-  const n = photos.filter((e) => e.staged).length;
-  const what = n ? ` (+${n} ${n === 1 ? 'photo' : 'photos'})` : '';
   const message = tripEdit
-    ? `New trip ${trip}, with its first entry: “${title}”${what}`
-    : `New entry ${trip}/${slug}: “${title}”${what}`;
-  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos], message, user?.author, leftOff(photos));
+    ? `New trip ${trip}, with its first entry: “${title}”${photos.note}`
+    : `New entry ${trip}/${slug}: “${title}”${photos.note}`;
+  const res = await commit([...(tripEdit ? [tripEdit] : []), { path, text, baseVersion: null }, ...photos.edits], message, user?.author, leftOff(photos));
   if (res.status !== 200) return res;
   return json({ ...(await res.json()), path, href: `/admin/entry/${trip}/${slug}` });
 };

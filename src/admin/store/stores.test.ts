@@ -21,6 +21,7 @@ const CLIP = `${DIR}/01-traffic-clip.mp4`;
 const PART = `${PARTS}/01-traffic.mp4.p01`;
 const PART2 = `${PARTS}/01-traffic.mp4.p02`;
 const PAGE = 'src/content/pictures/hanoi.mdx';
+const REEL = 'src/content/reels/vietnam.json';
 
 const add = (path: string, staged = TOKEN): Edit => ({ path, staged, baseVersion: null });
 const gone = (path: string): Edit => ({ path, remove: true, baseVersion: null });
@@ -45,11 +46,16 @@ test('a video’s files are only ever added whole, never written as text or over
   assert.throws(() => editKind({ ...add(PART), staged: 'nope' }));
 });
 
-test('only a video’s files and published comments can be removed', () => {
+test('only a video’s files, published comments and a trip’s reel can be removed', () => {
   assert.equal(editKind(gone(CLIP)), 'remove');
   assert.equal(editKind(gone(PART)), 'remove');
   assert.equal(editKind({ path: 'src/content/comments/a/b/c.json', remove: true, baseVersion: 'v1' }), 'remove');
-  for (const p of [STILL, PAGE, 'src/content/comments/a/b/c.json', `${PARTS}/01-traffic.mp4`]) assert.throws(() => editKind(gone(p)), Error, p);
+  assert.equal(editKind({ path: REEL, remove: true, baseVersion: 'v1' }), 'remove');
+  for (const p of [STILL, PAGE, 'src/content/comments/a/b/c.json', `${PARTS}/01-traffic.mp4`, REEL]) assert.throws(() => editKind(gone(p)), Error, p);
+  for (const p of [
+    PAGE, 'src/content/trips/vietnam.mdx', 'src/content/reels/a/b.json', 'src/content/reels/../a.json', 'src/content/reels/A.json',
+    'src/content/reels/a.mdx', 'src/content/instagram/posts.json', `${REEL}\n`,
+  ]) assert.throws(() => editKind({ path: p, remove: true, baseVersion: 'v1' }), Error, p);
   assert.throws(() => editKind({ ...gone(CLIP), staged: TOKEN }));
   assert.throws(() => editKind({ ...gone(CLIP), text: '' }));
   assert.throws(() => editKind({ ...gone(CLIP), baseVersion: 'v1' }));

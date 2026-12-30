@@ -48,7 +48,7 @@ function FocusPad({ shot, shape, onFocus, onLength }: {
   const crop = ratio && !shot.whole ? cropOf(ratio, shape, shot.focus) : null;
   return (
     <div
-      ref={box} className="re-pad" role="group" aria-labelledby="re-pad-l" onClick={put} onKeyDown={arrows}
+      ref={box} className="re-pad" role="group" aria-labelledby="re-pad-l" aria-describedby="re-pad-h" onClick={put} onKeyDown={arrows}
       // A mouse can drag the point too. A finger can't: a drag there is the page being scrolled.
       onPointerMove={(e) => { if (e.pointerType === 'mouse' && e.buttons === 1) put(e); }}
     >
@@ -151,6 +151,7 @@ export function ShotPanel({
         <div className="re-shot__cols">
           <div className="re-shot__pic">
             <span className="ad-label" id="re-pad-l">Tap what should stay in view</span>
+            <p className="ad-hint re-shot__hint" id="re-pad-h">The words keep clear of it.</p>
             <FocusPad key={shot.video ?? shot.src} shot={shot} shape={shape} onFocus={(focus) => onChange({ focus })} onLength={(secs) => setLength({ video: shot.video!, secs })} />
             <Check label={`Show the whole ${what}`} checked={shot.whole} onChange={(e) => onChange({ whole: e.target.checked })} />
             {shot.whole ? <p className="ad-hint re-shot__hint">Where its shape isn’t the screen’s, it stands on a soft copy of itself.</p> : null}

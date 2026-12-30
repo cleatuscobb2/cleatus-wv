@@ -181,6 +181,7 @@ reel**. Nothing leaves the site to make one, and it costs nothing.
 - It can use anything the trip already shows: photos and videos from its entries, its
   pictures, and its Instagram posts. A draft's are left out until it is published. Add a
   new photo to an entry first, then to the reel.
+- Tap a face in a shot and the words keep clear of it.
 - Saving makes two videos, one for phones and one for laptops, about 4 MB each, and
   publishes them. The page shows the new reel when the site has rebuilt, a few minutes later.
 - Saving again replaces the old videos. **Remove the reel** takes them off and puts the

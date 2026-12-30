@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES } from '../../reel.ts';
-import { CLOSEST, WHOLE_FILLS, closeAt, drift, inView, pieceNeeded, sameShape, sizeFor, wholeAt, within, type Box } from './framing.ts';
+import { CLOSEST, WHOLE_FILLS, closeAt, drift, inView, pieceNeeded, pointDown, sameShape, sizeFor, wholeAt, within, wordsGoHigh, type Box } from './framing.ts';
 
 const near = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const { tall, wide } = SHAPES;
@@ -70,4 +70,36 @@ test('a picture shown whole is never cut, keeps its shape, and sits above the wo
   near(film.h, tall.h * WHOLE_FILLS); near(film.y, tall.h - film.y - film.h);
   assert.ok(sameShape({ w: 3000, h: 4000 }, tall) && !sameShape({ w: 720, h: 1280 }, tall));
   assert.ok(sameShape({ w: 1280, h: 720 }, wide) && sameShape({ w: 2500, h: 1406 }, wide) && !sameShape(upright, wide) && !sameShape({ w: 1500, h: 1000 }, wide));
+});
+
+/** The shapes photographs and videos come in, and one odd long one of each. */
+const SHAPED = [[4, 3], [3, 4], [3, 2], [2, 3], [16, 9], [9, 16], [1, 1], [21, 9], [1, 2]].map(([w, h]) => ({ w: w * 200, h: h * 200 }));
+
+test('the middle, which a shot has until it is tapped, leaves the words low', () => {
+  for (const screen of [tall, wide]) for (const pic of SHAPED) for (const whole of [false, true]) {
+    assert.equal(wordsGoHigh({ focus: [0.5, 0.5], whole }, pic, screen), false, JSON.stringify([screen, pic, whole]));
+    assert.equal(wordsGoHigh({ focus: [0.5, 0.2], whole }, pic, screen), false);
+  }
+});
+
+test('what is low in the frame sends the words up, and what the frame has moved to the middle does not', () => {
+  assert.equal(wordsGoHigh({ focus: [0.3, 0.75], whole: false }, { w: 1574, h: 1582 }, tall), true);
+  near(pointDown({ focus: [0.3, 0.75], whole: false }, { w: 1574, h: 1582 }, tall), 0.75, 0.001);
+  // The wide cut shows only a part of the same photo, with the face in the middle of it, until the face is at the photo's very foot.
+  near(pointDown({ focus: [0.3, 0.7], whole: false }, { w: 1574, h: 1582 }, wide), 0.5);
+  assert.equal(wordsGoHigh({ focus: [0.3, 0.7], whole: false }, { w: 1574, h: 1582 }, wide), false);
+  assert.equal(wordsGoHigh({ focus: [0.3, 0.9], whole: false }, { w: 1574, h: 1582 }, wide), true);
+  // A wide photo shown whole on the tall cut stands high, so only what is near its foot is low.
+  assert.equal(wordsGoHigh({ focus: [0.5, 0.6], whole: true }, land, tall), false);
+  assert.equal(wordsGoHigh({ focus: [0.5, 0.9], whole: true }, land, tall), true);
+});
+
+test('the point is never lower while the shot moves than where it is judged to be', () => {
+  for (const screen of [tall, wide]) for (const pic of SHAPED) for (const y of [0.5, 0.55, 0.62, 0.7, 0.85, 1]) for (const close of [1, 1.04, 1.12, CLOSEST]) {
+    const seen = inView(pic, screen, [0.5, y], close);
+    assert.ok((y - seen.y) / seen.h <= pointDown({ focus: [0.5, y], whole: false }, pic, screen) + 1e-9);
+    if (sameShape(pic, screen)) continue;
+    const card = wholeAt(pic, screen, close, CLOSEST);
+    assert.ok((card.y + y * card.h) / screen.h <= pointDown({ focus: [0.5, y], whole: true }, pic, screen) + 1e-9);
+  }
 });

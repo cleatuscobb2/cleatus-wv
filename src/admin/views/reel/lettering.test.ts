@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIMITS, SHAPES } from '../../reel.ts';
+import { pointDown, wordsGoHigh } from './framing.ts';
 import { needsMore, rowsOf, setWords } from './lettering.ts';
 
 /** Every letter 0.7 as wide as it is high, which is about what the wide letters are. */
@@ -31,7 +32,7 @@ test('whatever the words, they stay inside the edges of both shapes, one line un
     { text: longest(LIMITS.title), small: '', big: true }, { text: longest(LIMITS.words), small: 'x'.repeat(LIMITS.small), big: false },
     { text: 'Hanoi', small: '', big: false }, { text: '', small: '25 Dec', big: false },
   ]) {
-    const rows = rowsOf(w, screen, measure);
+    const rows = rowsOf({ ...w, high: false }, screen, measure);
     assert.ok(rows.length);
     rows.forEach((r, i) => {
       assert.ok(r.x >= 40 && r.y <= screen.h - 50 && r.y - r.size > screen.h * 0.3, JSON.stringify(r));
@@ -47,13 +48,53 @@ test('the words stay clear of the Pause button, on every screen a cut is shown o
     const dot = screen.w / page; // the button's size is in the page's dots, and the words are in the film's
     const button = { left: screen.w - 116 * dot, top: screen.h - 60 * dot };
     for (const text of ['Hanoi', 'Hanoi by the sea and back', wordy.slice(0, LIMITS.words), wordy.slice(0, LIMITS.title)]) for (const big of [true, false]) for (const small of ['', '25 December 2026']) {
-      for (const r of rowsOf({ text, small, big }, screen, measure)) {
+      for (const r of [false, true].flatMap((high) => rowsOf({ text, small, big, high }, screen, measure))) {
         const right = r.x + (r.small ? r.text.length * 0.62 : measure(r.text)) * r.size;
         const foot = r.y + r.size * 0.1;
         assert.ok(right <= button.left || foot <= button.top, `${page}: ${JSON.stringify(r)}`);
       }
     }
   }
+});
+
+/** What the page may take off the top of each cut (TripReel.astro), in the cut's own dots. */
+const CROPPED = { tall: 134, wide: 82 };
+
+test('words that stand high are the same words, clear of what the page takes off the top', () => {
+  for (const shape of ['tall', 'wide'] as const) for (const w of [
+    { text: 'Vietnam! Here we ngo!', small: '', big: true }, { text: 'Wadi Rum and '.repeat(9).slice(0, LIMITS.title), small: '', big: true },
+    { text: 'Hanoi by the sea and back', small: '25 Dec', big: false }, { text: '', small: '25 Dec', big: false },
+  ]) {
+    const [low, high] = [false, true].map((up) => rowsOf({ ...w, high: up }, SHAPES[shape], measure));
+    const moved = low[0].y - high[0].y;
+    assert.ok(moved > 100);
+    high.forEach((r, i) => {
+      assert.deepEqual({ ...r, y: 0 }, { ...low[i], y: 0 });
+      assert.ok(Math.abs(low[i].y - r.y - moved) < 1e-6);
+    });
+    assert.ok(high[0].y - high[0].size * 0.7 >= CROPPED[shape] + 20, `${shape}: ${high[0].y}`);
+  }
+  assert.deepEqual(rowsOf({ text: '', small: '', big: false, high: true }, SHAPES.tall, measure), []);
+});
+
+test('a face tapped where the words would be sends them up, and they are clear of it there', () => {
+  const pics = [[4, 3], [3, 4], [16, 9], [9, 16], [1, 1]].map(([w, h]) => ({ w: w * 200, h: h * 200 }));
+  let sent = 0;
+  for (const screen of [SHAPES.tall, SHAPES.wide]) for (const pic of pics) for (const whole of [false, true]) for (const w of [
+    { text: 'Vietnam! Here we ngo!', small: '', big: true }, { text: 'Pakistan, K2 base camp and a long way home through all Asia', small: '', big: true },
+    { text: 'Hanoi by the sea and back', small: '25 Dec', big: false },
+  ]) for (let y = 0; y <= 1; y += 0.01) {
+    const shot = { focus: [0.5, y] as const, whole };
+    const covers = (high: boolean) => {
+      const rows = rowsOf({ ...w, high }, screen, measure);
+      const at = pointDown(shot, pic, screen) * screen.h;
+      return at > rows[0].y - rows[0].size * 0.7 && at < rows.at(-1)!.y + rows.at(-1)!.size * 0.2;
+    };
+    const high = wordsGoHigh(shot, pic, screen);
+    if (covers(false)) { assert.equal(high, true, JSON.stringify([screen, pic, w.text, shot])); sent++; }
+    if (high) assert.equal(covers(true), false, JSON.stringify([screen, pic, w.text, shot]));
+  }
+  assert.ok(sent > 500, String(sent));
 });
 
 test('the further letters are only fetched for words that have them', () => {

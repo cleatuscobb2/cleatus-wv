@@ -4,16 +4,39 @@ import { sizeFor, type Box, type Size } from './framing.ts';
 
 const SHORT_OF_MEMORY = 'This browser is short of memory. Close other tabs and try again.';
 
-/** Fetches a photograph as it is stored. `name` is what to call it if it can't be had ("Shot 3’s photo"). */
-export async function fetchPicture(src: string, name: string, signal?: AbortSignal): Promise<Blob> {
+/** Lets `most` pieces of work go on at once. The others wait their turn, in the order they were asked for. */
+export function gate(most: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let free = most;
+  const line: (() => void)[] = [];
+  return async (work) => {
+    if (free) free--; else await new Promise<void>((ok) => { line.push(ok); });
+    try { return await work(); } finally {
+      const next = line.shift();
+      if (next) next(); else free++;
+    }
+  };
+}
+
+/**
+ * How many seconds the preview waits before it asks again for what it couldn't have, after so many
+ * tries. A photo added a moment ago is on the site once the site has rebuilt, which takes minutes.
+ */
+export const nextTry = (tries: number) => Math.min(60, 10 * 2 ** Math.max(0, tries));
+
+/**
+ * Fetches a photograph as it is stored. `name` is what to call it if it can't be had ("Shot 3’s photo").
+ * `again` is for one that couldn't be had before: the browser is not to answer from memory.
+ */
+export async function fetchPicture(src: string, name: string, signal?: AbortSignal, again = false): Promise<Blob> {
   const lost = () => new ReelError(`${name} couldn’t be fetched. Check the connection and try again.`);
+  if (signal?.aborted) throw lost();
   const stop = new AbortController();
   const onStop = () => stop.abort();
   signal?.addEventListener('abort', onStop, { once: true });
   try {
     return await inTime((async () => {
-      const got = await fetch(src, { signal: stop.signal }).catch(() => { throw lost(); });
-      if (got.status === 404) throw new ReelError(`${name} isn’t on the site any more. Swap it for another.`);
+      const got = await fetch(src, { signal: stop.signal, ...(again ? { cache: 'no-cache' } : {}) }).catch(() => { throw lost(); });
+      if (got.status === 404) throw new ReelError(`${name} isn’t on the site. One added just now is there in a few minutes. If it wasn’t, swap it for another.`);
       if (!got.ok) throw lost();
       return got.blob().catch(() => { throw lost(); });
     })(), 45, lost);

@@ -33,13 +33,20 @@ export function mediabunny(): Promise<typeof import('mediabunny')> {
 /** Frames read ahead of the one on show. */
 const AHEAD = 4;
 
-/** Opens a video on the site. `name` is what to call it if that can't be done ("Shot 3’s video"). */
-export async function openFilm(src: string, name: string): Promise<Film> {
+/** Said to whoever was waiting for a frame of a shot that is no longer wanted. Nothing is wrong with the video. */
+export class PutAway extends ReelError {}
+
+/**
+ * Opens a video on the site. `name` is what to call it if that can't be done ("Shot 3’s video").
+ * `again` is for one that couldn't be had before: the browser is not to answer from memory.
+ */
+export async function openFilm(src: string, name: string, again = false): Promise<Film> {
   if (typeof VideoDecoder === 'undefined') throw new ReelError('This browser can’t open the videos in a reel. Try the phone’s main browser, up to date, or the laptop.');
   const { CanvasSink, Input, MP4, QTFF, UrlSource } = await mediabunny();
   const input: Input = new Input({
     formats: [MP4, QTFF],
     source: new UrlSource(src, {
+      ...(again ? { requestInit: { cache: 'no-cache' as const } } : {}),
       // Left to itself it tries again for ever, and somebody would be left waiting for a video that isn't there.
       getRetryDelay: (tries) => (tries > 3 ? null : tries * 0.5),
       // Room for the longest video the site has, in case a server only gives a file whole.
@@ -60,7 +67,7 @@ export async function openFilm(src: string, name: string): Promise<Film> {
       })(), 45, unread) as [InputVideoTrack | null, number, number];
     } catch (e) {
       // Worth telling apart: one is mended by trying again, the other only by another video.
-      if (String(e).includes(': 404')) throw new ReelError(`${name} isn’t on the site any more. Swap it for another.`);
+      if (String(e).includes(': 404')) throw new ReelError(`${name} isn’t on the site. One added just now is there in a few minutes. If it wasn’t, swap it for another.`);
       throw unread();
     }
     if (!track || !(secs > 0) || !(await track.canDecode())) throw new ReelError(`${name} is a kind this browser can’t open. Swap it for another.`);
@@ -106,7 +113,7 @@ export class Reading {
         const frame = this.pick(this.from + secs);
         if (frame) return frame;
         await new Promise<void>((ok) => { this.waiting.push(ok); });
-        if (go !== this.go) throw new ReelError(`${this.name} was put away.`);
+        if (go !== this.go) throw new PutAway(`${this.name} was put away.`);
       }
     })(), 30, () => new ReelError(`${this.name} stopped coming. Check the connection and try again.`));
   }

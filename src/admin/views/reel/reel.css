@@ -45,6 +45,11 @@ html:has(.re-screen--wide) { scroll-padding-top: calc((100vw - 2 * clamp(1rem, 3
 .re-screen .ad-seg { flex-wrap: nowrap; }
 .re-play { min-width: 6.5rem; }
 .re-time { font-size: 0.8125rem; color: var(--an-muted); white-space: nowrap; }
+/* It comes and goes under the time and takes no room of its own, so that saying it moves nothing. */
+.re-when { position: relative; line-height: 1.35; }
+.re-wait { position: absolute; top: 100%; left: 0; font-size: 0.75rem; color: var(--an-text); white-space: nowrap; }
+/* On the narrowest phones the time is on a row by itself, with nothing beside it to be shorter than. */
+@media (max-width: 379.98px) { .re-screen--wide .re-when { padding-bottom: 0.9rem; } .re-screen--wide .re-wait { top: auto; bottom: 0; } }
 
 /* ---- The shots ---- */
 .re-total { font-size: 0.8125rem; color: var(--an-muted); }

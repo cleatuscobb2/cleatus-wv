@@ -113,7 +113,8 @@ export function followSpot(spot: Spot, text: string, cursor?: number): Spot {
     head = most - tail;
   }
   const at = spot.at <= head ? spot.at : spot.at >= was.length - tail ? spot.at + text.length - was.length : text.length - tail;
-  return { ...spot, at, text };
+  // With the words before it gone, there is no sentence left there to finish.
+  return { at, text, ending: spot.ending && !!lineBefore(text, at).trim() };
 }
 
 /** The same place once the entry's address, and so the photo paths in its text, have changed (`retarget`). */
@@ -141,18 +142,44 @@ export function putIn(spot: Spot, line: string, cursor: { start: number; end: nu
   const to = v.length - v.slice(at).trimStart().length;
   let from = v.slice(0, at).trimEnd().length;
   const here = cursor.start >= from && cursor.end <= to;
-  // On a line with words: the photo goes under it. On a new line: the photo goes above, and they have a line of their own.
+  // At the end of a line: the photo goes under it. At the start of one: above it. On an empty one: above, and they keep a line of their own.
   const sentence = here && typing && !!lineBefore(v, cursor.end).trim();
-  const newLine = here && typing && !sentence;
+  const startOfLine = here && typing && !sentence && !!restOfLine(v, cursor.end).trim();
+  const newLine = here && typing && !sentence && !startOfLine;
   if (sentence) from = cursor.end;
 
   const put = `${from ? '\n\n' : ''}${line}${newLine ? '\n\n' : ''}${to < v.length ? '\n\n' : newLine ? '' : '\n'}`;
   const after = from + (from ? 2 : 0) + line.length;
   const moved = (p: number) => (p <= from ? p : p >= to ? p + put.length - (to - from) : after);
-  let [start, end] = sentence ? [cursor.start, cursor.end] : newLine ? [after + 2, after + 2] : here ? [after, after] : [moved(cursor.start), moved(cursor.end)];
+  let [start, end] = sentence ? [cursor.start, cursor.end] : newLine ? [after + 2, after + 2] : startOfLine ? [moved(to), moved(to)] : here ? [after, after] : [moved(cursor.start), moved(cursor.end)];
   // Words selected on both sides of it: let go of, or the next key would take the new line away with them.
   if (start < after && end > from && !sentence) start = end;
   return { from, to, put, start, end, spot: spotAt(v.slice(0, from) + put + v.slice(to), after) };
+}
+
+/** A place held for files on their way: those chosen together share one, and follow one another there. */
+export interface Held {
+  spot: Spot;
+  /** The text as it stood when they were chosen, with only what has arrived since: anything more has been written meanwhile. */
+  text: string;
+}
+export const holdAt = (text: string, at: number): Held => ({ spot: spotAt(text, at), text });
+
+/**
+ * A photo or video for `place` is up: where its line goes in the text box (`putIn`), with every
+ * place still held, in the order they were chosen, moved along. A file with no place goes in last.
+ */
+export function arrive(places: Held[], place: Held | undefined, line: string, box: { text: string; start: number; end: number; focused: boolean }): Put {
+  const next = putIn(place?.spot ?? spotAt(box.text, box.text.length), line, box, box.focused && !!place && place.text !== box.text);
+  const text = next.spot.text;
+  const turn = place ? places.indexOf(place) : places.length;
+  places.forEach((p, i) => {
+    // One chosen later for the same gap comes after this one.
+    const after = i > turn && p.spot.at >= next.from && p.spot.at <= next.to;
+    p.spot = p === place || after ? next.spot : followSpot(p.spot, text);
+    if (p.text === box.text) p.text = text;
+  });
+  return next;
 }
 
 /* ---- photo sizes ------------------------------------------------------------------------- */

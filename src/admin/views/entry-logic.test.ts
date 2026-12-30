@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
-  PHOTO_SIZES, conflictNote, flashFor, followSpot, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, putIn, readFlash, resize,
-  retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
-  type NewTrip, type ReviewFacts, type Spot,
+  PHOTO_SIZES, arrive, conflictNote, flashFor, followSpot, holdAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, putIn, readFlash, resize,
+  retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
+  type NewTrip, type ReviewFacts, type Held,
 } from './entry-logic.ts';
 
 // ---- web addresses -----------------------------------------------------------------------
@@ -121,8 +121,7 @@ function writing(shown: string) {
   const [a, b, c] = shown.split('|');
   let text = [a, b, c ?? ''].join('');
   let [start, end] = [a.length, a.length + (c == null ? 0 : b.length)];
-  interface Place { spot: Spot; text: string }
-  const places: Place[] = [];
+  const places: Held[] = [];
   const follow = (cursor?: number) => { for (const p of places) p.spot = followSpot(p.spot, text, cursor); };
   const box = {
     show: () => (start === end ? `${text.slice(0, start)}|${text.slice(start)}` : `${text.slice(0, start)}|${text.slice(start, end)}|${text.slice(end)}`),
@@ -132,17 +131,15 @@ function writing(shown: string) {
       return box;
     },
     erase(n: number) { for (; n; n--) { text = text.slice(0, end - 1) + text.slice(end); start = end = end - 1; follow(end); } return box; },
-    choose(): Place { const p = { spot: spotAt(text, end), text }; places.push(p); return p; },
-    arrive(p: Place, line: string, focused = true) {
-      const next = putIn(p.spot, line, { start, end }, focused && p.text !== text);
+    choose(): Held { const p = holdAt(text, end); places.push(p); return p; },
+    arrive(p: Held, line: string, focused = true) {
+      const next = arrive(places, p, line, { text, start, end, focused });
       text = text.slice(0, next.from) + next.put + text.slice(next.to);
       [start, end] = [next.start, next.end];
-      p.text = text; p.spot = next.spot;
-      assert.equal(next.spot.text, text);
-      follow();
+      for (const held of places) assert.equal(held.spot.text, text);
       return box;
     },
-    address(from: string, to: string) { for (const p of places) p.spot = retargetSpot(p.spot, from, to); text = retarget(text, from, to); start = end = text.length; return box; },
+    address(from: string, to: string) { for (const p of places) { p.spot = retargetSpot(p.spot, from, to); p.text = retarget(p.text, from, to); } text = retarget(text, from, to); start = end = text.length; return box; },
   };
   return box;
 }
@@ -193,6 +190,31 @@ test('pressing Enter while it uploads loses nothing: the video goes above the ne
   box = writing('One.|');
   p = box.choose();
   assert.equal(box.arrive(p, V).type('\n\nTwo').arrive(p, W).type('.').show(), `One.\n\n${V}\n\n${W}\n\nTwo.|\n`);
+});
+
+test('three chosen together, with a new line begun after the first', () => {
+  const X = '<Photo src="/photos/t/s/03-c.jpg" caption="" />';
+  const box = writing('One.|');
+  const p = box.choose();
+  box.arrive(p, V).type('\n\n').arrive(p, W).arrive(p, X).type('Two.');
+  assert.equal(box.show(), `One.\n\n${V}\n\n${W}\n\n${X}\n\nTwo.|`);
+});
+
+test('two lots chosen for the same place go in the order they were chosen, whichever is up first', () => {
+  for (const turned of [false, true]) {
+    const box = writing('One.|\n\nTwo.');
+    const a = box.choose();
+    const b = box.choose();
+    if (turned) box.arrive(b, W).arrive(a, V); else box.arrive(a, V).arrive(b, W);
+    assert.equal(box.show(), `One.\n\n${V}\n\n${W}|\n\nTwo.`);
+  }
+});
+
+test('deleting the paragraph a video was chosen in leaves it where that was', () => {
+  const spot = holdAt('Up.\n\nGone now.\n\nDown.', 'Up.\n\nGone now.'.length).spot;
+  const put = putIn(followSpot(spot, 'Up.\n\nDown.', 5), V, { start: 5, end: 5 }, true);
+  assert.equal(put.spot.text, `Up.\n\n${V}\n\nDown.`);
+  assert.equal(put.spot.text.slice(put.start), 'Down.');
 });
 
 test('a video chosen on an empty line goes there, above what is written next', () => {

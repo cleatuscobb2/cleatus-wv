@@ -1,0 +1,94 @@
+/**
+ * A trip's reel, as the site is built: read from src/content/reels/<trip>.json, and shown only
+ * when everything it needs is there. The build has joined its videos by then
+ * (scripts/join-video.ts).
+ *
+ * Whatever is wrong with a reel, the trip's page is the one it was without it, and the build goes
+ * on, with a warning that says why.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import type { Loader } from 'astro/loaders';
+import { cleanJpeg } from '../admin/jpeg.ts';
+import { SHAPES, type Shape } from '../admin/reel.ts';
+import { videoPaths } from '../admin/video-rules.ts';
+
+export const REELS = 'src/content/reels';
+
+/**
+ * Reads the reels into their collection. Astro's own loader for a folder stops the build at a file
+ * it can't make out, or that isn't the shape it should be; this one leaves that file out.
+ */
+export function reelsLoader(root = process.cwd()): Loader {
+  const dir = resolve(root, REELS);
+  return {
+    name: 'reels',
+    async load({ store, parseData, logger, watcher }) {
+      const read = async () => {
+        store.clear();
+        for (const name of existsSync(dir) ? readdirSync(dir).sort() : []) {
+          if (!name.endsWith('.json')) continue;
+          const id = basename(name, '.json');
+          try {
+            store.set({ id, data: await parseData({ id, data: JSON.parse(readFileSync(join(dir, name), 'utf8')) }) });
+          } catch (e) {
+            logger.warn(`${REELS}/${name} can’t be made out, so the trip keeps its photo: ${(e as Error).message.split('\n')[0]}`);
+          }
+        }
+      };
+      await read();
+      // On the laptop, a reel saved in the admin is there when the trip's page is next opened.
+      const again = (path: string) => { if (dirname(resolve(root, path)) === dir) void read(); };
+      for (const change of ['add', 'change', 'unlink'] as const) watcher?.on(change, again);
+    },
+  };
+}
+
+/** One cut, as the page needs it. */
+export interface ShownCut { src: string; still: string; w: number; h: number }
+export type ShownReel = Record<Shape, ShownCut>;
+
+/** What a trip's page shows of its reel, or null when it has none or any part of it is missing. */
+export function shownReel(trip: string, reel: Record<Shape, { src: string; still: string }> | undefined, root = process.cwd()): ShownReel | null {
+  if (!reel) return null;
+  try {
+    const cut = (shape: Shape): ShownCut => {
+      const { src, still } = reel[shape];
+      // The names a save gives them, and no other trip's: a file changed by hand can't put just anything here.
+      if (!new RegExp(`^/photos/reels/${trip}/\\d{2,3}-${shape}\\.jpg$`).test(still) || src !== videoPaths(still).src) throw new Error(`its ${shape} cut isn’t in its own folder`);
+      if (!existsSync(join(root, 'public', src))) throw new Error(`${src} isn’t there`);
+      const { width, height } = cleanJpeg(readFileSync(join(root, 'assets', still)));
+      const { w, h } = SHAPES[shape];
+      if (width !== w || height !== h) throw new Error(`${still} is ${width} by ${height}`);
+      return { src, still, w, h };
+    };
+    return { tall: cut('tall'), wide: cut('wide') };
+  } catch (e) {
+    console.warn(`reel: ${trip} keeps its photo, because ${(e as Error).message}`);
+    return null;
+  }
+}
+
+/**
+ * What is wrong with the reel on a finished page, for scripts/verify-build.ts. The page has to
+ * carry the still and hold its place, and may only name the videos: one that a browser would fetch
+ * as it reads the page is one every reader pays for before the page is up. `there` says whether
+ * the built site has a file.
+ */
+export function reelProblems(html: string, there: (path: string) => boolean): string[] {
+  const at = html.search(/<[a-z]+\b[^>]*\sdata-reel[\s=>]/);
+  if (at < 0) return [];
+  const problems: string[] = [];
+  const named = (attr: string) => html.slice(at).match(new RegExp(`^<[^>]*\\s${attr}="([^"]*)"`))?.[1] ?? '';
+  const videos = [named('data-tall'), named('data-wide')];
+  const picture = html.slice(at).match(/<picture\b[\s\S]*?<\/picture>/)?.[0] ?? '';
+  const stills = [...picture.matchAll(/\s(?:src|srcset)="([^"]*)"/g)].map((m) => m[1]);
+  for (const path of [...videos, ...stills]) if (!path || !there(path)) problems.push(`names a file of its reel that isn’t there: ${path || 'none'}`);
+  if (stills.length !== 2) problems.push('should have two stills for its reel');
+  const img = picture.match(/<img\b[^>]*>/)?.[0] ?? '';
+  if (!/\sloading="eager"/.test(img) || !/\sfetchpriority="high"/.test(img)) problems.push('doesn’t fetch its reel’s still first');
+  // The videos' own addresses, taken away with the two places they may be, must not be left anywhere else.
+  const elsewhere = html.replace(/\sdata-(?:tall|wide)="[^"]*"/g, '');
+  if (videos.some((v) => v && elsewhere.includes(v))) problems.push('would fetch its reel’s video before the page is up');
+  return problems;
+}

@@ -1,0 +1,119 @@
+---
+/**
+ * A trip's reel: about twenty silent seconds at the top of its page, where the photo would be.
+ *
+ * The still is all that comes with the page. It is the reel's first frame, it holds the reel's
+ * place, and it stays if anything goes wrong, so there is never a wait, a jump or a black box. The
+ * script below puts the video over it once the page is up: only the cut that fits the screen, only
+ * while it is in view, and not at all, until it is asked for, where the device asks for less motion
+ * or less data. Without JavaScript the still is a photo like any other, and there is no button.
+ *
+ * The styles are inline on purpose. A stylesheet of this component's would be put on every trip's
+ * page, and the ones without a reel are to stay as they were. They come first, so the reel has its
+ * size before it is drawn, and they go out as they are written, so what they are for is said here:
+ *
+ *   - The film takes most of the screen, and leaves the start of the page in sight below it.
+ *   - A screen much wider than it is tall (8/5 and up) would lose more than an eighth or so of every
+ *     picture. There the whole film is shown, with the dark either side of it.
+ *   - What does have to go goes mostly from the top (85%): the words are near the bottom.
+ *   - Both are a dot larger than the film, which seldom comes out at a whole number of them:
+ *     without it a hair of the still shows along the video's edge.
+ */
+import type { ShownReel } from '../lib/reel.ts';
+
+interface Props { reel: ShownReel }
+const { tall, wide } = Astro.props.reel;
+/** Phones held upright. The script asks the same question, so the still and the video are always the same cut. */
+const upright = '(max-width: 699.98px) and (orientation: portrait)';
+---
+
+<style is:inline>
+  .reel { background: var(--color-ink); }
+  .reel__film { position: relative; height: min(78svh, 56.25vw); margin-inline: auto; overflow: hidden; }
+  @media (max-width: 699.98px) and (orientation: portrait) {
+    .reel__film { height: min(78svh, 177.78vw); }
+  }
+  @media (min-aspect-ratio: 8/5) {
+    .reel__film { max-width: calc(78svh * 16 / 9); }
+  }
+  .reel__film :is(img, video) {
+    position: absolute; top: 0; left: 0; display: block; width: calc(100% + 1px); height: calc(100% + 1px); max-width: none; object-fit: cover; object-position: 50% 85%;
+  }
+  .reel__film video:not([data-on]) { opacity: 0; }
+  .reel__play {
+    position: absolute; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: 0.5rem;
+    min-width: 44px; min-height: 44px; padding: 0 1rem; border: 0; border-radius: 2px;
+    background: rgb(18 22 28 / 0.75); color: var(--color-snow); font-size: 0.9375rem; cursor: pointer;
+  }
+  .reel__play:hover { background: var(--color-ink); }
+  .reel__play[hidden] { display: none; }
+  @media print { .reel__play { display: none; } }
+</style>
+
+<div class="reel" role="group" aria-label="Trip reel" data-reel data-tall={tall.src} data-wide={wide.src} data-upright={upright}>
+  <div class="reel__film">
+    <picture>
+      <source media={upright} srcset={tall.still} width={tall.w} height={tall.h} />
+      <img src={wide.still} width={wide.w} height={wide.h} alt="" loading="eager" fetchpriority="high" decoding="async" />
+    </picture>
+    <button type="button" class="ui reel__play" hidden><span aria-hidden="true"></span> <span></span></button>
+  </div>
+</div>
+
+<script>
+  const reel = document.querySelector<HTMLElement>('[data-reel]');
+  const film = reel?.querySelector<HTMLElement>('.reel__film');
+  const button = reel?.querySelector('button');
+  if (reel && film && button) {
+    const [icon, word] = button.querySelectorAll('span');
+    const upright = matchMedia(reel.dataset.upright!);
+    const still = matchMedia('(prefers-reduced-motion: reduce)');
+    const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
+
+    /** Whether it should be moving, as the reader or their device has it. Off the screen it rests, and this stays as it was. */
+    let on = !still.matches && !saving;
+    let inView = false;
+    let video: HTMLVideoElement | null = null;
+
+    const stop = () => { on = false; show(); };
+    const drop = () => { video?.remove(); video?.removeAttribute('src'); video?.load(); video = null; };
+
+    /** The cut for the screen as it is now, over its still from its first frame. */
+    const make = () => {
+      const v = document.createElement('video');
+      v.muted = v.loop = v.playsInline = true;
+      v.setAttribute('muted', ''); // some phones only start by themselves a video that says so in its own words
+      v.setAttribute('aria-hidden', 'true');
+      v.tabIndex = -1;
+      v.addEventListener('playing', () => { v.dataset.on = ''; }, { once: true });
+      // The still is under it. Play tries again.
+      v.addEventListener('error', () => { if (v === video) { drop(); stop(); } });
+      v.src = upright.matches ? reel.dataset.tall! : reel.dataset.wide!;
+      film.insertBefore(v, button);
+      return v;
+    };
+
+    const show = () => {
+      icon.textContent = on ? '❚❚' : '▶';
+      word.textContent = on ? 'Pause' : 'Play';
+      if (!on || !inView || document.hidden) { video?.pause(); return; }
+      const v = (video ??= make());
+      // A phone saving its battery won't start a video by itself: the still stays, with Play.
+      v.play().catch((e: Error) => { if (v === video && e.name === 'NotAllowedError') stop(); });
+    };
+
+    const start = () => {
+      button.hidden = false;
+      button.addEventListener('click', () => { on = !on; show(); });
+      new IntersectionObserver((seen) => { inView = seen[seen.length - 1].isIntersecting; show(); }).observe(film);
+      document.addEventListener('visibilitychange', show);
+      // Come back to with the Back button, a page is as it was left, but its video has been stopped.
+      addEventListener('pageshow', show);
+      // Turned on its side, the phone gets the other cut, over the other still.
+      upright.addEventListener('change', () => { drop(); show(); });
+      still.addEventListener('change', () => { if (still.matches) stop(); });
+      show();
+    };
+    if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+  }
+</script>

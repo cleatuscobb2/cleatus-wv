@@ -192,6 +192,9 @@ with no reading says "Not rated yet" and has no needle; a trip with no place say
 are home). The map is drawn when the site is built (`src/lib/locator.ts`), so it
 costs no script and no tiles.
 
+**The trip reel (December 2026)** is the other thing that moves by itself, on the pages of the
+trips that have one: §11.
+
 ## 6. Checked against §6.4
 
 | Forbidden | Status |
@@ -199,7 +202,7 @@ costs no script and no tiles.
 | Cream + high-contrast serif + terracotta | Not present. Ground is `--snow` #EDF1F3, a cold pale grey-blue. No warm neutral anywhere; the only warm value in the system is `--headlamp`, used as a point accent. |
 | Numbered markers where content is not sequential | Day numbers appear **only** on the 2024 Karakoram trek, the one genuinely sequential run. Every other trip is marked by date. Trip cards are not numbered. |
 | Parallax, scroll-jacking, animated counters, gradient text | None. The only animation is the one-shot line draw. |
-| Full-viewport hero + centred text, every page | Hero is 52vh, on trip pages only, and the title sits **below** the image rather than floating over it. Entry pages open on type. |
+| Full-viewport hero + centred text, every page | Hero is 52vh, on trip pages only, and the title sits **below** the image rather than floating over it. Entry pages open on type. A trip with a reel (§11) opens on up to 78% of the screen's height, with the title still below it. |
 
 ### Self-critique — what I changed and why
 
@@ -350,3 +353,32 @@ still, so every page that knows nothing of video shows a photograph.
   at a photograph's sizes and with a photograph's caption. An upright one stops short of the
   screen's height, so its controls are in view. If there is no video to play, the still
   stands as a photograph. An entry's video is not on the map, as its photographs are not.
+
+## 11. The trip reel
+
+Andy asked for a trip's photos and videos as a short moving opener, so a trip catches a
+visitor in the first second (December 2026). It stands where the hero photo does, on the
+trips that have one. The design is in `docs/superpowers/specs/2026-12-30-trip-reel-design.md`;
+these are the rules the page keeps (`src/components/TripReel.astro`).
+
+- **The still is the page's, the video is extra.** The page carries only the reel's first
+  frame, asked for first, in a frame that already has its size. The video is made after the
+  page has loaded, is drawn over the still from the same frame, and shows only once it is
+  playing. So there is no wait and no jump, and if the video can't be had the still is a photo.
+- **One cut.** Tall on a phone held upright (under 700px wide), wide everywhere else. A
+  phone turned on its side changes to the other. Only the cut that fits is ever fetched.
+- **Most of the screen, not all of it:** 78% of its height, so the start of the page shows
+  below. The film fills the width where that costs about an eighth of the picture or less. On a
+  wide, low window the whole film stands in a band of ink, because cropping would cut faces and
+  the words. What a phone has to lose goes mostly from the top; the words are near the bottom.
+- **Motion can be stopped.** A Pause button, 44px, from the first moment it moves, by mouse or
+  keyboard. It rests off the screen and in a hidden tab. With "reduce motion" or a device
+  saving data nothing is fetched and nothing moves until **Play** is pressed, and a phone
+  that won't start a video by itself shows the same still and the same button.
+- **Silent.** A cut with a sound track is refused when it is saved.
+- **The words are pictures**, so nothing depends on them: the trip's heading, dates and
+  summary are on the page as they always were.
+- **Never a broken page.** A reel shows only when both videos and both stills are there and
+  the right shape. Otherwise the trip has the hero it had, byte for byte, and the build says
+  why. `scripts/verify-build.ts` checks each page with a reel: its files are there, its still
+  comes first, and no video would be fetched before the page is up.

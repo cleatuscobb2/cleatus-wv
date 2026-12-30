@@ -15,17 +15,21 @@
  *   - a public page loads React, inline or through any /_astro chunk it reaches
  *     (React draws the admin and nothing else), or the check can no longer see React
  *   - the analytics dev fixture reaches /_astro
+ *   - a trip's page breaks a promise about its reel: the still comes first, every file is
+ *     there, and the video's address is only named, so nobody pays for it before the page is up
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { closureOf, hasReact, jsRefs, staticImports } from '../src/admin/public-bundle.ts';
 import { FIXTURE_MARKER } from '../src/admin/analytics/dev/fixture.ts';
+import { reelProblems } from '../src/lib/reel.ts';
 
 const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
 const problems: string[] = []; // the admin reaching the static files
 const bundle: string[] = []; // React or the dev fixture reaching what public pages load
+const reels: string[] = []; // a trip's reel that would hold up its page, or isn't all there
 
 if (!existsSync(STATIC)) {
   console.error(`verify-build: ${STATIC} is missing — did the Vercel adapter run?`);
@@ -51,7 +55,7 @@ const expected = [
   '/admin', '/admin/curate', '/admin/verify', '/admin/trips', '/admin/trips/japan-2022',
   '/admin/entries', '/admin/entry/japan-2022/all-food-122822', '/api/admin/preview', '/api/admin/grammar', '/api/admin/position', '/api/admin/entry',
   '/admin/new', '/api/admin/new', '/api/admin/photo', '/api/admin/picture', '/api/admin/video', '/admin/places', '/api/admin/places', '/admin/analytics', '/api/admin/analytics', '/api/pulse', '/admin/readers', '/api/hit', '/admin/comments', '/api/admin/comments', '/api/comment',
-  '/api/admin/curate', '/api/admin/trip', '/api/auth/request', '/api/auth/verify', '/api/auth/signout',
+  '/api/admin/curate', '/api/admin/trip', '/api/admin/reel', '/api/auth/request', '/api/auth/verify', '/api/auth/signout',
 ];
 for (const path of expected) {
   // Rules that only apply on another host (the old vercel.app address, which
@@ -69,6 +73,7 @@ const htmlFiles = walk(STATIC).filter((f) => f.endsWith('.html'));
 for (const f of htmlFiles) {
   const html = readFileSync(f, 'utf8');
   if (html.includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
+  for (const p of reelProblems(html, (path) => existsSync(join(STATIC, path)))) reels.push(`${f} ${p}`);
   // A drawing worked out from no data is megabytes of "NaN" that every reader downloads and nobody sees.
   if (/\b(?:d|points|cx|cy|x|y|transform)="[^"]*NaN/.test(html)) problems.push(`${f} has a drawing with NaN in it`);
   // Attributes only: the Edit button's own script names /admin, and is meant to.
@@ -119,7 +124,8 @@ if (!pagesWithScripts) bundle.push('no public page loads an /_astro script: the 
 
 if (problems.length) console.error(`verify-build: the admin is exposed in the build:\n  ${problems.join('\n  ')}`);
 if (bundle.length) console.error(`verify-build: the public bundle check failed:\n  ${bundle.join('\n  ')}`);
-if (problems.length || bundle.length) process.exit(1);
+if (reels.length) console.error(`verify-build: a trip's reel isn't right:\n  ${reels.join('\n  ')}`);
+if (problems.length || bundle.length || reels.length) process.exit(1);
 console.log(`verify-build: React reaches none of the ${htmlFiles.length} public pages (${checked.size} scripts checked) ✓`);
 
 // The analytics island's initial JS (everything its entry imports statically, so not the

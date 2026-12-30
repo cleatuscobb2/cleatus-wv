@@ -323,7 +323,7 @@ function stands(day: number, id: string, more: Record<string, string> = {}) {
 const written = () => commits.at(-1)!.files.map((f) => ({ path: f.path, ...JSON.parse(f.content) }));
 /** The form on an entry's page, sent from a browser where one of you is signed in. */
 const asOwner = (more: Record<string, string>, headers: Record<string, string> = {}) =>
-  browser().send(1, 'Somebody else', { as: 'owner', ...more }, { cookie: signedIn, 'x-cleatus-admin': '1', ...headers });
+  browser().send(1, 'Somebody else', more, { cookie: signedIn, 'x-comment-as': 'owner', ...headers });
 /** Signed in as Beth: the made-up address is the one the site knows as Beth's. */
 const beth = { on: () => { process.env.BETH_EMAIL = 'someone@example.com'; }, off: () => { delete process.env.BETH_EMAIL; } };
 
@@ -359,14 +359,14 @@ test('nobody else can sign as one of you', async () => {
   const reply = { replyTo: '20261228-010203-abcd' };
   beth.on();
   try {
-    assert.equal(await outcome(browser().send(1, 'Beth', { as: 'owner', by: 'beth', ...reply })), 'signedout'); // not signed in
+    assert.equal(await outcome(browser().send(1, 'Beth', { by: 'beth', ...reply }, { 'x-comment-as': 'owner' })), 'signedout'); // not signed in
     assert.equal(await outcome(asOwner(reply, { cookie: `${signedIn}x` })), 'signedout'); // a made-up session
-    assert.equal(await outcome(asOwner(reply, { 'x-cleatus-admin': '' })), 'signedout'); // another site's form, sent from your browser
-    assert.equal((await asOwner(reply, { origin: 'https://elsewhere.example' })).status, 403);
+    assert.equal((await asOwner(reply, { origin: 'https://elsewhere.example' })).status, 403); // another site, from your browser
+    assert.equal(await outcome(asOwner(reply, { 'x-comment-as': '' })), 'sent'); // the plain form, from your browser: waits
     assert.equal(await outcome(browser().send(1, 'Beth', { by: 'beth', ...reply })), 'sent'); // the plain form: waits, with no mark
   } finally { beth.off(); }
   assert.equal(commits.length, 0);
-  assert.equal('by' in waiting()[0], false);
+  assert.deepEqual(waiting().map((c) => 'by' in c), [false, false]);
 });
 
 test('an address that is neither of yours never ends up as a name on the page', async () => {

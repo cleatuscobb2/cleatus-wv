@@ -68,7 +68,6 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     </div>
     <input type="hidden" name="entry" value={entry} />
     <input type="hidden" name="replyTo" value="" />
-    <input type="hidden" name="as" value="" />
     <input type="hidden" name="t" value="" />
     <label class="comments__field" data-for="reader">
       <span>Your name</span>
@@ -113,7 +112,6 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     var owner = false;
     function as(who) {
       owner = who === 'owner';
-      fields.as.value = owner ? 'owner' : '';
       fields.name.disabled = owner;
       form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== who; });
     }
@@ -184,7 +182,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
       send.disabled = true;
       say('Sending…');
       var headers = { accept: 'application/json' };
-      if (owner) headers['x-cleatus-admin'] = '1';
+      if (owner) headers['x-comment-as'] = 'owner';
       fetch(form.action, { method: 'POST', body: new FormData(form), headers: headers })
         .then(function (r) { return r.json().catch(function () { return { outcome: owner ? 'failed' : 'later' }; }); })
         .then(function (o) {

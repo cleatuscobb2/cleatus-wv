@@ -6,14 +6,17 @@
  * the page's small script (answers JSON, so the text survives an error).
  * Everything else is in comments.ts.
  *
- * With `as=owner` it is one of the two of you, writing from the page itself: signed
- * with your name from the session, never from the form, and on the site at once.
- * The form only sends that from a browser carrying the admin's mark, but the mark is
- * no key, so the session is checked here like any admin write.
+ * With the header `x-comment-as: owner` it is one of the two of you, writing from the
+ * page itself: signed with your name from the session, never from the form, and on the
+ * site at once. The page only sends that from a browser carrying the admin's mark, but
+ * the mark is no key, so the session is checked here. As with any admin write (guard.ts),
+ * it takes a matching Origin and a header another website's form cannot set. It is not
+ * the admin's own header because this one is named in the public pages, and that one in
+ * a public page is how scripts/verify-build.ts knows the admin has leaked.
  */
 import type { APIRoute } from 'astro';
 import { commentAs, submit, type Outcome } from '../comments.ts';
-import { guard, json, sameOrigin, userOf } from '../guard.ts';
+import { json, sameOrigin, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { ConflictError } from '../store/index.ts';
 import { readerOf } from '../trusted.ts';
@@ -22,7 +25,7 @@ export const prerender = false;
 
 /** `signedout`: the session is over, so it can't be signed. `gone`: the comment it answers was taken down. `failed`: GitHub said no. */
 async function fromOwner(request: Request, form: FormData, entry: string): Promise<Response> {
-  const user = HOSTED && !guard(request) ? userOf(request) : null;
+  const user = HOSTED ? userOf(request) : null;
   // An address that is neither's has no name to sign with, and must never sign with itself.
   if (!user?.who) return json({ outcome: 'signedout' }, 403);
   try {
@@ -42,7 +45,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const wantsJson = (request.headers.get('accept') ?? '').includes('application/json');
   const form = await request.formData().catch(() => null);
   const entry = String(form?.get('entry') ?? '');
-  if (form?.get('as') === 'owner') return fromOwner(request, form, entry);
+  if (form && request.headers.get('x-comment-as') === 'owner') return fromOwner(request, form, entry);
 
   let ip = '';
   try { ip = clientAddress; } catch { /* not available in every runtime */ }

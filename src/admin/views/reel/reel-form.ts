@@ -87,10 +87,18 @@ export const mediaOf = (shot: Pick<Shot, 'src' | 'video'>, media: readonly ReelM
 
 /* ---- the reel a trip starts with ---------------------------------------------------------- */
 
-/** A shot of `m` as a new one starts: its middle in view, and its place and day over it. */
+/**
+ * What a shot keeps in view until somebody taps it: a little above the middle. A laptop shows less
+ * than half the height of an upright photo, and about the middle of one it cut off more heads: of
+ * the upright photos in the reels the trips start with, this kept the most. It leaves the words
+ * where they were (./framing.ts).
+ */
+const MIDDLE: [number, number] = [0.5, 0.42];
+
+/** A shot of `m` as a new one starts, with its place and day over it. */
 function shotOf(m: ReelMedia, join: Join, secs: number): Shot {
   return {
-    src: m.src, ...(m.video ? { video: m.video, from: 0 } : {}), secs, focus: [0.5, 0.5], whole: false,
+    src: m.src, ...(m.video ? { video: m.video, from: 0 } : {}), secs, focus: [...MIDDLE], whole: false,
     words: shorten(m.place, LIMITS.words), small: shorten(dayWords(m.day), LIMITS.small), join,
   };
 }
@@ -175,10 +183,12 @@ export function moveShot(plan: ReelPlan, from: number, to: number): ReelPlan {
 
 /**
  * Another photo or video in a shot's place. Its place and day come with it, but not over words
- * somebody wrote; how long it is and how it comes in are the shot's own, and stay.
+ * somebody wrote; how long it is and how it comes in are the shot's own, and stay. Choosing the
+ * one it has already changes nothing.
  */
 export function swapShot(plan: ReelPlan, at: number, m: ReelMedia, media: readonly ReelMedia[]): ReelPlan {
   const was = plan.shots[at];
+  if (was.src === m.src && was.video === m.video) return plan;
   const old = mediaOf(was, media);
   const untouched = old ? shotOf(old, was.join, was.secs) : null;
   const now = shotOf(m, was.join, was.secs);
@@ -199,6 +209,10 @@ export function addShot(plan: ReelPlan, m: ReelMedia): ReelPlan {
 
 export const removeShot = (plan: ReelPlan, at: number): ReelPlan =>
   (canRemove(plan) ? withShots(plan, plan.shots.filter((_, i) => i !== at)) : plan);
+
+/** A shot taken out, back where it was, in the reel as it is by now: what was changed since stays changed. */
+export const putBackShot = (plan: ReelPlan, at: number, shot: Shot): ReelPlan =>
+  (canAdd(plan) ? withShots(plan, [...plan.shots.slice(0, at), shot, ...plan.shots.slice(at)]) : plan);
 
 /* ---- what stands in the way of a save ------------------------------------------------------ */
 

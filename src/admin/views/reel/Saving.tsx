@@ -3,7 +3,7 @@
  * stopped if it did. While it is making, Escape (or a phone's back button) asks before it stops
  * anything: the work behind it is minutes long.
  */
-import { Banner, Button, Dialog, Progress } from '../../ui/index.ts';
+import { Banner, Button, Dialog, Progress, TextButton } from '../../ui/index.ts';
 import type { Change } from '../editor/diff.ts';
 import { STEPS, type Along, type Failure, type Step } from './publish.ts';
 
@@ -18,13 +18,16 @@ const NAMES: Record<Step, string> = { tall: 'Making it for phones', wide: 'Makin
 /** In fives, so that a screen reader is told now and then and not all the time. */
 const fives = (done: number) => Math.floor(done * 20) * 5;
 
-export function Saving({ phase, hosted, facts, changes, onStart, onStop, onAsk, onClose, onReload }: {
+export function Saving({ phase, hosted, facts, changes, unseen, onLook, onStart, onStop, onAsk, onClose, onReload }: {
   phase: Phase;
   hosted: boolean;
   /** What is being saved: "10 shots, 20 seconds". */
   facts: string;
   /** What changes from the reel on the site; null when there is none yet. */
   changes: Change[] | null;
+  /** They haven't looked at the laptop's shape, which shows the least of an upright photo. */
+  unseen: boolean;
+  onLook(): void;
   onStart(): void;
   onStop(): void;
   onAsk(asking: boolean): void;
@@ -42,7 +45,7 @@ export function Saving({ phase, hosted, facts, changes, onStart, onStop, onAsk, 
       {phase.failure.again ? <Button variant="primary" onClick={onStart}>Try again</Button> : phase.failure.reload ? <Button variant="primary" onClick={onReload}>Reload the page</Button> : null}
     </>
   ) : making ? (
-    making.asking ? <><Button onClick={onStop}>Stop</Button><Button onClick={() => onAsk(false)}>Keep going</Button></>
+    making.asking && !publishing ? <><Button onClick={onStop}>Stop</Button><Button onClick={() => onAsk(false)}>Keep going</Button></>
       : <Button disabled={publishing} onClick={onStop}>Stop</Button>
   ) : <><Button onClick={onClose}>Keep editing</Button><Button variant="primary" onClick={onStart}>{save}</Button></>;
 
@@ -66,6 +69,12 @@ export function Saving({ phase, hosted, facts, changes, onStart, onStop, onAsk, 
                 </li>
               ))}
             </ul>
+          ) : null}
+          {unseen ? (
+            <p>
+              You haven’t looked at it as a laptop shows it. A wide screen cuts the top and bottom off an upright photo, heads among them.{' '}
+              <TextButton onClick={onLook}>Look at it first</TextButton>
+            </p>
           ) : null}
           <p className="ad-muted">It is made here, once for phones and once for laptops. That can take a few minutes, so keep this page open until it’s done.</p>
         </div>

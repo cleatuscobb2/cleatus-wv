@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIMITS, readPlan, reelSecs, timeline, type ReelMedia, type ReelPlan } from '../../reel.ts';
 import {
-  SHOTS, addShot, cropOf, dayWords, draftText, footLine, groupMedia, moveShot, playable, problems, readDraft, readSaved, removeShot, reviewChanges,
+  SHOTS, addShot, cropOf, dayWords, draftText, footLine, groupMedia, moveShot, playable, problems, putBackShot, readDraft, readSaved, removeShot, reviewChanges,
   same, stillAt, suggest, swapShot, wholeSecs,
 } from './reel-form.ts';
 
@@ -136,7 +136,7 @@ test('another photo brings its own place and date, but never over words somebody
   const moved = { ...plan, shots: plan.shots.map((s, i) => (i === 1 ? { ...s, focus: [0.2, 0.9] as [number, number], whole: true, secs: 2.2, join: 'cut' as const } : s)) };
   const swapped = swapShot(moved, 1, to, MEDIA).shots[1];
   assert.deepEqual([swapped.src, swapped.words, swapped.small], [to.src, 'Place 3', '3 Dec 2026']);
-  assert.deepEqual([swapped.focus, swapped.whole], [[0.5, 0.5], false], 'the point to keep in view was the old photo’s');
+  assert.deepEqual([swapped.focus, swapped.whole], [[0.5, 0.42], false], 'the point to keep in view was the old photo’s');
   assert.deepEqual([swapped.secs, swapped.join], [2.2, 'cut'], 'how long and how it comes in are the shot’s own');
   const written = { ...plan, shots: plan.shots.map((s, i) => (i === 1 ? { ...s, words: 'Bún chả' } : s)) };
   const kept = swapShot(written, 1, to, MEDIA).shots[1];
@@ -157,6 +157,24 @@ test('a shot is added at the end and taken out, within what a reel can hold', ()
   assert.deepEqual(removeShot(plan, 0).shots.map((s) => s.src), plan.shots.slice(1).map((s) => s.src));
   const three = { ...plan, shots: plan.shots.slice(0, 3) };
   assert.equal(removeShot(three, 0), three);
+});
+
+test('a shot taken out goes back into the reel as it is by now, and only where there is room', () => {
+  const plan = suggest(MEDIA, TRIP);
+  const out = { ...removeShot(plan, 2), title: 'Changed since' };
+  const back = putBackShot(out, 2, plan.shots[2]);
+  assert.equal(back.title, 'Changed since');
+  assert.deepEqual(back.shots, plan.shots);
+  assert.equal(putBackShot(out, out.shots.length, plan.shots[2]).shots.at(-1), plan.shots[2]);
+  const full = { ...plan, shots: Array(14).fill(plan.shots[0]) };
+  assert.equal(putBackShot(full, 0, plan.shots[2]), full);
+});
+
+test('choosing the photo a shot already has changes nothing about it', () => {
+  const plan = suggest(MEDIA, TRIP);
+  const set = { ...plan, shots: plan.shots.map((s, i) => (i === 1 ? { ...s, focus: [0.1, 0.9] as [number, number], whole: true } : s)) };
+  const { src, video } = set.shots[1];
+  assert.equal(swapShot(set, 1, MEDIA.find((m) => m.src === src && m.video === video)!, MEDIA), set);
 });
 
 test('what stands in the way is said about the thing it is about', () => {

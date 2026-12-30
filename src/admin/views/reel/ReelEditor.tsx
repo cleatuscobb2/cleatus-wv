@@ -6,19 +6,20 @@
  * change to one plan. What a change makes of the plan, and what stands in the way of a save, is
  * reel-form.ts; the drawing is stage.ts, looks.ts and make.ts; a save is publish.ts, and send.ts.
  *
- * Nothing chosen is lost. The plan is put by in this tab as it changes, so a phone that drops the
- * page brings it back; finished cuts are kept until they are published, or the plan changes.
+ * Nothing chosen is lost. The plan is put by in this browser as it changes, so a phone that drops
+ * the page, or a tab that is closed, brings it back; finished cuts are kept until they are published, or the plan changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, timeline, type Join, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, TextInput } from '../../ui/index.ts';
 import { stayAwake } from '../editor/awake.ts';
 import { EditorFoot, useLeaveWarning } from '../editor/index.ts';
+import { Thumb } from '../editor/Thumb.tsx';
 import { Filters } from './Filters.tsx';
 import { Picker } from './Picker.tsx';
 import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
 import {
-  addShot, canAdd, canRemove, changeShot, draftText, footLine, lookLabel, mediaOf, moveShot, planKey, playable, problems, readDraft, removeShot,
+  addShot, canAdd, canRemove, changeShot, draftText, footLine, lookLabel, mediaOf, moveShot, planKey, playable, problems, putBackShot, readDraft, removeShot,
   reviewChanges, same, stillAt, suggest, swapShot, wholeSecs,
 } from './reel-form.ts';
 import { Saving, type Phase } from './Saving.tsx';
@@ -81,10 +82,14 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const now = useRef(0);
 
   const [choosing, setChoosing] = useState<{ for: number | 'new' } | null>(null);
-  const [said, setSaid] = useState<{ text: string; back?: { plan: ReelPlan; at: number } }>({ text: '' });
+  const [said, setSaid] = useState<{ text: string; back?: { shot: Shot; at: number } }>({ text: '' });
   const [note, setNote] = useState('');
   /** What was put by before the page went away has been brought back, and what the reel on the site has done since. */
   const [restored, setRestored] = useState<'same' | 'newer' | null>(null);
+  /** What "Start again" took away, for as long as nothing has been done since. */
+  const [dropped, setDropped] = useState<{ plan: ReelPlan; base: string | null; restored: 'same' | 'newer' } | null>(null);
+  /** The shapes it has been looked at in. */
+  const [looked, setLooked] = useState<ReadonlySet<Shape>>(new Set<Shape>(['tall']));
   const [phase, setPhase] = useState<Phase>({ at: 'closed' });
   const [removing, setRemoving] = useState<{ busy: boolean; error: string } | null>(null);
 
@@ -111,28 +116,29 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const store = `reel:${trip.id}`;
   const leaving = useRef(false);
   const kept = useRef<{ key: string; kept: Kept }>({ key: '', kept: nothingKept() });
-  const making = useRef<{ stop: AbortController; over: Promise<void> } | null>(null);
+  const making = useRef<{ stop: AbortController; over: Promise<void>; asked?: boolean } | null>(null);
 
   useEffect(() => {
     // A title typed before the page's script came is on the screen already: take it.
     const typed = titleBox.current?.value;
     let from: ReelPlan = typed != null && typed !== first.current!.title ? { ...first.current!, title: typed } : first.current!;
     try {
-      const draft = readDraft(sessionStorage.getItem(store));
+      const draft = readDraft(localStorage.getItem(store));
       if (draft && !same(draft.plan, first.current!)) {
         from = draft.plan;
         base.current = draft.version;
         setRestored(draft.version === firstVersion ? 'same' : 'newer');
       }
-    } catch { /* no session storage: only the leave question stands between them and a lost change */ }
+    } catch { /* no storage here: only the leave question stands between them and a lost change */ }
     if (from !== first.current) setPlan(from);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setRun(null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the page arrives
 
+  // Kept in the browser and not only in this tab: a phone closes a tab it has put away, and Safari with it.
   const putBy = useCallback((p: ReelPlan): boolean => {
-    try { sessionStorage.setItem(store, draftText(base.current, p)); return true; } catch { return false; }
+    try { localStorage.setItem(store, draftText(base.current, p)); return true; } catch { return false; }
   }, [store]);
-  const forget = useCallback(() => { try { sessionStorage.removeItem(store); } catch { /* there was nothing there */ } }, [store]);
+  const forget = useCallback(() => { try { localStorage.removeItem(store); } catch { /* there was nothing there */ } }, [store]);
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) { opened.current = false; return; } // what the page opened with is not a change
@@ -163,6 +169,12 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     const { seen, end } = timeline(played.plan)[i];
     setAt(stillAt(played.plan, i));
     setRun({ from: Math.max(0, seen - lead), until: end });
+  }
+  /** From the start, unless they asked their device for less motion: then it stands at its first frame until Play. */
+  function playAll() {
+    now.current = 0;
+    setAt(0);
+    setRun(matchMedia('(prefers-reduced-motion: reduce)').matches ? null : { from: 0 });
   }
   const toggle = () => {
     if (run) { setAt(now.current); setRun(null); } else setRun({ from: now.current });
@@ -215,15 +227,18 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     setPlan(next);
     setPicked(i);
     standAt(next, i);
-    setSaid({ text: `Shot ${picked + 1} is out.`, back: { plan, at: picked } });
+    setSaid({ text: `Shot ${picked + 1} is out.`, back: { shot: plan.shots[picked], at: picked } });
     toShot.current = i;
   }
-  function putBack(was: { plan: ReelPlan; at: number }) {
-    setPlan(was.plan);
-    setPicked(was.at);
-    standAt(was.plan, was.at);
-    setSaid({ text: `Shot ${was.at + 1} is back.` });
-    toShot.current = was.at;
+  function putBack(was: { shot: Shot; at: number }) {
+    const at = Math.min(was.at, plan.shots.length);
+    const next = putBackShot(plan, at, was.shot);
+    if (next === plan) return;
+    setPlan(next);
+    setPicked(at);
+    standAt(next, at);
+    setSaid({ text: `Shot ${at + 1} is back.` });
+    toShot.current = at;
   }
   useEffect(() => {
     if (toShot.current === null) return;
@@ -240,18 +255,32 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     setPicked(i);
     standAt(next, i);
     setSaid({ text: what === 'new' ? `Added as shot ${i + 1}. Move it with Earlier.` : '' });
+    if (!canAdd(next)) toShot.current = i; // "Add a shot" has gone, and the keyboard was on it
     setChoosing(null);
   }, [choosing, plan, media]); // eslint-disable-line react-hooks/exhaustive-deps -- standAt reads only these
 
   function startAgain() {
-    forget();
+    setDropped({ plan, base: base.current, restored: restored ?? 'same' });
     base.current = version.current;
     setRestored(null);
     setPicked(null);
+    setSaid({ text: '' });
     setPlan(first.current!);
-    setRun({ from: 0 });
+    playAll();
+  }
+  function bringBack(was: NonNullable<typeof dropped>) {
+    base.current = was.base;
+    setRestored(was.restored);
+    setDropped(null);
+    setPicked(null);
+    setPlan(was.plan);
+    playAll();
   }
   const toTitle = () => { titleBox.current?.focus(); };
+  function look(as: Shape) {
+    setShape(as);
+    setLooked((l) => new Set([...l, as]));
+  }
 
   /* ---- saving it ---- */
 
@@ -261,7 +290,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     if (before && !before.stop.signal.aborted) return;
     const stop = new AbortController();
     let ended = () => {};
-    const mine = { stop, over: new Promise<void>((ok) => { ended = ok; }) };
+    const mine = { stop, over: new Promise<void>((ok) => { ended = ok; }), asked: false };
     making.current = mine;
     setRun(null);
     setNote('');
@@ -282,7 +311,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
             throw new Error('the reel couldn’t be made here. Try again, or make it on the laptop: what you chose is kept on this page');
           }),
           send: (cut, s, onFile, signal) => sendCut(cut, s, onFile, { signal }),
-          save: (body) => ask(body),
+          save: (body) => { mine.asked = true; return ask(body); },
         },
         (along) => { if (!stop.signal.aborted) setPhase((p) => ({ at: 'making', along, asking: p.at === 'making' && p.asking })); },
         stop.signal,
@@ -295,7 +324,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
       setRestored(null);
       setPhase({ at: 'closed' });
       setNote(publishedNote(hosted, out.commit));
-      setRun({ from: 0 });
+      setDropped(null);
+      playAll();
     } catch (e) {
       if (stop.signal.aborted) return; // stopped on purpose: the page went back to editing when it was
       setPhase({ at: 'failed', failure: failureOf(e, { hosted, plan: putBy(plan) ? 'kept' : 'lost' }) });
@@ -306,6 +336,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     }
   }
   function stopMaking() {
+    if (making.current?.asked) return; // the site has been asked to publish it: it can't be said that nothing was
     making.current?.stop.abort();
     setPhase({ at: 'closed' });
     setNote(`Stopped. Nothing was ${hosted ? 'published' : 'saved'}, and the shots are as you left them.`);
@@ -350,10 +381,15 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
             </span>
             <TextButton onClick={startAgain}>{orig ? 'Use the one on the site' : 'Start again'}</TextButton>
           </div>
+        ) : dropped && same(plan, first.current) ? (
+          <div className="ad-banner re-back" role="status">
+            <span>{orig ? 'This is the reel on the site.' : 'This is a new start.'}</span>
+            <TextButton onClick={() => bringBack(dropped)}>Bring back what I had</TextButton>
+          </div>
         ) : null}
 
         <div className="re-cols">
-          <Screen plan={shown.plan} shape={shape} onShape={setShape} run={run} at={at} onToggle={toggle} onEnd={() => setRun(null)} onMoment={onMoment} />
+          <Screen plan={shown.plan} shape={shape} onShape={look} run={run} at={at} onToggle={toggle} onEnd={() => setRun(null)} onMoment={onMoment} />
 
           <div className="re-side">
             <div ref={shotsPanel} className="re-anchor">
@@ -371,7 +407,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
                           type="button" className="re-thumb" aria-pressed={picked === i} onClick={() => choose(i)}
                           aria-label={`Shot ${i + 1}: ${[s.words || mediaOf(s, media)?.title || (s.video ? 'a video' : 'a photo'), s.small].filter(Boolean).join(', ')}${s.video ? ', video' : ''}${bad ? '. Something to fix' : ''}`}
                         >
-                          <img src={s.src} alt="" decoding="async" style={{ objectPosition: `${s.focus[0] * 100}% ${s.focus[1] * 100}%` }} />
+                          <Thumb key={s.src} src={s.src} style={{ objectPosition: `${s.focus[0] * 100}% ${s.focus[1] * 100}%` }} />
                           <span className="mono re-thumb__n">{i + 1}</span>
                           {bad ? <span className="re-thumb__bad" aria-hidden="true">!</span> : null}
                         </button>
@@ -380,7 +416,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
                   })}
                   {canAdd(plan) ? <li><button type="button" className="re-thumb re-thumb--add" onClick={() => open({ for: 'new' })}>Add a shot</button></li> : null}
                 </ol>
-                <Status>{said.text}{said.back ? <> <TextButton onClick={() => putBack(said.back!)}>Put it back</TextButton></> : null}</Status>
+                <Status>{said.text}{said.back && canAdd(plan) ? <> <TextButton onClick={() => putBack(said.back!)}>Put it back</TextButton></> : null}</Status>
               </Panel>
             </div>
 
@@ -427,6 +463,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
         />
         <Saving
           phase={phase} hosted={hosted} facts={`${plan.shots.length} shots, ${wholeSecs(plan)} seconds, ${lookLabel(plan.look)}`} changes={orig ? reviewChanges(orig, plan) : null}
+          unseen={!looked.has('wide')} onLook={() => { setPhase({ at: 'closed' }); look('wide'); playAll(); }}
           onStart={() => void save()} onStop={stopMaking} onClose={() => setPhase({ at: 'closed' })} onReload={reload}
           onAsk={(asking) => setPhase((p) => (p.at === 'making' ? { ...p, asking } : p))}
         />

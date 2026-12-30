@@ -132,6 +132,9 @@ export function ShotPanel({
   const known = length && length.video === shot.video ? length.secs : null;
   const latest = known ? Math.max(0, Math.floor((known - seen) * 10) / 10) : 0;
   const gone = wrong('photo');
+  // A shot made longer, or a join, can leave its video too short from where it starts: it would stand still at its end.
+  const late = known !== null && (shot.from ?? 0) > latest + 0.05;
+  useEffect(() => { if (late) onChange({ from: latest }); }, [late, latest]); // eslint-disable-line react-hooks/exhaustive-deps -- a new onChange is no reason
 
   return (
     <Panel

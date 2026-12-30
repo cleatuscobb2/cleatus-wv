@@ -53,17 +53,24 @@ export function setWords(text: string, room: { width: number; lines: number; ide
  * The sizes of the letters, and the room kept round them. The page has a Pause button at the bottom
  * right, about 100 by 44 of its own dots. On a phone that is a quarter of the width, so the words
  * stand above it. On the wide cut they stop short of it.
+ *
+ * `top` is for words that stand high. Some windows are too low for the whole film, and the page then
+ * takes off mostly its top: up to 82 of the wide cut's dots, and about 134 of the tall one's on the
+ * smallest phones (TripReel.astro).
  */
 const EDGES = {
-  wide: { left: 64, right: 224, small: 24, title: { bottom: 64, ideal: 104, lines: 3 }, place: { bottom: 56, ideal: 64, lines: 2 } },
-  tall: { left: 52, right: 52, small: 27, title: { bottom: 156, ideal: 90, lines: 4 }, place: { bottom: 156, ideal: 72, lines: 3 } },
+  wide: { left: 64, right: 224, top: 110, small: 24, title: { bottom: 64, ideal: 104, lines: 3 }, place: { bottom: 56, ideal: 64, lines: 2 } },
+  tall: { left: 52, right: 52, top: 160, small: 27, title: { bottom: 156, ideal: 90, lines: 4 }, place: { bottom: 156, ideal: 72, lines: 3 } },
 } as const;
 
 export interface Row { text: string; size: number; small: boolean; x: number; /** The line the letters stand on. */ y: number }
 
+/** What some words say, and whether they stand at the top of the screen and not near the foot of it. */
+export type Placed = Pick<Words, 'text' | 'small' | 'big'> & { high: boolean };
+
 /** Where each line of the words goes, in the screen's dots. */
-export function rowsOf(words: Pick<Words, 'text' | 'small' | 'big'>, screen: Size, measure: (s: string) => number): Row[] {
-  const { left, right, small, title, place } = EDGES[screen.w > screen.h ? 'wide' : 'tall'];
+export function rowsOf(words: Placed, screen: Size, measure: (s: string) => number): Row[] {
+  const { left, right, top, small, title, place } = EDGES[screen.w > screen.h ? 'wide' : 'tall'];
   const set = words.big ? title : place;
   const { size, lines } = setWords(words.text.normalize('NFC'), { width: screen.w - left - right, lines: set.lines, ideal: set.ideal }, measure);
   const rows: Row[] = [];
@@ -74,7 +81,10 @@ export function rowsOf(words: Pick<Words, 'text' | 'small' | 'big'>, screen: Siz
   }
   // From the last line up: letters stand about a sixth of their height above the foot of their line.
   [...lines].reverse().forEach((text, i) => rows.unshift({ text, size, small: false, x: left, y: y - size * 0.16 - i * size * 0.99 }));
-  return rows;
+  if (!words.high || !rows.length) return rows;
+  // The same block, moved up until its capitals, seven tenths as high as the letters' size, start at `top`.
+  const up = rows[0].y - rows[0].size * 0.7 - top;
+  return rows.map((r) => ({ ...r, y: r.y - up }));
 }
 
 /* ---- on a real page ------------------------------------------------------------------------ */
@@ -133,7 +143,7 @@ function setLetters(ctx: CanvasRenderingContext2D, size: number, small: boolean)
 }
 
 /** The words with their shadow, on a canvas just deep enough for them, and where on the screen that goes. */
-export function drawWords(words: Pick<Words, 'text' | 'small' | 'big'>, screen: Size): { canvas: HTMLCanvasElement; box: Box } {
+export function drawWords(words: Placed, screen: Size): { canvas: HTMLCanvasElement; box: Box } {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new ReelError('This browser is short of memory. Close other tabs and try again.');

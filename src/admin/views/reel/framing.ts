@@ -58,6 +58,26 @@ export function wholeAt(pic: Size, screen: Size, close: number, closest: number)
   return { x, y, w, h };
 }
 
+/**
+ * How far down the screen the point to keep in view stands, 0 to 1, at the lowest it gets while the
+ * shot moves: a shot that fills the screen when it is furthest off, and a whole picture at its closest.
+ */
+export function pointDown(shot: { focus: readonly [number, number]; whole: boolean }, pic: Size, screen: Size): number {
+  if (shot.whole && !sameShape(pic, screen)) {
+    const at = wholeAt(pic, screen, 1, 1);
+    return (at.y + shot.focus[1] * at.h) / screen.h;
+  }
+  const seen = inView(pic, screen, shot.focus, 1);
+  return (shot.focus[1] - seen.y) / seen.h;
+}
+
+/**
+ * Whether a shot's words go to the top of the screen, because what should stay in view is low in it,
+ * where they usually are. The line is just under the middle: a long title reaches nearly that far up.
+ * The middle itself, which a shot has until somebody taps it, leaves them low.
+ */
+export const wordsGoHigh = (shot: { focus: readonly [number, number]; whole: boolean }, pic: Size, screen: Size) => pointDown(shot, pic, screen) > 0.51;
+
 /** `part` of a picture as it is within `kept`, the piece of that picture there is. Both, and the answer, in shares. */
 export const within = (part: Box, kept: Box): Box => ({
   x: (part.x - kept.x) / kept.w, y: (part.y - kept.y) / kept.h, w: part.w / kept.w, h: part.h / kept.h,

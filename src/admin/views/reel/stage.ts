@@ -8,8 +8,8 @@
 import { REEL_FPS, SHAPES, frameAt, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { ReelError, inTime } from './errors.ts';
 import { Reading, openFilm, type Film } from './films.ts';
-import { closeAt, drift, inView, pieceNeeded, sameShape, wholeAt, within, CLOSEST, type Box, type Size } from './framing.ts';
-import { drawWords, lettersReady } from './lettering.ts';
+import { closeAt, drift, inView, pieceNeeded, sameShape, wholeAt, within, wordsGoHigh, CLOSEST, type Box, type Size } from './framing.ts';
+import { drawWords, lettersReady, type Placed } from './lettering.ts';
 import { NO_DRAWING, Painter, type Layer, type Laid } from './paint.ts';
 import { cutOut, fetchPicture, letGo, softCopy, withPicture } from './pictures.ts';
 
@@ -38,6 +38,8 @@ interface View {
   /** The slow movement, and the look. */
   way: [number, number];
   look: ReelPlan['look'];
+  /** Where its words stand, for as long as it is on the screen. */
+  high: boolean;
   /** One or the other. */
   skin: Skin | null;
   film: { reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown } | null;
@@ -50,7 +52,8 @@ const givenBack = new WeakMap<HTMLCanvasElement, WEBGL_lose_context>();
 
 const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
 const GRAINS = 6;
-const wordsKey = (w: { text: string; small: string; big: boolean }) => JSON.stringify([w.big, w.text, w.small]);
+/** The title is on the first shot and the last, and may stand in a different place on each. */
+const wordsKey = (w: Placed) => JSON.stringify([w.high, w.big, w.text, w.small]);
 
 /** Does `work` for each of `items`, a few at a time: a dozen photographs opened at once is more than a phone has room for. */
 async function fewAtATime<T, R>(items: readonly T[], work: (item: T, i: number) => Promise<R>): Promise<R[]> {
@@ -201,12 +204,13 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: { time?
       const whole = shot.whole && !sameShape(film.size, screen);
       // The soft copy behind a moving picture stands still. It is made from the video's own still.
       const soft = whole ? await skin(shot, 'soft', `Shot ${i + 1}’s picture`) : null;
-      return { shot, look, way: drift(i, secs, whole ? 'whole' : 'video'), skin: null, soft, film: { reading: new Reading(film, shot.from ?? 0, name), size: film.size, texture: null, shown: null } };
+      return { shot, look, way: drift(i, secs, whole ? 'whole' : 'video'), high: wordsGoHigh(shot, film.size, screen), skin: null, soft, film: { reading: new Reading(film, shot.from ?? 0, name), size: film.size, texture: null, shown: null } };
     }
     const name = `Shot ${i + 1}’s photo`;
     const soft = shot.whole ? await skin(shot, 'soft', name) : null;
     const whole = !!soft && !sameShape(soft.pic, screen);
-    return { shot, look, way: drift(i, secs, whole ? 'whole' : null), skin: await skin(shot, whole ? 'whole' : 'piece', name), soft: whole ? soft : null, film: null };
+    const photo = await skin(shot, whole ? 'whole' : 'piece', name);
+    return { shot, look, way: drift(i, secs, whole ? 'whole' : null), high: wordsGoHigh(shot, photo.pic, screen), skin: photo, soft: whole ? soft : null, film: null };
   }
 
   function letGoOfViews(old: Scene | null): void {
@@ -222,7 +226,8 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: { time?
     const line = timeline(plan);
     const words: Scene['words'] = new Map();
     plan.shots.forEach((_, i) => {
-      const w = frameAt(plan, (line[i].start + line[i].end) / 2).words;
+      const said = frameAt(plan, (line[i].start + line[i].end) / 2).words;
+      const w = said && { ...said, high: views[i].high };
       if (!w || words.has(wordsKey(w))) return;
       const { canvas: letters, box } = drawWords(w, screen);
       words.set(wordsKey(w), { texture: painter!.take(letters), box });
@@ -279,7 +284,8 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: { time?
   }
 
   function paint(s: Scene, f: Frame, t: number, got: ({ canvas: HTMLCanvasElement | OffscreenCanvas } | null)[]): void {
-    const w = f.words && s.words.get(wordsKey(f.words));
+    // There are only ever words while one shot is on the screen by itself, so they are that shot's.
+    const w = f.words && s.words.get(wordsKey({ ...f.words, high: s.views[f.a.shot].high }));
     const words: Laid | null = w ? { texture: w.texture, at: w.box, shown: f.words!.alpha } : null;
     painter!.paint({
       a: layer(s.views[f.a.shot], f.a, got[0]),

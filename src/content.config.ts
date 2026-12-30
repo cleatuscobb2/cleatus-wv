@@ -28,6 +28,7 @@ const trips = defineCollection({
       countriesCount: z.number(),
     }),
     gpx: z.string().optional(),
+    /** The trip the home page used to start with. Nothing shows it since December 2026. */
     featured: z.boolean().default(false),
     startHere: z.string().optional(),
     /** Set where a summary is still auto-derived and wants a human rewrite. */

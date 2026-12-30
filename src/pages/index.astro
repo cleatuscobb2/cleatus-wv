@@ -1,17 +1,16 @@
 ---
 /**
  * The front door. The mosaic and the introduction open it; under them the page
- * leads with the trip they are on — or, between trips, the latest one: where
- * they are, and how it is going on every "how it felt" meter. Then the trip
- * that is coming, the trip to start with (and its line, to pick a day from),
- * every trip in a row to run a thumb along, the map, and the themes that cut
- * across all of it. Everything is there without JavaScript; the script at the
- * bottom makes the clocks tick and the pictures turn.
+ * leads with the trip they are on ("Where are we now") or, between trips, the
+ * latest one ("Most recent trip"): where they are, and how it is going on every
+ * "how it felt" meter. Then every trip in a row to run a thumb along, the map,
+ * and the themes that cut across all of it. A trip that is coming is counted
+ * down to above them. Everything is there without JavaScript; the script at the
+ * bottom makes the clocks tick.
  */
 import { getCollection } from 'astro:content';
 import { Picture, getImage } from 'astro:assets';
 import Base from '../layouts/Base.astro';
-import RouteLine from '../components/RouteLine.astro';
 /*
  * The banner. Both are kept in src/assets/banners/; to swap, change this import:
  *   spectrum.jpg    — 27 of their own photos set in black like a window, running round
@@ -20,7 +19,7 @@ import RouteLine from '../components/RouteLine.astro';
  */
 import mosaic from '../assets/banners/spectrum.jpg';
 import mosaicOg from '../assets/home-og.png';
-import { fmtRange, fmtDateShort, chronological, tripIdOf, entrySlug, entryPath, routeNodes, excerpt, AUTHOR_NAMES } from '../lib/entries.ts';
+import { fmtRange, fmtDateShort, chronological, tripIdOf, entrySlug, entryPath, excerpt, AUTHOR_NAMES } from '../lib/entries.ts';
 import { focusTrip, reading, trail, lastPlace, fmtCoords, needleTurn } from '../lib/now.ts';
 import { locator } from '../lib/locator.ts';
 import { firstPhoto } from '../lib/journey.ts';
@@ -37,14 +36,11 @@ const trips = (await getCollection('trips')).sort((a, b) => +b.data.dateStart - 
 const entries = chronological(await getCollection('entries', (e) => !e.data.draft));
 const entriesOf = (id: string) => entries.filter((e) => tripIdOf(e) === id);
 const nameOf = (code: string) => COUNTRY_NAMES[code] ?? code;
-const fmtN = (n: number) => n.toLocaleString('en-US');
 
 // A trip started in the admin ahead of time isn't one they've taken yet.
 const taken = trips.filter((t) => +t.data.dateStart <= +now);
 /** What the page leads with: the trip they are on, or the latest one. */
 const focus = focusTrip(trips, now);
-/** The trip to start with: the one picked for it, else the latest that isn't already leading the page. */
-const featured = [taken.find((t) => t.data.featured), ...taken].find((t) => t && t.id !== focus?.trip.id);
 /** The soonest trip still to come: the one to count down to. */
 const next = [...trips].reverse().find((t) => +t.data.dateStart > +now);
 
@@ -79,21 +75,10 @@ const dialPt = (deg: number, r: number) =>
   `${(60 + r * Math.cos((deg * Math.PI) / 180)).toFixed(1)},${(60 - r * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
 const DIAL_ZONES = [0, 1, 2, 3].map((k) => `M${dialPt(180 - k * 45 - 2.5, 46)}A46,46 0 0 1 ${dialPt(180 - (k + 1) * 45 + 2.5, 46)}`);
 
-const featuredEntries = featured ? entriesOf(featured.id) : [];
-const start = featured?.data.startHere
-  ? featuredEntries.find((e) => entrySlug(e) === featured.data.startHere)
-  : featuredEntries[0];
-/** Up to eight pictures spread across the trip, starting with its cover. */
-const featuredPhotos = (() => {
-  if (!featured) return [];
-  const all = [...new Set([featured.data.hero, ...featuredEntries.map(firstPhoto)].filter((p): p is string => Boolean(p)))];
-  const spread = all.length <= 8 ? all : Array.from({ length: 8 }, (_, i) => all[Math.round((i * (all.length - 1)) / 7)]);
-  return spread.map((p, i) => cover(p, i === 0 ? 'lg' : 'sm'));
-})();
-const nodes = routeNodes(featuredEntries);
-
 const totalEntries = entries.filter((e) => trips.some((t) => t.id === tripIdOf(e))).length;
 
+/** The first year they went and the latest. */
+const years = [...new Set([trips[trips.length - 1], trips[0]].filter(Boolean).map((t) => t.data.dateStart.getUTCFullYear()))];
 // The row of every trip, newest first.
 const film = trips.map((t) => ({
   t,
@@ -251,12 +236,11 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     >
       <div class="now__in">
         <header>
-          <p class="readout now__status">
-            <span class="ui now__kicker" data-now-kicker>{focus.away ? 'On the road now' : 'Latest trip'}</span>
-            {focus.away && <span class="mono" data-now-day>Day {Math.min(focusDay, focusDays)} of {focusDays}</span>}
-          </p>
-          <h2 class="display now__title" id="now-title"><a href={`/${focus.trip.id}/`}>{focus.trip.data.title}</a></h2>
+          {/* The title goes by the trip's dates; the script below turns it over the day after they are home. */}
+          <h2 class="display band__title" id="now-title" data-now-title>{focus.away ? 'Where are we now' : 'Most recent trip'}</h2>
+          <h3 class="display now__trip-name"><a href={`/${focus.trip.id}/`}>{focus.trip.data.title}</a></h3>
           <p class="readout now__where">
+            {focus.away && <span class="mono now__day" data-now-day>Day {Math.min(focusDay, focusDays)} of {focusDays}</span>}
             <span class="ui">{focus.trip.data.countries.map(nameOf).join(', ')}</span>
             <span class="mono">{fmtRange(focus.trip.data.dateStart, focus.trip.data.dateEnd)}</span>
           </p>
@@ -264,7 +248,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
 
         <div class="now__grid">
           <figure class="now__map">
-            <figcaption><h3 class="ui now__label" data-now-where>{focus.away ? 'Where are we now' : 'Where we went'}</h3></figcaption>
+            <figcaption><h3 class="ui now__label" data-now-where>{focus.away ? 'The route so far' : 'Where we went'}</h3></figcaption>
             <a href={`/${focus.trip.id}/`} class="now__chart" tabindex="-1" aria-hidden="true">
               <svg viewBox={`0 0 ${chart.w} ${chart.h}`} focusable="false">
                 <path class="now__land" d={chart.land} />
@@ -372,76 +356,20 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     </section>
   )}
 
-  {featured && (
-    <section class="feat" aria-labelledby="feat-title">
-      <div class="feat__grid">
-        <a
-          href={`/${featured.id}/`}
-          class="feat__media"
-          data-turn={featuredPhotos.length > 1 ? JSON.stringify(featuredPhotos) : undefined}
-          tabindex="-1"
-          aria-hidden="true"
-        >
-          {featuredPhotos.length > 0 && (
-            <>
-              <img class="is-on" src={featuredPhotos[0]} alt="" loading="eager" decoding="async" />
-              <img alt="" decoding="async" />
-              {featuredPhotos.length > 1 && (
-                <span class="feat__ticks">
-                  {featuredPhotos.map((_, k) => <span class:list={['feat__tick', { on: k === 0 }]} />)}
-                </span>
-              )}
-            </>
-          )}
-        </a>
-        <div class="feat__words">
-          {/* "Most recent" would only repeat what the dates say; a trip picked to start
-              with, rather than the latest one, is worth saying so. */}
-          <p class="readout feat__meta">
-            {featured.data.featured && <span class="ui">Start with this one</span>}
-            <span class="mono">{fmtRange(featured.data.dateStart, featured.data.dateEnd)}</span>
-          </p>
-          <h2 class="display feat__title" id="feat-title">
-            <a href={`/${featured.id}/`}>{featured.data.title}</a>
-          </h2>
-          <p class="feat__sum">{featured.data.summary}</p>
-          <p class="mono readout feat__facts">
-            {[
-              `${featuredEntries.length} entries`,
-              `${featured.data.stats.days} days`,
-              featured.data.stats.trekMiles ? `${featured.data.stats.trekMiles} mi on foot` : null,
-              featured.data.stats.maxElevationFt ? `${fmtN(featured.data.stats.maxElevationFt)} ft` : null,
-            ].filter(Boolean).map((fact) => <span>{fact}</span>)}
-          </p>
-          <p class="feat__go">
-            {start && (
-              <a href={`/${featured.id}/${entrySlug(start)}/`} class="btn btn--main ui">
-                <span>Start here</span><span class="btn__more">— {start.data.title}</span>
-              </a>
-            )}
-            <a href={`/${featured.id}/`} class="btn ui">Open the whole trip</a>
-          </p>
-        </div>
-      </div>
-      {nodes.length > 1 && (
-        <div class="feat__line" data-line>
-          <RouteLine nodes={nodes} tripSlug={featured.id} />
-          <p class="ui feat__readout" data-readout aria-live="polite">
-            {featured.data.stats.maxElevationFt ? 'Every dot is a day, at the height it was walked' : 'Every dot is an entry, spaced by date'} — pick one
-          </p>
-        </div>
-      )}
-    </section>
-  )}
-
   <section class="film" data-film aria-labelledby="film-title">
     <header class="film__head">
-      <h2 class="ui film__title" id="film-title">Every trip</h2>
+      <div>
+        <h2 class="display band__title" id="film-title">Every trip</h2>
+        <p class="mono readout film__facts">
+          <span>{trips.length} trips</span>
+          <span>{years.join(' – ')}</span>
+        </p>
+      </div>
       <span class="film__ctl" data-film-ctl hidden>
         <button type="button" class="ctl" data-film-prev aria-label="Scroll back"><span aria-hidden="true">←</span></button>
         <button type="button" class="ctl" data-film-next aria-label="Scroll on"><span aria-hidden="true">→</span></button>
       </span>
-      <a href="/trips/" class="ui film__all">See all {trips.length} on one page</a>
+      <a href="/trips/" class="btn ui film__all">See all on one page</a>
     </header>
     <ol class="film__row" data-film-row>
       {film.map(({ t, photo, status, daysUntil }) => (
@@ -474,7 +402,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   <section class="globe" aria-labelledby="globe-title">
     <div class="globe__in">
       <div class="globe__words">
-        <h2 class="display globe__title" id="globe-title">Everywhere we've been</h2>
+        <h2 class="display band__title" id="globe-title">Everywhere we've been</h2>
         <p class="mono readout globe__facts">
           <span>{travel.countries} countries</span>
           <span>{travel.continents.length} continents</span>
@@ -533,7 +461,6 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
 
 <script>
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
   // ---- the trip that is coming: a clock to the day they leave ----
   const next = document.querySelector<HTMLElement>('[data-next]');
@@ -598,7 +525,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     const day = out.querySelector<HTMLElement>('[data-now-day]');
     if (today > last) {
       // The page was built before they got home: it isn't "now" any more, anywhere on the panel.
-      out.querySelector('[data-now-kicker]')!.textContent = 'Latest trip';
+      out.querySelector('[data-now-title]')!.textContent = 'Most recent trip';
       out.querySelector('[data-now-where]')!.textContent = 'Where we went';
       out.querySelector('[data-now-latest]')!.textContent = 'How it ended';
       const nopin = out.querySelector('[data-now-nopin]');
@@ -613,61 +540,6 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     } else if (day && today >= first) {
       day.textContent = `Day ${today - first + 1} of ${last - first + 1}`;
     }
-  }
-
-  // ---- the featured trip's pictures turn over; move across them to flip through ----
-  const media = document.querySelector<HTMLElement>('[data-turn]');
-  if (media) {
-    const photos: string[] = JSON.parse(media.dataset.turn!);
-    const imgs = [...media.querySelectorAll('img')];
-    const ticks = [...media.querySelectorAll('.feat__tick')];
-    let front = 0;
-    let shown = 0;
-    let asked = 0;
-    const show = (k: number) => {
-      if (k === shown) return;
-      const id = ++asked;
-      const back = imgs[1 - front];
-      const land = () => {
-        if (id !== asked) return;
-        imgs[front].classList.remove('is-on');
-        back.classList.add('is-on');
-        front = 1 - front;
-        shown = k;
-        ticks.forEach((t, j) => t.classList.toggle('on', j === k));
-      };
-      back.src = photos[k];
-      back.decode().then(land, land);
-    };
-    let timer = 0;
-    const play = () => {
-      clearInterval(timer);
-      if (calm.matches) return;
-      timer = window.setInterval(() => { if (!document.hidden) show((shown + 1) % photos.length); }, 4500);
-    };
-    media.addEventListener('pointermove', (ev) => {
-      if (!fine.matches) return;
-      clearInterval(timer);
-      const r = media.getBoundingClientRect();
-      show(Math.min(photos.length - 1, Math.max(0, Math.floor(((ev.clientX - r.left) / r.width) * photos.length))));
-    });
-    media.addEventListener('pointerleave', play);
-    play();
-  }
-
-  // ---- the line says which day is under the pointer ----
-  const line = document.querySelector<HTMLElement>('[data-line]');
-  const readout = line?.querySelector<HTMLElement>('[data-readout]');
-  if (line && readout) {
-    const idle = readout.textContent ?? '';
-    line.querySelectorAll<SVGAElement>('.rl-node-link').forEach((a) => {
-      const say = () => { readout.textContent = a.querySelector('title')?.textContent ?? idle; readout.classList.add('is-live'); };
-      const hush = () => { readout.textContent = idle; readout.classList.remove('is-live'); };
-      a.addEventListener('pointerenter', say);
-      a.addEventListener('focus', say);
-      a.addEventListener('pointerleave', hush);
-      a.addEventListener('blur', hush);
-    });
   }
 
   // ---- the row of trips: arrows for anyone without a trackpad ----
@@ -833,6 +705,13 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* ---- shared: the title of each band down the page, one size on the dark and on the light ---- */
+  .band__title {
+    margin: 0;
+    font-size: clamp(1.7rem, 3.6vw, 2.75rem);
+    font-stretch: 112%;
+    line-height: 1.05;
+  }
   .ctl {
     display: inline-grid;
     place-items: center;
@@ -961,35 +840,30 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     margin: 0 auto;
     padding: clamp(1.4rem, 3.5vw, 2.4rem) clamp(1rem, 4vw, 3rem);
   }
-  .now__status,
   .now__where {
     margin: 0;
     color: var(--color-stone-on-dark);
     line-height: 1.5;
   }
-  .now__status > *,
   .now__where > * {
     font-size: var(--text-step--1);
   }
-  /* A trip under way is named in rime, one that is over in plain snow. Gold is kept for the map. */
-  .now__status .now__kicker {
-    color: var(--color-snow);
-  }
-  .now[data-away] .now__status .now__kicker {
+  /* The day they are on is in rime, for as long as they are on it. Gold is kept for the map. */
+  .now__where .now__day {
     color: var(--color-rime);
   }
-  .now__title {
-    margin: 0.3rem 0 0.45rem;
-    font-size: clamp(var(--text-step-3), 4.4vw, var(--text-step-5));
+  .now__trip-name {
+    margin: 0.75rem 0 0.35rem;
+    font-size: clamp(var(--text-step-1), 2.2vw, var(--text-step-3));
     font-stretch: 112%;
-    line-height: 1.05;
+    line-height: 1.15;
   }
-  .now__title a {
+  .now__trip-name a {
     color: inherit;
     text-decoration: none;
   }
-  .now__title a:hover,
-  .now__title a:focus-visible {
+  .now__trip-name a:hover,
+  .now__trip-name a:focus-visible {
     text-decoration: underline;
     text-underline-offset: 0.14em;
   }
@@ -1263,114 +1137,6 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     }
   }
 
-  /* ---- the trip to start with ---- */
-  .feat {
-    max-width: 82rem;
-    margin: clamp(2.5rem, 6vw, 4rem) auto 0;
-    padding-inline: clamp(1rem, 4vw, 3rem);
-  }
-  .feat__grid {
-    display: grid;
-    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
-    gap: clamp(1.25rem, 3vw, 3rem);
-    align-items: center;
-  }
-  .feat__media {
-    position: relative;
-    display: block;
-    aspect-ratio: 3 / 2;
-    background: var(--color-rule);
-    overflow: hidden;
-  }
-  .feat__media[data-turn] {
-    cursor: ew-resize;
-  }
-  .feat__media img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    opacity: 0;
-    transition: opacity 500ms ease;
-  }
-  .feat__media img.is-on {
-    opacity: 1;
-  }
-  .feat__ticks {
-    position: absolute;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: 0.7rem;
-    display: flex;
-    gap: 4px;
-  }
-  .feat__tick {
-    flex: 1;
-    height: 3px;
-    border-radius: 2px;
-    background: rgb(248 250 251 / 0.45);
-    transition: background 150ms ease;
-  }
-  .feat__tick.on {
-    background: var(--color-snow);
-  }
-  .feat__meta {
-    color: var(--color-stone);
-    margin: 0;
-  }
-  /* Set on each fact: the date carries .mono, which brings its own size. */
-  .feat__meta > * {
-    font-size: var(--text-step--1);
-  }
-  .feat__title {
-    font-size: clamp(1.9rem, 3.6vw, 3.1rem);
-    font-stretch: 112%;
-    line-height: 1.05;
-    margin: 0.5rem 0 0;
-    text-wrap: balance;
-  }
-  .feat__title a {
-    color: inherit;
-    text-decoration: none;
-  }
-  .feat__title a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.14em;
-  }
-  .feat__sum {
-    max-width: 60ch;
-    margin: 0.9rem 0 0;
-    color: var(--color-stone);
-  }
-  .feat__facts {
-    margin: 0.9rem 0 0;
-    font-size: var(--text-step--1);
-  }
-  .feat__go {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
-    margin: 1.3rem 0 0;
-  }
-  /* Its line, on the dark like every instrument on the site. */
-  .feat__line {
-    margin-top: clamp(1.25rem, 3vw, 2rem);
-    padding: clamp(1.1rem, 2.5vw, 1.6rem) clamp(1rem, 3vw, 2rem) 1rem;
-    background: var(--color-ink);
-    color: var(--color-snow);
-  }
-  .feat__readout {
-    margin: 0.75rem 0 0;
-    min-height: 1.5em;
-    color: var(--color-stone-on-dark);
-    font-size: var(--text-step--1);
-  }
-  .feat__readout.is-live {
-    color: var(--color-headlamp);
-  }
-
   /* ---- every trip, in a row ---- */
   .film {
     --gutter: clamp(1rem, 4vw, 3rem);
@@ -1378,16 +1144,17 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   }
   .film__head {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-end;
     gap: 1rem;
     max-width: 82rem;
     margin: 0 auto;
     padding-inline: var(--gutter);
   }
-  .film__title {
+  .film__facts {
+    margin: 0.6rem 0 0;
     color: var(--color-stone);
-    margin: 0;
-    font-size: var(--text-step-0);
+    font-size: var(--text-step--1);
   }
   .film__ctl {
     display: inline-flex;
@@ -1397,24 +1164,33 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   .film__ctl[hidden] {
     display: none;
   }
+  /* As tall as the button they sit beside. */
+  .film__ctl .ctl {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
   .film__ctl[hidden] + .film__all {
     margin-left: auto;
-  }
-  .film__all {
-    font-size: var(--text-step--1);
   }
   .film__row {
     display: flex;
     gap: clamp(0.9rem, 1.8vw, 1.4rem);
     list-style: none;
-    margin: 1rem 0 0;
+    margin: clamp(1.25rem, 3vw, 2rem) 0 0;
     /* It runs off both edges of the screen, but starts in line with the page. */
-    padding: 0.25rem max(var(--gutter), (100vw - 82rem) / 2 + var(--gutter)) 1rem;
+    padding: 0.25rem max(var(--gutter), (100% - 82rem) / 2 + var(--gutter)) 1rem;
     overflow-x: auto;
     scroll-snap-type: x proximity;
-    scroll-padding-inline: max(var(--gutter), (100vw - 82rem) / 2 + var(--gutter));
+    scroll-padding-inline: max(var(--gutter), (100% - 82rem) / 2 + var(--gutter));
     scrollbar-width: thin;
     scrollbar-color: var(--color-rule) transparent;
+  }
+  /* Zoomed far out, the whole row fits on the screen: then it sits in the middle and nothing scrolls. */
+  @media (min-width: 260rem) {
+    .film__row {
+      justify-content: safe center;
+      padding-inline: var(--gutter);
+    }
   }
   .film__item {
     flex: 0 0 clamp(11rem, 19vw, 15rem);
@@ -1521,13 +1297,6 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     max-width: 82rem;
     margin: 0 auto;
     padding-inline: clamp(1rem, 4vw, 3rem);
-  }
-  .globe__title {
-    margin: 0;
-    font-size: clamp(1.7rem, 3.6vw, 2.75rem);
-    font-stretch: 112%;
-    line-height: 1.05;
-    color: var(--color-snow);
   }
   .globe__facts {
     margin: 0.6rem 0 0;
@@ -1646,11 +1415,5 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   .themes__more {
     margin: 1.25rem 0 0;
     font-size: var(--text-step-0);
-  }
-
-  @media (max-width: 52rem) {
-    .feat__grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
 </style>

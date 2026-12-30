@@ -4,7 +4,7 @@
  * entry editor add the same way; what each does with one that is in is its own business.
  *
  *   const adding = useAdding({ uploads, photo: (p) => …, video: (v) => …, say: setNote, changed: refresh, removed: … });
- *   <PhotoAdder label="Add photos or video" video rows={uploads.rows} onFiles={(files) => void adding.add(files)} … />
+ *   <PhotoAdder rows={uploads.rows} onFiles={(files) => void adding.add(files)} … />
  *   useLeaveWarning(() => … || adding.unfinished());
  *
  * A photograph is shrunk here first. A video is made again here from its pictures and sound
@@ -44,9 +44,26 @@ export interface Adding {
   uploading(): number;
   /** How many of those are videos. */
   videos(): number;
-  /** Whether leaving now would lose a file on its way, or a prepared video waiting for "Try again". */
+  /** Prepared videos whose upload failed, waiting for "Try again". */
+  waiting(): number;
+  /** Whether leaving now would lose any of those, or a file on its way. */
   unfinished(): boolean;
 }
+
+/** The steps a file goes through, passed in so the queue can be tested without a browser. */
+export interface Steps {
+  prepare(file: File): Promise<Blob>;
+  readExif(file: File): Promise<PhotoFacts>;
+  sendPhoto(jpeg: Blob): Promise<StagedPhoto>;
+  /** What reads, makes and sends video. Loaded only when a video is added: it is big, and most visits add none. */
+  video(): Promise<[
+    Pick<typeof import('../video/prepare.ts'), 'prepareVideo' | 'VideoError'>, Pick<typeof import('../video/upload.ts'), 'sendVideo' | 'VideoRefused'>,
+  ]>;
+}
+const STEPS: Steps = {
+  prepare, readExif, sendPhoto: (jpeg) => sendPhoto(jpeg),
+  video: () => Promise.all([import('../video/prepare.ts'), import('../video/upload.ts')]),
+};
 
 /**
  * Keeps the screen on while a video is prepared and sent: a phone that goes to sleep stops both.
@@ -87,7 +104,7 @@ export function useAdding(options: AddingOptions): Adding {
   return (made.current ??= createAdding(() => latest.current));
 }
 
-function createAdding(o: () => AddingOptions): Adding {
+export function createAdding(o: () => AddingOptions, steps: Steps = STEPS): Adding {
   let uploading = 0;
   let videos = 0;
   /** Videos that are prepared but not sent yet. One whose upload failed waits here for "Try again", or until its row is removed. */
@@ -119,8 +136,7 @@ function createAdding(o: () => AddingOptions): Adding {
     try {
       let ready = kept.get(a);
       if (!ready) set(a.row, { state: 'preparing video…' });
-      // Loaded only now: what reads and makes video is big, and most visits add none.
-      const [{ prepareVideo, VideoError }, { sendVideo, VideoRefused }] = await Promise.all([import('../video/prepare.ts'), import('../video/upload.ts')])
+      const [{ prepareVideo, VideoError }, { sendVideo, VideoRefused }] = await steps.video()
         .catch(() => { throw new Error('couldn’t load what prepares video (check the connection, then reload the page)'); });
       if (!ready) {
         let said = -1;
@@ -160,9 +176,9 @@ function createAdding(o: () => AddingOptions): Adding {
   async function addPhoto(a: Coming, facts: PhotoFacts): Promise<Row> {
     set(a.row, { state: 'shrinking…', buttons: undefined });
     // The copy that is uploaded: re-encoded here, which drops the photograph's EXIF. Never the file itself.
-    const jpeg = await prepare(a.file);
+    const jpeg = await steps.prepare(a.file);
     set(a.row, { state: 'uploading…' });
-    const out = await sendPhoto(jpeg);
+    const out = await steps.sendPhoto(jpeg);
     return o().photo({ file: a.file, facts, jpeg, out });
   }
 
@@ -200,7 +216,7 @@ function createAdding(o: () => AddingOptions): Adding {
     // In the order they were taken, as the laptop importer does; file date when there's no EXIF.
     // Only a photograph is looked into: a video gives neither a position nor a time. A photograph
     // whose details can't be read is still added; if the file itself is no good, its row says so.
-    const timed = await byCapture(chosen, async (file) => (isVideoFile(file) ? { taken: null } : readExif(file).catch(() => ({ taken: null }))));
+    const timed = await byCapture(chosen, async (file) => (isVideoFile(file) ? { taken: null } : steps.readExif(file).catch(() => ({ taken: null }))));
     // Listed at once: whatever comes after a video has a while to wait.
     const lined = timed.map(({ file, facts }) => {
       const a: Coming = { file, row: o().uploads.add(file.name, 'waiting…'), video: isVideoFile(file), stop: new AbortController(), counted: true };
@@ -213,5 +229,5 @@ function createAdding(o: () => AddingOptions): Adding {
     }
   }
 
-  return { add, uploading: () => uploading, videos: () => videos, unfinished: () => uploading > 0 || kept.size > 0 };
+  return { add, uploading: () => uploading, videos: () => videos, waiting: () => [...kept.keys()].filter((a) => !a.counted).length, unfinished: () => uploading > 0 || kept.size > 0 };
 }

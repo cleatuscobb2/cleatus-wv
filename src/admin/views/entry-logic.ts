@@ -75,56 +75,84 @@ export function nextNumber(existing: readonly string[], body: string, stagedSrcs
   return Math.max(0, ...used) + 1;
 }
 
-/** Puts `text` into `v` at `at` as its own paragraph. Gives the new text and where the cursor goes: just after what went in. */
-export function insertAt(v: string, at: number, text: string): { value: string; caret: number } {
-  const before = v.slice(0, at).replace(/\s*$/, '');
-  const after = v.slice(at).replace(/^\s*/, '');
-  return {
-    value: `${before}${before ? '\n\n' : ''}${text}${after ? `\n\n${after}` : '\n'}`,
-    caret: (before ? before.length + 2 : 0) + text.length,
-  };
-}
-
-/** The same for somebody typing at `at` just now: what they have written, to its last space, is left as it is. */
-export const lineUnder = (v: string, at: number, text: string) => {
-  const after = v.slice(at).replace(/^\s*/, '');
-  return `${v.slice(0, at)}\n\n${text}${after ? `\n\n${after}` : '\n'}`;
-};
-
 /**
  * A place in the text as it is being written: where photos and videos go, chosen when they were.
  * A video can be minutes on its way and nobody stops writing for it, so the place is carried
- * along with every change (`followSpot`) until something goes in there (`landing`).
+ * along with every change (`followSpot`) until something goes in there (`putIn`).
  */
 export interface Spot {
   at: number;
   /** The text `at` is a place in. */
   text: string;
-  /** Whether nothing stood after it on its line. */
+  /** Whether it was the end of a line with words on it: a sentence that might be carried on with. */
   ending: boolean;
 }
 
-/** What is left of the line at a place. */
+/** What is on the line before a place, and after it. */
+const lineBefore = (text: string, at: number) => /[^\n]*$/.exec(text.slice(0, at))![0];
 const restOfLine = (text: string, at: number) => /^[^\n]*/.exec(text.slice(at))![0];
 
-export const spotAt = (text: string, at: number): Spot => ({ at, text, ending: !restOfLine(text, at).trim() });
+export const spotAt = (text: string, at: number): Spot =>
+  ({ at, text, ending: !!lineBefore(text, at).trim() && !restOfLine(text, at).trim() });
 
-/** The same place once the text has changed, in one spot as typing does. Words typed at the place itself come after it. */
-export function followSpot(spot: Spot, text: string): Spot {
+/**
+ * The same place once the text has changed, in one spot as typing does. Words typed at the place
+ * itself come after it. `cursor` is where the cursor is now, just after what was typed: with the
+ * same letters on both sides (a new line beside a blank one) only that says which of them is new.
+ */
+export function followSpot(spot: Spot, text: string, cursor?: number): Spot {
   const was = spot.text;
   if (text === was) return spot;
   const most = Math.min(was.length, text.length);
   let head = 0;
   while (head < most && was[head] === text[head]) head++;
   let tail = 0;
-  while (tail < most - head && was[was.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+  while (tail < most && was[was.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+  if (head + tail > most) {
+    tail = Math.min(tail, Math.max(most - head, cursor == null ? 0 : text.length - cursor));
+    head = most - tail;
+  }
   const at = spot.at <= head ? spot.at : spot.at >= was.length - tail ? spot.at + text.length - was.length : text.length - tail;
   return { ...spot, at, text };
 }
 
-/** Where to put something for a spot. A sentence that was carried on with from there is finished first, not cut in two. */
-export function landing({ at, text, ending }: Spot): number {
-  return ending ? at + restOfLine(text, at).length : at;
+/** The same place once the entry's address, and so the photo paths in its text, have changed (`retarget`). */
+export const retargetSpot = (spot: Spot, from: string, to: string): Spot =>
+  ({ ...spot, at: retarget(spot.text.slice(0, spot.at), from, to).length, text: retarget(spot.text, from, to) });
+
+/** Where something for a spot goes. A sentence that was carried on with is finished first, and a photo's own line is never cut. */
+function landing({ at, text, ending }: Spot): number {
+  const inside = mediaIn(text).find((m) => m.start < at && at < m.end);
+  const clear = inside ? inside.end : at;
+  return ending || inside ? clear + restOfLine(text, clear).length : clear;
+}
+
+/** A change to a text box: `put` in place of what is between `from` and `to`, then the cursor from `start` to `end`. */
+export interface Put { from: number; to: number; put: string; start: number; end: number; spot: Spot }
+
+/**
+ * Puts a photo's or a video's line in at its spot, as a paragraph of its own. The cursor goes just
+ * after it if it was there, and stays with its words if it was anywhere else. Somebody `typing`
+ * there just now keeps every letter and space, and goes on where they were.
+ */
+export function putIn(spot: Spot, line: string, cursor: { start: number; end: number }, typing: boolean): Put {
+  const v = spot.text;
+  const at = landing(spot);
+  const to = v.length - v.slice(at).trimStart().length;
+  let from = v.slice(0, at).trimEnd().length;
+  const here = cursor.start >= from && cursor.end <= to;
+  // On a line with words: the photo goes under it. On a new line: the photo goes above, and they have a line of their own.
+  const sentence = here && typing && !!lineBefore(v, cursor.end).trim();
+  const newLine = here && typing && !sentence;
+  if (sentence) from = cursor.end;
+
+  const put = `${from ? '\n\n' : ''}${line}${newLine ? '\n\n' : ''}${to < v.length ? '\n\n' : newLine ? '' : '\n'}`;
+  const after = from + (from ? 2 : 0) + line.length;
+  const moved = (p: number) => (p <= from ? p : p >= to ? p + put.length - (to - from) : after);
+  let [start, end] = sentence ? [cursor.start, cursor.end] : newLine ? [after + 2, after + 2] : here ? [after, after] : [moved(cursor.start), moved(cursor.end)];
+  // Words selected on both sides of it: let go of, or the next key would take the new line away with them.
+  if (start < after && end > from && !sentence) start = end;
+  return { from, to, put, start, end, spot: spotAt(v.slice(0, from) + put + v.slice(to), after) };
 }
 
 /* ---- photo sizes ------------------------------------------------------------------------- */
@@ -253,6 +281,8 @@ export interface ReviewFacts {
   photos: readonly { url: string; placed: boolean; video?: boolean }[];
   /** How many of the entry's own videos are no longer in its text. */
   videosOut: number;
+  /** How many videos are prepared but didn't upload, and wait for "Try again". */
+  videosWaiting: number;
 }
 
 /** The review's lines, in the order the old page gave them. */
@@ -312,5 +342,6 @@ export function reviewChanges(f: ReviewFacts): Change[] {
   }
   if (videos.length) out.push({ label: 'Video', now: `${videos.length} new`, thumbs: videos.map((p) => p.url) });
   if (f.videosOut) out.push({ label: 'Video', plain: `${f.videosOut} taken out, and deleted from the site` });
+  if (f.videosWaiting) out.push({ label: 'Not included', plain: `${f.videosWaiting} ${f.videosWaiting === 1 ? 'video that hasn’t' : 'videos that haven’t'} uploaded` });
   return out;
 }

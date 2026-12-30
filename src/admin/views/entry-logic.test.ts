@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
-  PHOTO_SIZES, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, lineUnder, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
-  retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
-  type NewTrip, type ReviewFacts,
+  PHOTO_SIZES, conflictNote, flashFor, followSpot, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, putIn, readFlash, resize,
+  retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
+  type NewTrip, type ReviewFacts, type Spot,
 } from './entry-logic.ts';
 
 // ---- web addresses -----------------------------------------------------------------------
@@ -113,51 +113,140 @@ test('the next photo number is one past everything in the folder, the text and t
   assert.equal(nextNumber([], 'We walked 40 km and climbed 3000 m.', []), 1);
 });
 
-test('a photo line goes in as its own paragraph where the cursor is', () => {
-  const line = '<Photo src="/photos/t/s/01-a.jpg" caption="" />';
-  assert.deepEqual(insertAt('', 0, line), { value: `${line}\n`, caret: line.length });
-  assert.deepEqual(insertAt('First.', 6, line), { value: `First.\n\n${line}\n`, caret: 8 + line.length });
-  assert.deepEqual(insertAt('First.\n\nSecond.', 6, line), { value: `First.\n\n${line}\n\nSecond.`, caret: 8 + line.length });
-  // Space either side of the cursor is tidied away, so there is exactly one blank line each side.
-  assert.deepEqual(insertAt('First.  \n\n\n  Second.', 9, line), { value: `First.\n\n${line}\n\nSecond.`, caret: 8 + line.length });
-  assert.deepEqual(insertAt('Second.', 0, line), { value: `${line}\n\nSecond.`, caret: line.length });
-  // The cursor lands just after what went in: the next thing typed follows the photo.
-  const out = insertAt('First.\n\nSecond.', 6, line);
-  assert.equal(out.value.slice(0, out.caret), `First.\n\n${line}`);
-});
-
-test('a video goes in where the cursor was, however much is written while it uploads', () => {
-  const line = '<Video src="/photos/t/s/01-a.jpg" caption="" />';
-  const after = (at: number, ...texts: string[]) => {
-    let spot = spotAt(texts[0], at);
-    for (const t of texts.slice(1)) spot = followSpot(spot, t);
-    return insertAt(spot.text, landing(spot), line).value;
+/**
+ * A text box, as the entry editor uses one: `|` is the cursor (two of them, a selection). What is
+ * chosen with `choose()` goes in with `arrive()`, whatever is typed between.
+ */
+function writing(shown: string) {
+  const [a, b, c] = shown.split('|');
+  let text = [a, b, c ?? ''].join('');
+  let [start, end] = [a.length, a.length + (c == null ? 0 : b.length)];
+  interface Place { spot: Spot; text: string }
+  const places: Place[] = [];
+  const follow = (cursor?: number) => { for (const p of places) p.spot = followSpot(p.spot, text, cursor); };
+  const box = {
+    show: () => (start === end ? `${text.slice(0, start)}|${text.slice(start)}` : `${text.slice(0, start)}|${text.slice(start, end)}|${text.slice(end)}`),
+    cursor(before: string) { start = end = text.indexOf(before); assert.ok(start >= 0, before); return box; },
+    type(words: string) {
+      for (const letter of words) { text = text.slice(0, start) + letter + text.slice(end); start = end = start + 1; follow(end); }
+      return box;
+    },
+    erase(n: number) { for (; n; n--) { text = text.slice(0, end - 1) + text.slice(end); start = end = end - 1; follow(end); } return box; },
+    choose(): Place { const p = { spot: spotAt(text, end), text }; places.push(p); return p; },
+    arrive(p: Place, line: string, focused = true) {
+      const next = putIn(p.spot, line, { start, end }, focused && p.text !== text);
+      text = text.slice(0, next.from) + next.put + text.slice(next.to);
+      [start, end] = [next.start, next.end];
+      p.text = text; p.spot = next.spot;
+      assert.equal(next.spot.text, text);
+      follow();
+      return box;
+    },
+    address(from: string, to: string) { for (const p of places) p.spot = retargetSpot(p.spot, from, to); text = retarget(text, from, to); start = end = text.length; return box; },
   };
-  const text = 'First.\n\nSecond.\n\nThird.';
-  const placed = `First.\n\n${line}\n\nSecond.\n\nThird.`;
-  assert.equal(after(6, text), placed);
-  // Words put in or taken out above it, and below it.
-  assert.equal(after(6, text, `Before.\n\n${text}`), `Before.\n\n${placed}`);
-  assert.equal(after(15, text, 'Second.\n\nThird.'), `Second.\n\n${line}\n\nThird.`);
-  assert.equal(after(6, text, 'First.\n\nSecond.\n\nThird, and more.', 'First.\n\nThird, and more.'), `First.\n\n${line}\n\nThird, and more.`);
-  // They carried on with the sentence they were in: it is not cut in two.
-  assert.equal(after(6, 'We wen', 'We went', 'We went out.'), `We went out.\n\n${line}\n`);
-  assert.equal(after(6, 'We wen', 'We went out.\n\nThen home.'), `We went out.\n\n${line}\n\nThen home.`);
-  // A new paragraph begun below it is left below it.
-  assert.equal(after(6, 'First.', 'First.\n\nThen'), `First.\n\n${line}\n\nThen`);
-  // A cursor put between two sentences is where it goes, as for a photo.
-  assert.equal(after(6, 'First. Second.'), `First.\n\n${line}\n\nSecond.`);
-  // The words it stood in were deleted: it goes where they were.
-  assert.equal(after(9, 'Up.\n\nGone now.\n\nDown.', 'Up.\n\nDown.'), `Up.\n\n${line}\n\nDown.`);
+  return box;
+}
+const V = '<Video src="/photos/t/s/01-a.jpg" caption="" />';
+const W = '<Photo src="/photos/t/s/02-b.jpg" caption="" />';
+
+test('a photo line goes in as its own paragraph where the cursor is, and the cursor just after it', () => {
+  for (const [before, after] of [
+    ['|', `${V}|\n`],
+    ['First.|', `First.\n\n${V}|\n`],
+    ['First.|\n\nSecond.', `First.\n\n${V}|\n\nSecond.`],
+    ['First.\n\n|Second.', `First.\n\n${V}|\n\nSecond.`],
+    ['First.| Second.', `First.\n\n${V}|\n\nSecond.`],
+    // Space either side of the cursor is tidied away, so there is exactly one blank line each side.
+    ['First.  \n|\n\n  Second.', `First.\n\n${V}|\n\nSecond.`],
+    ['|Second.', `${V}|\n\nSecond.`],
+  ]) { const box = writing(before); assert.equal(box.arrive(box.choose(), V).show(), after); }
+  // Photos chosen together follow one another.
+  const box = writing('First.|\n\nSecond.');
+  const p = box.choose();
+  assert.equal(box.arrive(p, V).arrive(p, W).show(), `First.\n\n${V}\n\n${W}|\n\nSecond.`);
 });
 
-test('a video arriving under someone who is typing leaves their sentence, and its last space, alone', () => {
-  const line = '<Video src="/photos/t/s/01-a.jpg" caption="" />';
-  assert.equal(lineUnder('We went ', 8, line), `We went \n\n${line}\n`);
-  assert.equal(lineUnder('We went \n\nThen home.', 8, line), `We went \n\n${line}\n\nThen home.`);
-  // The cursor is before what went in, so the next word typed carries the sentence on.
-  const out = lineUnder('We went ', 8, line);
-  assert.equal(`${out.slice(0, 8)}out.${out.slice(8)}`, `We went out.\n\n${line}\n`);
+test('a video arriving in the middle of a sentence goes under it, and the sentence goes on', () => {
+  let box = writing('We wen|');
+  let p = box.choose();
+  box.type('t out on the ').arrive(p, V);
+  assert.equal(box.show(), `We went out on the |\n\n${V}\n`);
+  assert.equal(box.type('lake.').show(), `We went out on the lake.|\n\n${V}\n`);
+  box = writing('We wen|\n\nThen home.');
+  p = box.choose();
+  assert.equal(box.type('t ').arrive(p, V).type('out.').show(), `We went out.|\n\n${V}\n\nThen home.`);
+});
+
+test('pressing Enter while it uploads loses nothing: the video goes above the new paragraph', () => {
+  for (const enters of ['\n', '\n\n']) {
+    for (const [below, tail] of [['', ''], ['\n\nLater.', '\n\nLater.']]) {
+      const box = writing(`We went out.|${below}`);
+      const p = box.choose();
+      box.type(enters).arrive(p, V).type('Then home.');
+      assert.equal(box.show(), `We went out.\n\n${V}\n\nThen home.|${tail}`);
+    }
+  }
+  // Within a batch too: the first is in, they press Enter and carry on, and the second arrives.
+  let box = writing('One.|');
+  let p = box.choose();
+  assert.equal(box.arrive(p, V).type('\n\n').arrive(p, W).type('Two.').show(), `One.\n\n${V}\n\n${W}\n\nTwo.|`);
+  box = writing('One.|');
+  p = box.choose();
+  assert.equal(box.arrive(p, V).type('\n\nTwo').arrive(p, W).type('.').show(), `One.\n\n${V}\n\n${W}\n\nTwo.|\n`);
+});
+
+test('a video chosen on an empty line goes there, above what is written next', () => {
+  const box = writing('One.\n\n|');
+  const p = box.choose();
+  assert.equal(box.type('Then we').arrive(p, V).type(' left.').show(), `One.\n\n${V}\n\nThen we left.|`);
+});
+
+test('writing somewhere else is never touched by a video arriving', () => {
+  const start = 'One.|\n\nTwo.\n\nThree.';
+  let box = writing(start);
+  let p = box.choose();
+  assert.equal(box.cursor('\n\nThree').type(' And').arrive(p, V).type(' so.').show(), `One.\n\n${V}\n\nTwo. And so.|\n\nThree.`);
+  box = writing('One.\n\nTwo.|\n\nThree.');
+  p = box.choose();
+  assert.equal(box.cursor('One').type('Before. ').arrive(p, V).type('Yes. ').show(), `Before. Yes. |One.\n\nTwo.\n\n${V}\n\nThree.`);
+  // The words it stood in were deleted: it goes where they were.
+  box = writing('Up.\n\nGone|');
+  p = box.choose();
+  assert.equal(box.erase(6).arrive(p, V, false).show(), `Up.\n\n${V}|\n`);
+  // A new paragraph typed just above it stays above it.
+  box = writing('One.\n\n|Two.');
+  p = box.choose();
+  assert.equal(box.cursor('\n\nTwo').type('\n\nNew.').arrive(p, V).show(), `One.\n\nNew.|\n\n${V}\n\nTwo.`);
+  // Words selected on both sides of it are let go of, so the next key can't delete the video with them.
+  box = writing('One.|');
+  p = box.choose();
+  const held = putIn(followSpot(p.spot, 'One.\n\nTwo.'), V, { start: 2, end: 8 }, true);
+  assert.equal(held.start, held.end);
+});
+
+test('a photo’s own line is never cut in two', () => {
+  const box = writing(`Up.\n\n${W.replace('caption=""', 'caption="Boats|"')}\n\nDown.`);
+  const p = box.choose();
+  assert.equal(box.type(' at').arrive(p, V).type(' dawn').show(), `Up.\n\n${W.replace('caption=""', 'caption="Boats at dawn|"')}\n\n${V}\n\nDown.`);
+});
+
+test('two lots chosen in two places each go to their own', () => {
+  const box = writing('One.|\n\nTwo.');
+  const first = box.choose();
+  const second = box.cursor('Two').type('2 ').choose();
+  box.arrive(second, W).arrive(first, V);
+  assert.match(box.show().replace('|', ''), new RegExp(`^One\\.\n\n${V}\n\n2\n\n${W}\n\nTwo\\.$`));
+});
+
+test('the place holds when the entry’s address changes, with photos on both sides of it', () => {
+  const at = (slug: string, n: string) => `<Photo src="/photos/t/${slug}/${n}.jpg" caption="" />`;
+  for (const mark of ['|Middle.', 'Middle.|']) {
+    const box = writing(`${at('old', '01-a')}\n\n${mark}\n\n${at('old', '02-b')}\n`);
+    const p = box.choose();
+    box.address('/photos/t/old/', '/photos/t/a-much-longer-name/').arrive(p, V, false);
+    const new1 = at('a-much-longer-name', '01-a'); const new2 = at('a-much-longer-name', '02-b');
+    assert.equal(box.show().replace('|', ''), mark[0] === '|' ? `${new1}\n\n${V}\n\nMiddle.\n\n${new2}\n` : `${new1}\n\nMiddle.\n\n${V}\n\n${new2}\n`);
+  }
 });
 
 test('photo paths in the text follow the entry when its address changes', () => {
@@ -314,7 +403,7 @@ const base: ReviewFacts = {
   meters: { fun: 2 }, origMeters: { fun: 2 }, meterOrder: ['stress', 'fun'], meterLabel,
   place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, origPlace: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 },
   way: '', origWay: '', wayLabel: (w) => ({ plane: '✈️ Plane', bus: '🚌 Bus' })[w] ?? w,
-  draft: false, origDraft: false, photos: [], videosOut: 0,
+  draft: false, origDraft: false, photos: [], videosOut: 0, videosWaiting: 0,
 };
 
 test('an entry with nothing changed but its text has no lines in the review', () => {
@@ -361,6 +450,7 @@ test('photos with no positions say only how many', () => {
     { label: 'Photos', now: '1 new', thumbs: ['blob:a'] }, { label: 'Video', now: '1 new', thumbs: ['blob:v'] },
   ]);
   assert.deepEqual(reviewChanges({ ...base, videosOut: 2 }), [{ label: 'Video', plain: '2 taken out, and deleted from the site' }]);
+  assert.deepEqual(reviewChanges({ ...base, videosWaiting: 1 }), [{ label: 'Not included', plain: '1 video that hasn’t uploaded' }]);
 });
 
 test('a new entry says where it will live, its tags and its status, whatever they are', () => {

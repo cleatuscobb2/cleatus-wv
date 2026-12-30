@@ -246,7 +246,8 @@ photo file itself is cleaned of all its hidden data.
 
 **A video** goes in the same way, straight off the phone, up to **one minute** long (trim a
 longer one on the phone first). It takes a minute or two to get ready, and goes into the
-text by itself, where the cursor was when you chose it; carry on writing meanwhile, but
+text by itself, where the cursor was when you chose it (after the end of a sentence you were
+in the middle of, never through it); carry on writing meanwhile, but
 keep the page open. On the page it shows a still until somebody presses play. What
 happens to the file is the same as for a video on a picture: see
 [Add a picture, or a video](#add-a-picture-or-a-video). In the text it is a `<Video … />`
@@ -255,7 +256,8 @@ saving deletes the video from the site.** A video in an entry isn't put on the m
 that, add it as a picture.
 
 **How large a photo or video is:** pick Small, Medium or Full by **Size for new ones** before
-adding them. Under that, **Photo sizes** lists every photo in the entry, new or old, with
+adding them. Under that, **Photo sizes** (**Photo and video sizes** once there is a video) lists every one
+in the entry, new or old, with
 the same three buttons, and the preview shows the change at once. Full is as wide as the
 text; Medium is about two thirds of that and Small under half (a little more on a phone).
 Readers can still press any photo to see it large.

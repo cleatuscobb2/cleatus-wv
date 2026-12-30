@@ -33,8 +33,8 @@ import {
   type Change, type DiffBlock, type Place, type PreviewHandle, type Problem, type UploadFact,
 } from './editor/index.ts';
 import {
-  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, lineUnder, metersOf, newTripId, newTripProblem, nextNumber,
-  photoLine, photosIn, readFlash, resize, retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, uniqueSlug, videosTakenOut,
+  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, keptNote, metersOf, newTripId, newTripProblem, nextNumber,
+  photoLine, photosIn, putIn, readFlash, resize, retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, uniqueSlug, videosTakenOut,
   type NewTrip, type PhotoSize, type Saved, type Spot,
 } from './entry-logic.ts';
 import { PhotoSizes, type ListedPhoto } from './entry/PhotoSizes.tsx';
@@ -326,8 +326,12 @@ export default function EntryEditor(props: EntryEditorProps) {
     if (next === lastPrefix.current) return;
     const bodyEl = bodyRef.current;
     if (staged.current.size && bodyEl) {
-      bodyEl.value = retarget(bodyEl.value, lastPrefix.current, next);
       movePlaces();
+      bodyEl.value = retarget(bodyEl.value, lastPrefix.current, next);
+      for (const place of new Set(places.current.values())) {
+        place.spot = retargetSpot(place.spot, lastPrefix.current, next);
+        place.text = retarget(place.text, lastPrefix.current, next);
+      }
       for (const [src, v] of [...staged.current]) {
         staged.current.delete(src);
         staged.current.set(next + src.slice(lastPrefix.current.length), v);
@@ -375,9 +379,9 @@ export default function EntryEditor(props: EntryEditorProps) {
   }
 
   // ---- photographs -------------------------------------------------------------------------
-  /** The text has changed: the places chosen for what is still uploading go with it. */
-  function movePlaces() {
-    for (const place of new Set(places.current.values())) place.spot = followSpot(place.spot, bodyNow());
+  /** The text has changed: the places chosen for what is still uploading go with it. `cursor` is just after what was typed. */
+  function movePlaces(cursor?: number) {
+    for (const place of new Set(places.current.values())) place.spot = followSpot(place.spot, bodyNow(), cursor);
   }
 
   /** Puts a photo's or a video's line in the text, where the cursor was when it was chosen. */
@@ -387,23 +391,16 @@ export default function EntryEditor(props: EntryEditorProps) {
     movePlaces();
     const v = bodyEl.value;
     const place = places.current.get(file);
-    const at = place ? landing(place.spot) : v.length;
-    // Only what changes is touched, so a cursor anywhere else stays with its words.
-    const from = v.slice(0, at).trimEnd().length;
-    const to = v.length - v.slice(at).trimStart().length;
-    const cursorHere = bodyEl.selectionEnd >= from && bodyEl.selectionStart <= to;
-    // Typing at this very place: the line goes in under them, and the cursor stays at the end of what they are writing.
-    const typing = cursorHere && document.activeElement === bodyEl && !!place && place.text !== v;
-    if (typing) bodyEl.setRangeText(lineUnder(v, at, line).slice(at, to < v.length ? to - v.length : undefined), at, Math.max(at, to), 'preserve');
-    else {
-      const next = insertAt(v, at, line);
-      bodyEl.setRangeText(next.value.slice(from, next.value.length - (v.length - to)), from, to, 'preserve');
-      if (cursorHere) bodyEl.setSelectionRange(next.caret, next.caret);
-    }
-    if (place) {
-      place.text = bodyEl.value;
-      place.spot = spotAt(place.text, place.text.indexOf(line, from) + line.length);
-    }
+    const active = document.activeElement;
+    const next = putIn(
+      place?.spot ?? spotAt(v, v.length), line, { start: bodyEl.selectionStart, end: bodyEl.selectionEnd },
+      active === bodyEl && !!place && place.text !== v,
+    );
+    bodyEl.setRangeText(next.put, next.from, next.to);
+    bodyEl.setSelectionRange(next.start, next.end);
+    // Safari gives a box the keyboard when its cursor is set. Whoever is typing in another box keeps it.
+    if (active !== bodyEl && active instanceof HTMLElement && document.activeElement === bodyEl) active.focus();
+    if (place) { place.text = bodyEl.value; place.spot = next.spot; }
     movePlaces();
     schedulePreview();
   }
@@ -477,6 +474,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       draft: f.draft, origDraft: orig.current.draft,
       photos: photos.map((src) => { const s = staged.current.get(src)!; return { url: s.url, placed: s.facts.lat != null, video: !!s.video }; }),
       videosOut: videosTakenOut(orig.current.body, bodyNow(), prefix()).length,
+      videosWaiting: adding.waiting(),
     });
     const diff = norm(bodyNow()) !== norm(orig.current.body) ? diffBlocks(orig.current.body, bodyNow()) : null;
     // A nudge, never a gate: fragments and slang are theirs to keep.
@@ -608,7 +606,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       pane.current?.title(titleNow() || 'Untitled');
       act.current.refresh();
     };
-    const onBody = () => { act.current.movePlaces(); act.current.schedulePreview(); };
+    const onBody = () => { act.current.movePlaces(bodyEl.selectionEnd); act.current.schedulePreview(); };
     titleEl.addEventListener('input', onTitle);
     bodyEl.addEventListener('input', onBody);
     pane.current?.title(titleNow() || 'Untitled');

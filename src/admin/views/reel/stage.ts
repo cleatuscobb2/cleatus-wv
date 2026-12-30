@@ -10,7 +10,7 @@
  * `standing` given, nothing is waited for longer than half a second. A shot that isn't here yet, or
  * can't be had, is a plain dark card with its words, and is drawn as soon as it comes.
  */
-import { REEL_FPS, SHAPES, frameAt, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
+import { REEL_FPS, SHAPES, frameAt, latestStart, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { ReelError, inTime } from './errors.ts';
 import { PutAway, Reading, openFilm, type Film } from './films.ts';
 import { closeAt, drift, inView, pieceNeeded, sameShape, wholeAt, within, wordsGoHigh, CLOSEST, type Box, type Size } from './framing.ts';
@@ -70,7 +70,7 @@ interface View {
   high: boolean;
   /** One or the other. A shot with neither is the dark card. */
   skin: Skin | null;
-  film: { of: Film; reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown } | null;
+  film: { of: Film; start: number; reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown } | null;
   soft: Skin | null;
 }
 interface Scene {
@@ -357,9 +357,10 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
       const whole = shot.whole && !sameShape(film.size, screen);
       // The soft copy behind a moving picture stands still. It is made from the video's own still.
       const soft = whole ? await skin(shot, 'soft', `Shot ${i + 1}’s picture`) : null;
+      const start = Math.min(shot.from ?? 0, latestStart(film.secs, secs));
       return {
         shot, look, way: drift(i, secs, whole ? 'whole' : 'video'), high: wordsGoHigh(shot, film.size, screen), skin: null, soft,
-        film: { of: film, reading: new Reading(film, shot.from ?? 0, name), size: film.size, texture: null, shown: null },
+        film: { of: film, start, reading: new Reading(film, start, name), size: film.size, texture: null, shown: null },
       };
     }
     const name = `Shot ${i + 1}’s photo`;
@@ -412,7 +413,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
   function takeOver(v: View, old: Scene | null): void {
     if (!v.film) return;
     const same = old?.views.filter((o) => o.film?.of === v.film!.of) ?? [];
-    const from = same.find((o) => (o.shot.from ?? 0) === (v.shot.from ?? 0));
+    const from = same.find((o) => o.film!.start === v.film!.start);
     if (from) { v.film = from.film; from.film = null; } else if (same[0]) { v.film.texture = same[0].film!.texture; same[0].film!.texture = null; }
   }
 

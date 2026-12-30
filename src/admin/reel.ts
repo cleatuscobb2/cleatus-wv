@@ -113,6 +113,13 @@ export function timeline(plan: ReelPlan): { start: number; end: number; seen: nu
   });
 }
 
+/**
+ * The latest second of a video `length` long that a shot seen for `seen` can start from. Later than
+ * that and it would stand still at its end. The plan keeps the start that was chosen, so a shot made
+ * longer and then shorter again is back where it was; whatever draws it, or shows it, holds to this.
+ */
+export const latestStart = (length: number, seen: number) => Math.max(0, Math.floor((length - seen) * 10 + 1e-6) / 10);
+
 /** The length of the whole reel, with the fade that brings it round. */
 export const reelSecs = (plan: ReelPlan) => timeline(plan).at(-1)?.gone ?? 0;
 

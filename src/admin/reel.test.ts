@@ -1,7 +1,7 @@
 /** Run with: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOIN_SECS, LIMITS, LOOP_SECS, frameAt, readPlan, reelSecs, timeline, type ReelPlan, type Shot } from './reel.ts';
+import { JOIN_SECS, LIMITS, LOOP_SECS, frameAt, latestStart, readPlan, reelSecs, timeline, type ReelPlan, type Shot } from './reel.ts';
 
 const shot = (n: number, more: Partial<Shot> = {}): Shot =>
   ({ src: `/photos/t/e/0${n}-a.jpg`, secs: 1, focus: [0.5, 0.5], whole: false, words: `Place ${n}`, small: `${n} Dec`, join: 'whip', ...more });
@@ -88,4 +88,11 @@ test('a plan that can’t be made is refused, in words', () => {
   bad({ words: 'a <b>' }, /character/);
   no({ shots: Array.from({ length: 9 }, () => shot(1, { secs: 5 })) }, /seconds long/);
   assert.throws(() => readPlan(null, media));
+});
+
+test('a video starts no later than lets it run for as long as its shot is seen', () => {
+  assert.equal(latestStart(32.1, 2), 30.1);
+  assert.equal(latestStart(32.1, 6), 26.1);
+  assert.equal(latestStart(4.04, 2.5), 1.5);
+  assert.equal(latestStart(2, 6), 0, 'one shorter than its shot starts at its beginning');
 });

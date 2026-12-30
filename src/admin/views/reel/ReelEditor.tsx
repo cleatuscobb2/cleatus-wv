@@ -15,6 +15,7 @@ import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, Tex
 import { stayAwake } from '../editor/awake.ts';
 import { EditorFoot, useLeaveWarning } from '../editor/index.ts';
 import { Thumb } from '../editor/Thumb.tsx';
+import { draftsFor } from './drafts.ts';
 import { Filters } from './Filters.tsx';
 import { Picker } from './Picker.tsx';
 import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
@@ -82,7 +83,9 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const now = useRef(0);
 
   const [choosing, setChoosing] = useState<{ for: number | 'new' } | null>(null);
-  const [said, setSaid] = useState<{ text: string; back?: { shot: Shot; at: number } }>({ text: '' });
+  const [said, setSaid] = useState<{ text: string; removed?: boolean }>({ text: '' });
+  /** The shots taken out, the last of them last: each can be put back, whatever is done in between. */
+  const [out, setOut] = useState<{ shot: Shot; at: number }[]>([]);
   const [note, setNote] = useState('');
   /** What was put by before the page went away has been brought back, and what the reel on the site has done since. */
   const [restored, setRestored] = useState<'same' | 'newer' | null>(null);
@@ -115,8 +118,10 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
 
   /* ---- what is put by ---- */
 
-  const store = `reel:${trip.id}`;
+  const [drafts] = useState(() => draftsFor(`reel:${trip.id}`, () => sessionStorage, () => localStorage));
   const leaving = useRef(false);
+  /** The plan that was put by, as it was read back. */
+  const readBack = useRef<ReelPlan | null>(null);
   const kept = useRef<{ key: string; kept: Kept }>({ key: '', kept: nothingKept() });
   const making = useRef<{ stop: AbortController; over: Promise<void>; asked?: boolean } | null>(null);
 
@@ -124,26 +129,23 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     // A title typed before the page's script came is on the screen already: take it.
     const typed = titleBox.current?.value;
     let from: ReelPlan = typed != null && typed !== first.current!.title ? { ...first.current!, title: typed } : first.current!;
-    try {
-      const draft = readDraft(localStorage.getItem(store));
-      if (draft && !same(draft.plan, first.current!)) {
-        from = draft.plan;
-        base.current = draft.version;
-        setRestored(draft.version === firstVersion ? 'same' : 'newer');
-      }
-    } catch { /* no storage here: only the leave question stands between them and a lost change */ }
+    const draft = readDraft(drafts.read());
+    if (draft && !same(draft.plan, first.current!)) {
+      from = readBack.current = draft.plan;
+      base.current = draft.version;
+      setRestored(draft.version === firstVersion ? 'same' : 'newer');
+    }
     if (from !== first.current) setPlan(from);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setRun(null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the page arrives
 
-  // Kept in the browser and not only in this tab: a phone closes a tab it has put away, and Safari with it.
-  const putBy = useCallback((p: ReelPlan): boolean => {
-    try { localStorage.setItem(store, draftText(base.current, p)); return true; } catch { return false; }
-  }, [store]);
-  const forget = useCallback(() => { try { localStorage.removeItem(store); } catch { /* there was nothing there */ } }, [store]);
+  // Where nothing can be kept, only the question on leaving stands between them and a lost change.
+  const putBy = useCallback((p: ReelPlan): boolean => drafts.put(draftText(base.current, p)), [drafts]);
+  const forget = useCallback(() => drafts.forget(), [drafts]);
   const opened = useRef(true);
   useEffect(() => {
     if (opened.current) { opened.current = false; return; } // what the page opened with is not a change
+    if (plan === readBack.current) return; // nor is what was put by: it is there already
     if (changed) putBy(plan); else forget();
   }, [plan, changed, putBy, forget]);
 
@@ -229,10 +231,12 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     setPlan(next);
     setPicked(i);
     standAt(next, i);
-    setSaid({ text: `Shot ${picked + 1} is out.`, back: { shot: plan.shots[picked], at: picked } });
+    setSaid({ text: `Shot ${picked + 1} is out.`, removed: true });
+    setOut((o) => [...o, { shot: plan.shots[picked], at: picked }]);
     toShot.current = i;
   }
   function putBack(was: { shot: Shot; at: number }) {
+    setOut((o) => o.filter((x) => x !== was));
     const at = Math.min(was.at, plan.shots.length);
     const next = putBackShot(plan, at, was.shot);
     if (next === plan) return;
@@ -267,6 +271,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     setRestored(null);
     setPicked(null);
     setSaid({ text: '' });
+    setOut([]);
     setPlan(first.current!);
     playAll();
   }
@@ -327,6 +332,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
       setPhase({ at: 'closed' });
       setNote(publishedNote(hosted, out.commit));
       setDropped(null);
+      setSaid({ text: '' });
+      setOut([]);
       playAll();
     } catch (e) {
       if (stop.signal.aborted) return; // stopped on purpose: the page went back to editing when it was
@@ -381,7 +388,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
           <div className="ad-banner re-back" role="status">
             <span>
               {restored === 'same' ? 'This is what you were working on, not published yet.'
-                : 'This is what you were working on. The reel on the site has changed since, and publishing this puts it in that one’s place.'}
+                : version.current ? 'This is what you were working on. The reel on the site has changed since, and publishing this puts it in that one’s place.'
+                : 'This is what you were working on. The reel that was on the site has been removed since, and publishing this puts one there again.'}
             </span>
             <TextButton onClick={startAgain}>{orig ? 'Use the one on the site' : 'Start again'}</TextButton>
           </div>
@@ -425,7 +433,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
                   })}
                   {canAdd(plan) ? <li><button type="button" className="re-thumb re-thumb--add" onClick={() => open({ for: 'new' })}>Add a shot</button></li> : null}
                 </ol>
-                <Status>{said.text}{said.back && canAdd(plan) ? <> <TextButton onClick={() => putBack(said.back!)}>Put it back</TextButton></> : null}</Status>
+                <Status>{said.text}{out.length && canAdd(plan) ? <> <TextButton onClick={() => putBack(out.at(-1)!)}>{said.removed ? 'Put it back' : 'Put back the shot you took out'}</TextButton></> : null}</Status>
               </Panel>
             </div>
 

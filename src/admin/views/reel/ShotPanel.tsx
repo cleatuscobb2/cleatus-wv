@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, KeyboardEvent, PointerEvent, Ref } from 'react';
-import { JOINS, LIMITS, type Join, type ReelMedia, type Shape, type Shot } from '../../reel.ts';
+import { JOINS, LIMITS, latestStart, type Join, type ReelMedia, type Shape, type Shot } from '../../reel.ts';
 import { Button, Check, Field, Panel, Segmented, TextButton, TextInput } from '../../ui/index.ts';
 import { clock } from '../../video-rules.ts';
 import { cropOf, type Problem } from './reel-form.ts';
@@ -18,8 +18,10 @@ const percent = (n: number) => Math.round(n * 100);
  * A tap sets the point. For the keyboard it is two sliders laid over the photo, unseen: the arrows
  * move the point both ways from either, and a screen reader hears each as what it is.
  */
-function FocusPad({ shot, shape, onFocus, onLength }: {
+function FocusPad({ shot, from, shape, onFocus, onLength }: {
   shot: Shot;
+  /** The second of its video the shot starts from: the video stands there. */
+  from: number;
   shape: Shape;
   onFocus(focus: [number, number]): void;
   /** How long the video is, once that is known. */
@@ -30,8 +32,6 @@ function FocusPad({ shot, shape, onFocus, onLength }: {
   const [ratio, setRatio] = useState<number | null>(null);
   const [x, y] = shot.focus;
 
-  // The video stands at the moment the shot starts from.
-  const from = shot.from ?? 0;
   useEffect(() => { if (film.current && film.current.readyState > 0) film.current.currentTime = from; }, [from]);
 
   function put(e: MouseEvent | PointerEvent) {
@@ -130,11 +130,9 @@ export function ShotPanel({
   const wrong = (part: Problem['part']) => found.find((p) => p.part === part)?.text;
   const what = shot.video ? 'video' : 'photo';
   const known = length && length.video === shot.video ? length.secs : null;
-  const latest = known ? Math.max(0, Math.floor((known - seen) * 10) / 10) : 0;
+  const latest = known ? latestStart(known, seen) : 0;
+  const start = known ? Math.min(shot.from ?? 0, latest) : shot.from ?? 0;
   const gone = wrong('photo');
-  // A shot made longer, or a join, can leave its video too short from where it starts: it would stand still at its end.
-  const late = known !== null && (shot.from ?? 0) > latest + 0.05;
-  useEffect(() => { if (late) onChange({ from: latest }); }, [late, latest]); // eslint-disable-line react-hooks/exhaustive-deps -- a new onChange is no reason
 
   return (
     <Panel
@@ -155,13 +153,13 @@ export function ShotPanel({
           <div className="re-shot__pic">
             <span className="ad-label" id="re-pad-l">Tap what should stay in view</span>
             <p className="ad-hint re-shot__hint" id="re-pad-h">The words keep clear of it.</p>
-            <FocusPad key={shot.video ?? shot.src} shot={shot} shape={shape} onFocus={(focus) => onChange({ focus })} onLength={(secs) => setLength({ video: shot.video!, secs })} />
+            <FocusPad key={shot.video ?? shot.src} shot={shot} from={start} shape={shape} onFocus={(focus) => onChange({ focus })} onLength={(secs) => setLength({ video: shot.video!, secs })} />
             <Check label={`Show the whole ${what}`} checked={shot.whole} onChange={(e) => onChange({ whole: e.target.checked })} />
             {shot.whole ? <p className="ad-hint re-shot__hint">Where its shape isn’t the screen’s, it stands on a soft copy of itself.</p> : null}
             {shot.video ? (
               latest > 0 ? (
                 <Slide
-                  label="Starts at" reading={clock(shot.from ?? 0)} said={`${shot.from ?? 0} seconds in`} min={0} max={latest} step={0.1} value={Math.min(shot.from ?? 0, latest)}
+                  label="Starts at" reading={clock(start)} said={`${start} seconds in`} min={0} max={latest} step={0.1} value={start}
                   onValue={(from) => onChange({ from })} onDone={onPlay}
                 />
               ) : known ? <p className="ad-hint">The video is as long as this shot, so it starts at its beginning.</p> : null

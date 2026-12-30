@@ -6,7 +6,8 @@
  *  - Where       the place name, "Find on map", and for entries the lat/long box, "Use where I
  *                am now", "check it on a map" and "remove position". Its rules (where.ts) are
  *                the home guard's browser side: do not work round them.
- *  - PhotoAdder  the "Add photos" button, an optional drop zone, and the list of uploads.
+ *  - PhotoAdder  the "Add photos or video" button, an optional drop zone, and the list of uploads.
+ *  - useAdding   sees each chosen photo or video through: shrunk or made, sent, in or why not.
  *  - useGrammar  the grammar check (../../grammar-ui.ts) for boxes that stay uncontrolled.
  *  - Preview     the one light surface, and the one place server-made HTML goes on the page.
  *  - ReviewDialog  the look before a save: changes line by line, and the text's diff.
@@ -22,8 +23,10 @@ export { townAt } from './place-name.ts';
 
 export { PhotoAdder, useUploads } from './PhotoAdder.tsx';
 export type { Uploads } from './PhotoAdder.tsx';
-export { PHOTO_ACCEPT, byCapture, isPhotoFile, photoSent, sendPhoto } from './photos.ts';
-export type { PhotoFacts, StagedPhoto, TimedPhoto, UploadFact, UploadRow } from './photos.ts';
+export { useAdding } from './adding.ts';
+export type { AddedPhoto, AddedVideo, Adding, AddingOptions } from './adding.ts';
+export { addingText, photoSent } from './photos.ts';
+export type { PhotoFacts, StagedPhoto, UploadFact, UploadRow } from './photos.ts';
 
 export { useGrammar, GrammarButton, GrammarStatus, GrammarList, GrammarAbout } from './Grammar.tsx';
 export type { UseGrammarOptions, GrammarApi, GrammarTarget } from './Grammar.tsx';

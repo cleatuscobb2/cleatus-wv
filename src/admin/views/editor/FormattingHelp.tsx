@@ -1,6 +1,6 @@
 /**
  * "Formatting": the few marks a text takes, behind a disclosure beside the text box's heading.
- * `components` adds the three an entry can hold and a picture's story cannot.
+ * `components` adds the ones an entry can hold and a picture's story cannot.
  */
 export function FormattingHelp({ components }: { components?: boolean }) {
   return (
@@ -13,7 +13,9 @@ export function FormattingHelp({ components }: { components?: boolean }) {
         <dt><code>[words](https://…)</code></dt><dd>A link</dd>
         {components ? <>
           <dt><code>{'<Photo src="/photos/…" caption="…" />'}</code></dt>
-          <dd>A photograph — easiest with <strong>Add photos</strong> below. <code>size="small"</code> or <code>size="medium"</code> makes it smaller; the buttons under <strong>Photo sizes</strong> write that for you.</dd>
+          <dd>A photograph — easiest with <strong>Add photos or video</strong> below. <code>size="small"</code> or <code>size="medium"</code> makes it smaller; the buttons under <strong>Photo sizes</strong> write that for you.</dd>
+          <dt><code>{'<Video src="/photos/…" caption="…" />'}</code></dt>
+          <dd>A video, named by its still. Only <strong>Add photos or video</strong> can make one; taking the line out deletes the video when you save.</dd>
           <dt><code>{'<PullQuote attribution="Beth">…</PullQuote>'}</code></dt><dd>A big pulled-out quote</dd>
           <dt><code>{'<Aside term="Porter">…</Aside>'}</code></dt><dd>A boxed side note</dd>
         </> : null}

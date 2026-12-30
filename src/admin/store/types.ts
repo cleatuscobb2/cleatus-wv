@@ -15,7 +15,7 @@ export interface Edit {
   text?: string;
   /** A photograph, or a piece of a video, uploaded earlier with `stage()`: the token it returned. */
   staged?: string;
-  /** Delete the file (published comments and a picture's video files only — see editKind). */
+  /** Delete the file (published comments and a video's files only — see editKind). */
   remove?: boolean;
   /**
    * The version the editor read; the write is refused if the file has changed
@@ -88,10 +88,10 @@ export const PHOTO_PATH = /^assets\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z
 /** Where each photo in an entry's folder was taken, for the map (as import:photos writes it). */
 export const COORDS_PATH = /^assets\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/_coords\.json$/;
 
-/** The light clip of a video on a picture, beside its still. */
-export const CLIP_PATH = /^assets\/photos\/pictures\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*-clip\.mp4$/;
+/** The light clip of a video in an entry or on a picture, beside its still. */
+export const CLIP_PATH = /^assets\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*-clip\.mp4$/;
 /** One part of a full video; the build joins them (scripts/join-video.ts). */
-export const VIDEO_PART_PATH = /^assets\/video\/pictures\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*\.mp4\.p(?!00)\d{2}$/;
+export const VIDEO_PART_PATH = /^assets\/video\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*\.mp4\.p(?!00)\d{2}$/;
 const isVideoPath = (path: string) => CLIP_PATH.test(path) || VIDEO_PART_PATH.test(path);
 
 /** @param kind `upload` for bytes held by `stage()`, which may only go to a photograph's or a video's own place. */
@@ -107,7 +107,7 @@ export function assertWritable(path: string, kind: 'text' | 'upload' = 'text'): 
   if (!WRITABLE.some((w) => path.startsWith(w)) && !COORDS_PATH.test(path)) throw new Error(`not a content path: ${path}`);
 }
 
-/** A published comment: with a picture's video files, the only kind of file the admin may delete. */
+/** A published comment: with a video's files, the only kind of file the admin may delete. */
 export const COMMENT_PATH = /^src\/content\/comments\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+\.json$/;
 
 /** Checks the shape of an edit and returns what kind of change it is. */

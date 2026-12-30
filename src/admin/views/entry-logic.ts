@@ -5,6 +5,7 @@
  */
 import type { Change } from './editor/diff.ts';
 import type { Place } from './editor/where.ts';
+import { ATTR, mediaIn, type MediaLine } from '../../lib/entry-media.ts';
 
 /** The two choices in the trip list that are not trips. */
 export const NEW_TRIP = '__new';
@@ -74,14 +75,84 @@ export function nextNumber(existing: readonly string[], body: string, stagedSrcs
   return Math.max(0, ...used) + 1;
 }
 
-/** Puts `text` into `v` at `at` as its own paragraph. Gives the new text and where the cursor goes: just after what went in. */
-export function insertAt(v: string, at: number, text: string): { value: string; caret: number } {
-  const before = v.slice(0, at).replace(/\s*$/, '');
-  const after = v.slice(at).replace(/^\s*/, '');
-  return {
-    value: `${before}${before ? '\n\n' : ''}${text}${after ? `\n\n${after}` : '\n'}`,
-    caret: (before ? before.length + 2 : 0) + text.length,
-  };
+/**
+ * A place in the text as it is being written: where photos and videos go, chosen when they were.
+ * A video can be minutes on its way and nobody stops writing for it, so the place is carried
+ * along with every change (`followSpot`) until something goes in there (`putIn`).
+ */
+export interface Spot {
+  at: number;
+  /** The text `at` is a place in. */
+  text: string;
+  /** Whether it was the end of a line with words on it: a sentence that might be carried on with. */
+  ending: boolean;
+}
+
+/** What is on the line before a place, and after it. */
+const lineBefore = (text: string, at: number) => /[^\n]*$/.exec(text.slice(0, at))![0];
+const restOfLine = (text: string, at: number) => /^[^\n]*/.exec(text.slice(at))![0];
+
+export const spotAt = (text: string, at: number): Spot =>
+  ({ at, text, ending: !!lineBefore(text, at).trim() && !restOfLine(text, at).trim() });
+
+/**
+ * The same place once the text has changed, in one spot as typing does. Words typed at the place
+ * itself come after it. `cursor` is where the cursor is now, just after what was typed: with the
+ * same letters on both sides (a new line beside a blank one) only that says which of them is new.
+ */
+export function followSpot(spot: Spot, text: string, cursor?: number): Spot {
+  const was = spot.text;
+  if (text === was) return spot;
+  const most = Math.min(was.length, text.length);
+  let head = 0;
+  while (head < most && was[head] === text[head]) head++;
+  let tail = 0;
+  while (tail < most && was[was.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+  if (head + tail > most) {
+    tail = Math.min(tail, Math.max(most - head, cursor == null ? 0 : text.length - cursor));
+    head = most - tail;
+  }
+  const at = spot.at <= head ? spot.at : spot.at >= was.length - tail ? spot.at + text.length - was.length : text.length - tail;
+  return { ...spot, at, text };
+}
+
+/** The same place once the entry's address, and so the photo paths in its text, have changed (`retarget`). */
+export const retargetSpot = (spot: Spot, from: string, to: string): Spot =>
+  ({ ...spot, at: retarget(spot.text.slice(0, spot.at), from, to).length, text: retarget(spot.text, from, to) });
+
+/** Where something for a spot goes. A sentence that was carried on with is finished first, and a photo's own line is never cut. */
+function landing({ at, text, ending }: Spot): number {
+  const inside = mediaIn(text).find((m) => m.start < at && at < m.end);
+  const clear = inside ? inside.end : at;
+  return ending || inside ? clear + restOfLine(text, clear).length : clear;
+}
+
+/** A change to a text box: `put` in place of what is between `from` and `to`, then the cursor from `start` to `end`. */
+export interface Put { from: number; to: number; put: string; start: number; end: number; spot: Spot }
+
+/**
+ * Puts a photo's or a video's line in at its spot, as a paragraph of its own. The cursor goes just
+ * after it if it was there, and stays with its words if it was anywhere else. Somebody `typing`
+ * there just now keeps every letter and space, and goes on where they were.
+ */
+export function putIn(spot: Spot, line: string, cursor: { start: number; end: number }, typing: boolean): Put {
+  const v = spot.text;
+  const at = landing(spot);
+  const to = v.length - v.slice(at).trimStart().length;
+  let from = v.slice(0, at).trimEnd().length;
+  const here = cursor.start >= from && cursor.end <= to;
+  // On a line with words: the photo goes under it. On a new line: the photo goes above, and they have a line of their own.
+  const sentence = here && typing && !!lineBefore(v, cursor.end).trim();
+  const newLine = here && typing && !sentence;
+  if (sentence) from = cursor.end;
+
+  const put = `${from ? '\n\n' : ''}${line}${newLine ? '\n\n' : ''}${to < v.length ? '\n\n' : newLine ? '' : '\n'}`;
+  const after = from + (from ? 2 : 0) + line.length;
+  const moved = (p: number) => (p <= from ? p : p >= to ? p + put.length - (to - from) : after);
+  let [start, end] = sentence ? [cursor.start, cursor.end] : newLine ? [after + 2, after + 2] : here ? [after, after] : [moved(cursor.start), moved(cursor.end)];
+  // Words selected on both sides of it: let go of, or the next key would take the new line away with them.
+  if (start < after && end > from && !sentence) start = end;
+  return { from, to, put, start, end, spot: spotAt(v.slice(0, from) + put + v.slice(to), after) };
 }
 
 /* ---- photo sizes ------------------------------------------------------------------------- */
@@ -92,27 +163,23 @@ export const PHOTO_SIZES: readonly { value: PhotoSize; label: string }[] = [
   { value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'full', label: 'Full' },
 ];
 
-export interface PhotoInText { src: string; caption: string; size: PhotoSize; start: number; end: number }
+export interface PhotoInText extends MediaLine { size: PhotoSize }
 
-// Quotes close on their own line, so one left open while typing can't run on into the next photo.
-const PHOTO_TAG = /<Photo(?=[\s/>])(?:"[^"\n]*"|'[^'\n]*'|[^"'<>])*>/g;
-const ATTR = /\s+([a-zA-Z]+)\s*=\s*("[^"\n]*"|'[^'\n]*')/g;
+/** The photos a text holds, in order, and the videos, which are shown by their stills and sized the same way. */
+export const photosIn = (body: string): PhotoInText[] =>
+  mediaIn(body).map((m) => ({ ...m, size: m.size === 'small' || m.size === 'medium' ? m.size : 'full' }));
 
-/** The photos a text holds, in order. */
-export function photosIn(body: string): PhotoInText[] {
-  return [...body.matchAll(PHOTO_TAG)].map((m) => {
-    const said = Object.fromEntries([...m[0].matchAll(ATTR)].map(([, name, value]) => [name, value.slice(1, -1)]));
-    return {
-      src: said.src ?? '', caption: said.caption ?? '', size: said.size === 'small' || said.size === 'medium' ? said.size : 'full',
-      start: m.index, end: m.index + m[0].length,
-    };
-  });
+/** This entry's own videos that were in its text and no longer are: a save deletes them. `prefix` is where the entry's photos are. */
+export function videosTakenOut(was: string, now: string, prefix: string): string[] {
+  const videos = (body: string) => mediaIn(body).filter((m) => m.kind === 'Video').map((m) => m.src);
+  const kept = new Set(videos(now));
+  return [...new Set(videos(was))].filter((src) => src.startsWith(prefix) && !kept.has(src));
 }
 
 const sizeAttr = (size: PhotoSize) => (size === 'full' ? '' : ` size="${size}"`);
 
-/** The line a new photo goes in as. */
-export const photoLine = (src: string, size: PhotoSize) => `<Photo src="${src}" caption=""${sizeAttr(size)} />`;
+/** The line a new photo goes in as, or a new video (`src` is then its still). */
+export const photoLine = (src: string, size: PhotoSize, kind: MediaLine['kind'] = 'Photo') => `<${kind} src="${src}" caption=""${sizeAttr(size)} />`;
 
 /** The text with its nth photo (from 0) at another size, and everything else as it was. */
 export function resize(body: string, n: number, size: PhotoSize): string {
@@ -210,8 +277,12 @@ export interface ReviewFacts {
   wayLabel(way: string): string;
   draft: boolean;
   origDraft: boolean;
-  /** New photographs that are in the text: the browser's copy of each, and whether it has a position for the map. */
-  photos: readonly { url: string; placed: boolean }[];
+  /** New photographs and videos that are in the text: the browser's copy of each, and whether it has a position for the map. */
+  photos: readonly { url: string; placed: boolean; video?: boolean }[];
+  /** How many of the entry's own videos are no longer in its text. */
+  videosOut: number;
+  /** How many videos are prepared but didn't upload, and wait for "Try again". */
+  videosWaiting: number;
 }
 
 /** The review's lines, in the order the old page gave them. */
@@ -259,13 +330,18 @@ export function reviewChanges(f: ReviewFacts): Change[] {
     out.push(f.draft ? { label: 'Status', plain: 'Draft — kept off the site' } : { label: 'Status', now: 'Published on the site' });
   }
 
-  if (f.photos.length) {
-    const k = f.photos.filter((p) => p.placed).length;
+  const stills = f.photos.filter((p) => !p.video);
+  const videos = f.photos.filter((p) => p.video);
+  if (stills.length) {
+    const k = stills.filter((p) => p.placed).length;
     out.push({
-      label: 'Photos', now: `${f.photos.length} new`,
+      label: 'Photos', now: `${stills.length} new`,
       ...(k ? { facts: [`${k} with a position for the map`] } : {}),
-      thumbs: f.photos.map((p) => p.url),
+      thumbs: stills.map((p) => p.url),
     });
   }
+  if (videos.length) out.push({ label: 'Video', now: `${videos.length} new`, thumbs: videos.map((p) => p.url) });
+  if (f.videosOut) out.push({ label: 'Video', plain: `${f.videosOut} taken out, and deleted from the site` });
+  if (f.videosWaiting) out.push({ label: 'Not included', plain: `${f.videosWaiting} ${f.videosWaiting === 1 ? 'video that hasn’t' : 'videos that haven’t'} uploaded` });
   return out;
 }

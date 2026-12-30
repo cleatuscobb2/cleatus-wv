@@ -26,11 +26,13 @@ const add = (path: string, staged = TOKEN): Edit => ({ path, staged, baseVersion
 const gone = (path: string): Edit => ({ path, remove: true, baseVersion: null });
 
 test('uploads go to a photograph’s, a clip’s or a part’s own place, and nowhere else', () => {
-  for (const p of [STILL, CLIP, PART, `${PARTS}/112-a.mp4.p12`, 'assets/photos/japan-2022/onsen/01-a.jpg']) assert.equal(editKind(add(p)), 'upload', p);
+  for (const p of [
+    STILL, CLIP, PART, `${PARTS}/112-a.mp4.p12`, 'assets/photos/japan-2022/onsen/01-a.jpg',
+    'assets/photos/japan-2022/onsen/01-a-clip.mp4', 'assets/video/japan-2022/onsen/01-a.mp4.p01', // an entry's
+  ]) assert.equal(editKind(add(p)), 'upload', p);
   for (const p of [
     `${DIR}/01-traffic.mp4`, // a full video must not sit where it is served whole
-    'assets/photos/japan-2022/onsen/01-a-clip.mp4', // pictures only
-    'assets/video/japan-2022/onsen/01-a.mp4.p01',
+    'assets/video/onsen/01-a.mp4.p01', 'assets/video/a/b/c/01-a.mp4.p01', 'assets/photos/japan-2022/01-a-clip.mp4',
     `${PARTS}/01-traffic.mp4`, `${PARTS}/01-traffic.mp4.p1`, `${PARTS}/01-traffic.mp4.p00`, `${PARTS}/01-traffic.mp4.p001`,
     `${PARTS}/01-traffic.mov.p01`, `${PARTS}/01-Traffic.mp4.p01`, `${PARTS}/x/01-a.mp4.p01`, `${PARTS}/../01-a.mp4.p01`,
     `public/video/pictures/hanoi/01-traffic.mp4`, `raw/${PART}`, `/${PART}`, `${PART}\n`, PAGE,

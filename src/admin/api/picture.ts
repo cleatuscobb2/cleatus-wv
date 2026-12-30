@@ -21,28 +21,11 @@ import { countriesOf } from '../trip-countries.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
+import { showLocally } from '../show-videos.ts';
 
 export const prerender = false;
 
 const SAVES_PER_HOUR = 60;
-
-/**
- * The site serves a full video joined from its parts (scripts/join-video.ts). Hosted, the build
- * after the save does that; on the laptop there is no build, so it is done here: only under
- * `astro dev`, and never hosted. The script is opened when it is needed and not before, so the
- * hosted function never loads it. The save is already made, so nothing that goes wrong here may
- * undo its answer.
- */
-async function showLocally(): Promise<void> {
-  if (import.meta.env?.DEV && !HOSTED) {
-    try {
-      const { joinVideos } = await import('../../../scripts/join-video.ts');
-      await joinVideos(process.cwd());
-    } catch (e) {
-      console.warn(`videos: ${(e as Error).message}`);
-    }
-  }
-}
 
 export const POST: APIRoute = async ({ request }) => {
   const blocked = guard(request);

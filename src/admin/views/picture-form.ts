@@ -8,6 +8,7 @@
  */
 import { stemOf } from '../photo-client.ts';
 import type { Source } from '../position-client.ts';
+import { addingText } from './editor/photos.ts';
 import type { PictureVideo, VideoSent } from '../video-rules.ts';
 
 export interface Problem { line: number | null; message: string }
@@ -478,10 +479,7 @@ export function listChanges(s: Editor, orig: string): string {
 
 /** The line at the foot. `uploading` counts every file on its way, `videos` how many of those are videos; `changes` is listChanges'. */
 export function statusText(uploading: number, blocked: string | null, dirty: boolean, videos = 0, changes = ''): string {
-  if (uploading) {
-    const photos = uploading - videos;
-    return `Adding ${[photos ? counted(photos, 'photo') : '', videos ? counted(videos, 'video') : ''].filter(Boolean).join(' and ')}…`;
-  }
+  if (uploading) return addingText(uploading, videos);
   return blocked ?? (dirty ? `Unsaved changes${changes ? `: ${changes}` : ''}` : 'No unsaved changes');
 }
 
@@ -553,7 +551,7 @@ export function readFlash(raw: string | null, now: number, here: { isNew: boolea
 /** The body of POST /api/admin/preview. `marks` are the grammar check's spots to underline. */
 export const previewBody = (text: string, marks?: readonly unknown[]) => ({ body: text, ...(marks?.length ? { marks } : {}) });
 
-// The preview renders <Photo>, <PullQuote> and <Aside> as these; Markdown alone can't make them.
+// The preview renders <Photo>, <Video>, <PullQuote> and <Aside> as these; Markdown alone can't make them.
 const COMPONENT = /<(?:figure class="photo|blockquote class="pull"|aside class="note")/;
 
 /** The entries' check, plus pictures' own rule: no components at all. */

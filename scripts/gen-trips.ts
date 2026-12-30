@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TRIPS } from './trips.ts';
 import { TRIP_META, COUNTRY_NAMES } from '../src/data/trip-meta.ts';
+import { firstStill } from '../src/lib/entry-media.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRIES = join(ROOT, 'src/content/entries');
@@ -136,7 +137,7 @@ for (const slug of slugs) {
       cumulativeMi: Number(fm(s, '  cumulativeMi')) || null,
       distanceMi: Number(fm(s, '  distanceMi')) || null,
       elevationHighFt: Number(fm(s, '  elevationHighFt')) || null,
-      photo: s.match(/<Photo src="([^"]+)"/)?.[1] ?? null,
+      photo: firstStill(s),
       body: s.split(/\n---\n/).slice(1).join('\n').replace(/^import .*$/gm, '').trim(),
     });
   }

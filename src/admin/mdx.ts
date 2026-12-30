@@ -5,7 +5,7 @@
  * build can see the site's secrets. A stray `<` or `{` also fails the build —
  * and one broken entry stops every deploy, not just its own page. So an edited
  * body is parsed with the same parser the build uses, and only what the 295
- * entries actually use is allowed: Markdown, plus three components with plain
+ * entries actually use is allowed: Markdown, plus four components with plain
  * text attributes. No expressions, no imports, no raw HTML.
  *
  * The editor never shows the `import` line; it is written back automatically
@@ -27,6 +27,8 @@ interface Attr {
   oneOf?: string[];
   /** Must be a path under /photos/. */
   photo?: boolean;
+  /** Must be a video's still, as the editor names them: the video's own files are found from it (video-rules.ts). */
+  still?: boolean;
 }
 interface Spec {
   importLine: string;
@@ -39,6 +41,11 @@ export const COMPONENTS: Record<string, Spec> = {
   Photo: {
     importLine: "import Photo from '../../../components/Photo.astro';",
     attrs: { src: { required: true, photo: true }, alt: {}, caption: {}, size: { oneOf: ['small', 'medium', 'text', 'wide', 'full'] } },
+    children: false,
+  },
+  Video: {
+    importLine: "import Video from '../../../components/Video.astro';",
+    attrs: { src: { required: true, still: true }, caption: {}, size: { oneOf: ['small', 'medium', 'text', 'wide', 'full'] } },
     children: false,
   },
   PullQuote: {
@@ -70,6 +77,7 @@ function safeUrl(url: string): boolean {
   return !scheme || scheme === 'http' || scheme === 'https' || scheme === 'mailto';
 }
 const PHOTO = /^\/photos\/[^\s"'<>\\]+$/;
+const STILL = /^\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*\.jpg$/;
 
 type AnyNode = RootContent & {
   name?: string | null;
@@ -146,6 +154,7 @@ function checkElement(n: AnyNode, problems: Problem[], used: Set<string>) {
     if (typeof a.value !== 'string') { problems.push({ line, message: `<${name}> ${a.name} needs a value in quotes, like ${a.name}="…".` }); continue; }
     if (rule.oneOf && !rule.oneOf.includes(a.value)) problems.push({ line, message: `<${name}> ${a.name} must be one of: ${rule.oneOf.join(', ')}.` });
     if (rule.photo && !PHOTO.test(a.value)) problems.push({ line, message: `<${name}> src must be a photo path starting /photos/.` });
+    if (rule.still && !STILL.test(a.value)) problems.push({ line, message: `<${name}> src must be the video's still, as Add photos or video writes it: /photos/…/01-name.jpg.` });
     seen.add(a.name);
   }
   for (const [attr, rule] of Object.entries(spec.attrs)) {
@@ -240,11 +249,14 @@ const component = (marked?: Marked) => (state: State, node: AnyNode): Element =>
   const kids = state.all(node as never) as ElementContent[];
 
   switch (node.name) {
-    case 'Photo': {
+    case 'Photo':
+    case 'Video': {
+      const video = node.name === 'Video';
       const caption = attr(node, 'caption');
       const runs = caption && marked ? attributeRuns(node, 'caption', marked.source)?.runs : null;
-      return el('figure', `photo photo--${attr(node, 'size') ?? 'wide'}`, [
-        el('img', '', [], { src: attr(node, 'src') ?? '', alt: attr(node, 'alt') ?? '', loading: 'lazy' }),
+      const img = el('img', '', [], { src: attr(node, 'src') ?? '', alt: attr(node, 'alt') ?? '', loading: 'lazy' });
+      return el('figure', `photo photo--${attr(node, 'size') ?? 'wide'}${video ? ' photo--video' : ''}`, [
+        video ? el('span', 'photo__still', [img]) : img, // the preview doesn't play: the still, with a play mark on it
         ...(caption ? [el('figcaption', '', runs && marked
           ? pieces<ElementContent>(caption, runs, marked.marks, text, (s, m) => el('mark', '', [text(s)], markProps(m)))
           : [text(caption)])] : []),

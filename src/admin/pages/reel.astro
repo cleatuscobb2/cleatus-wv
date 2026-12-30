@@ -1,0 +1,50 @@
+---
+/**
+ * /admin/trips/[trip]/reel: make or change a trip's reel, the short moving opener on its page.
+ *
+ * This file checks who is asking and reads the trip, its photos and the reel it has;
+ * views/reel/ReelEditor.tsx is the page. A trip with too few photos for a reel gets a page that
+ * says what to do, and no script.
+ */
+import AdminLayout from '../AdminLayout.astro';
+import ReelEditor, { NoReel } from '../views/reel/ReelEditor.tsx';
+import '../views/editor/editor.css';
+import '../views/reel/reel.css';
+import { getStore } from '../store/index.ts';
+import { guard, notFound, userOf } from '../guard.ts';
+import { HOSTED } from '../mode.ts';
+import { LIMITS } from '../reel.ts';
+import { tripMedia } from '../reel-media.ts';
+import { readTrip } from '../trip-edit.ts';
+import { readSaved } from '../views/reel/reel-form.ts';
+
+export const prerender = false;
+
+const blocked = guard(Astro.request);
+if (blocked) return blocked;
+const user = HOSTED ? userOf(Astro.request) : null;
+const store = getStore();
+
+const id = Astro.params.trip ?? '';
+if (!/^[a-z0-9-]+$/.test(id)) return notFound();
+let meta;
+try { meta = readTrip((await store.read(`src/content/trips/${id}.mdx`)).text); } catch { return notFound(); }
+const trip = { id, title: meta.title, short: meta.shortTitle, hero: meta.hero };
+const media = await tripMedia(store, id);
+
+// Asked for by the folder's list: most trips have no reel, and a file that isn't there is no error.
+let file: { text: string; version: string } | null = null;
+if ((await store.listDir('src/content/reels')).includes(`${id}.json`)) file = await store.read(`src/content/reels/${id}.json`);
+let saved = null;
+if (file) {
+  // One that can't be read opens as a new reel, and saving that puts it right.
+  try { saved = readSaved(JSON.parse(file.text)); } catch { /* not JSON */ }
+}
+const enough = !!saved || media.length >= LIMITS.shots.min;
+---
+
+<AdminLayout title={`${trip.short} — Trip reel`} current="trips" user={user}>
+  {enough
+    ? <ReelEditor client:load hosted={HOSTED} trip={trip} media={media} saved={saved} version={file?.version ?? null} />
+    : <NoReel trip={trip} count={media.length} />}
+</AdminLayout>

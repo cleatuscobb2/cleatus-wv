@@ -7,7 +7,7 @@
  * the grammar check, the review and the bar that saves are the editors' shared parts (./editor).
  */
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { AdminError, Badge, Button, Check, Field, Page, Panel, Rows, Select, TextArea, TextInput, adminPost, reasonOf } from '../ui/index.ts';
+import { AdminError, Badge, Button, Check, Field, LinkButton, Page, Panel, Rows, Select, TextArea, TextInput, adminPost, reasonOf } from '../ui/index.ts';
 import {
   EditorFoot, GrammarAbout, GrammarButton, GrammarList, GrammarStatus, ReviewDialog, useGrammar, useKeptTyping, useLeaveWarning,
 } from './editor/index.ts';
@@ -257,6 +257,10 @@ export default function TripEditor({
           </details>
         </Panel>
       ) : null}
+
+      <Panel title="Trip reel" note="A short moving opener for the top of the trip’s page, made from its own photos and videos.">
+        <LinkButton href={`/admin/trips/${id}/reel`}>Open the trip reel</LinkButton>
+      </Panel>
 
       {/* Nothing here is sent by the browser: a form so that a reload starts from the saved trip, not from old typing. */}
       <form className="te-form" noValidate autoComplete="off" onSubmit={(e) => e.preventDefault()}>

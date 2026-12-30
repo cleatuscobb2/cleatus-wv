@@ -30,6 +30,9 @@ public/og
 # Generated small copies of the trips' photographs, rebuilt by `npm run covers`.
 public/covers
 
+# Generated small copies for choosing photographs in the admin, rebuilt by `npm run thumbs`.
+public/thumbs/
+
 # Full videos joined from their parts in assets/video, rebuilt by `npm run videos`.
 public/video/
 

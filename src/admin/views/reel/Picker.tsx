@@ -7,6 +7,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { ReelMedia } from '../../reel.ts';
 import { Button, Dialog, Field, Select } from '../../ui/index.ts';
+import { Thumb } from '../editor/Thumb.tsx';
 import { dayWords, groupMedia } from './reel-form.ts';
 
 /** With this many entries it is a long way down: there is a list to jump by. */
@@ -72,7 +73,7 @@ const Photos = memo(function Photos({ media, current, used, onPick }: {
                   key={`${i}:${m.src}`} type="button" className="re-photo" aria-pressed={m.src === current} onClick={() => onPick(m)}
                   aria-label={`${g.title}, ${m.video ? 'video' : 'photo'} ${i + 1} of ${g.items.length}${used.has(m.src) ? ', in the reel' : ''}`}
                 >
-                  <img src={m.src} alt="" loading="lazy" decoding="async" />
+                  <Thumb src={m.src} />
                   {m.video ? <span className="re-tag re-tag--film">Video</span> : null}
                   {used.has(m.src) ? <span className="re-tag">In the reel</span> : null}
                 </button>

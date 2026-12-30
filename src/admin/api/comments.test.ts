@@ -94,7 +94,7 @@ function browser(ip = '203.0.113.7') {
     lastSet: '',
     async send(day: number, name = 'Jan', more: Record<string, string> = {}, headers: Record<string, string> = {}) {
       const form = new FormData();
-      for (const [k, v] of Object.entries({ entry: `a-trip/day-${day}`, name, body: `Hello from day ${day}`, website: '', t: '', ...more })) form.set(k, v);
+      for (const [k, v] of Object.entries({ entry: `a-trip/day-${day}`, name, body: `Hello from day ${day}`, website: '', took: '', ...more })) form.set(k, v);
       const request = new Request(`${SITE}/api/comment`, {
         method: 'POST', body: form, headers: { origin: SITE, accept: 'application/json', ...(cookie ? { cookie } : {}), ...headers },
       });
@@ -161,6 +161,16 @@ test('nothing that recognises the browser is written into the public repository'
     assert.ok(!f.content.includes(reader) && !f.content.includes(token));
   }
   assert.ok(!JSON.stringify([...hashes].map(([k, h]) => [k, [...h]])).includes(token), 'the store keeps only its fingerprint');
+});
+
+test('a comment is never lost to a clock that runs fast; only one sent within three seconds is taken for a bot', async () => {
+  const jan = browser();
+  for (const ahead of [500, 60_000, 3_600_000]) await jan.send(1, 'Jan', { t: String(Date.now() + ahead) }); // a page opened before this was fixed
+  assert.equal(waiting().length, 3);
+  assert.equal(await outcome(jan.send(2, 'Jan', { took: '61000' })), 'sent');
+  assert.equal(waiting().length, 4);
+  assert.equal(await outcome(browser().send(3, 'A bot', { took: '400' })), 'sent'); // told nothing
+  assert.equal(waiting().length, 4);
 });
 
 test('the cookie is the browser’s own, hidden from scripts, and only ever sent with a comment', async () => {

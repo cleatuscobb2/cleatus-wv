@@ -93,8 +93,8 @@ export interface Submission {
   body: unknown;
   /** Hidden field real people leave empty. */
   website: unknown;
-  /** When the form became usable (ms), set by the page; absent without JavaScript. */
-  t: unknown;
+  /** How long the page had been open (ms), by the reader's own clock alone: many run minutes off ours. Absent without JavaScript. */
+  took: unknown;
   turnstile: unknown;
   ip: string;
   /** The browser it came from, as ./trusted.ts names it. */
@@ -107,8 +107,7 @@ export interface Submission {
  */
 export async function submit(s: Submission, now = new Date()): Promise<Outcome> {
   if (String(s.website ?? '').trim()) return 'sent';
-  const t = Number(s.t);
-  if (s.t && Number.isFinite(t) && now.getTime() - t < MIN_FILL_MS) return 'sent';
+  if (s.took && Number(s.took) < MIN_FILL_MS) return 'sent';
 
   const entry = String(s.entry ?? '');
   const name = clean(s.name, NAME_MAX);

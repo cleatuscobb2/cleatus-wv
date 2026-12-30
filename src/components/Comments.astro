@@ -68,7 +68,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     </div>
     <input type="hidden" name="entry" value={entry} />
     <input type="hidden" name="replyTo" value="" />
-    <input type="hidden" name="t" value="" />
+    <input type="hidden" name="took" value="" />
     <label class="comments__field" data-for="reader">
       <span>Your name</span>
       <input name="name" required maxlength="60" autocomplete="name" />
@@ -105,8 +105,6 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     var send = form.querySelector('button[type=submit]');
     var fields = form.elements;
     var key = form.getAttribute('data-turnstile');
-    var restart = function () { fields.t.value = String(Date.now()); };
-    restart();
     fields.replyTo.value = ''; // some browsers bring a form's old values back with the page
 
     // Signed in as one of the two of you: no name to type, no check for robots.
@@ -183,6 +181,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       send.disabled = true;
+      fields.took.value = String(Math.round(performance.now())); // since the page opened, whatever the clock says
       say('Sending…');
       var headers = { accept: 'application/json' };
       if (owner) headers['x-comment-as'] = 'owner';
@@ -197,7 +196,6 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
           }
           var under = answering;
           form.reset();
-          restart();
           if (!under) {
             say(words[o.outcome], true);
             if (box !== null) window.turnstile.reset(box);

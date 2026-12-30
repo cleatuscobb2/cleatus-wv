@@ -61,7 +61,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       name: form?.get('name'),
       body: form?.get('body'),
       website: form?.get('website'),
-      t: form?.get('t'),
+      took: form?.get('took'),
       turnstile: form?.get('cf-turnstile-response'),
       ip,
       reader: reader.id,

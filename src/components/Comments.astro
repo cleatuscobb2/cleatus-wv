@@ -107,6 +107,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     var key = form.getAttribute('data-turnstile');
     var restart = function () { fields.t.value = String(Date.now()); };
     restart();
+    fields.replyTo.value = ''; // some browsers bring a form's old values back with the page
 
     // Signed in as one of the two of you: no name to type, no check for robots.
     var owner = false;
@@ -152,6 +153,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
     section.querySelectorAll('[data-reply]').forEach(function (button) {
       button.hidden = false;
       button.addEventListener('click', function () {
+        if (send.disabled) return; // the last one is still on its way, and takes the form home with it
         $('comment-note').hidden = true;
         move(button);
         (owner || fields.name.value ? fields.body : fields.name).focus({ preventScroll: true });
@@ -159,6 +161,7 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
       });
     });
     $('comment-cancel').addEventListener('click', function () {
+      if (send.disabled) return;
       var from = answering && answering.querySelector('[data-reply]');
       move(null);
       if (from) from.focus({ preventScroll: true });

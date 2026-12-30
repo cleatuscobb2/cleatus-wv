@@ -17,6 +17,8 @@ export const confirmTakeDown = (replies: number) => replies
   ? `Take this comment off the site, and the ${replies === 1 ? 'reply' : `${replies} replies`} under it? They are removed from the site’s files; only the git history keeps a record.`
   : 'Take this comment off the site? It is removed from the site’s files; only the git history keeps a record.';
 
+export const confirmLoseReply = (name: string) => `You’ve started a reply to ${name} that isn’t sent. Go on and lose it?`;
+
 /** The start of a comment, to know it by when a reply to it is shown on its own. */
 export function startOf(body: string, max = 80): string {
   const s = body.replace(/\s+/g, ' ').trim();

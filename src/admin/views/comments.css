@@ -19,6 +19,7 @@
 .cm-under { grid-column: 2; margin-top: 0.6rem; }
 /* The box for a reply: under the words, the width of the card. */
 .cm-reply { grid-column: 1 / -1; justify-self: stretch; display: grid; gap: 0.6rem; margin-top: 0.4rem; }
+.cm-went { grid-column: 1 / -1; }
 .cm-about { margin: 0 0 0.35rem; padding-left: 0.7rem; border-left: 2px solid var(--an-axis); font-size: 0.875rem; color: var(--an-muted); overflow-wrap: anywhere; }
 .cm-note { margin: 0.4rem 0 0; font-size: 0.875rem; color: var(--an-muted); }
 .cm-acts { display: flex; flex-wrap: wrap; gap: 0.5rem; }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, confirmTakeDown, earlierThan, confirmTrust, labelFor, publishedNote, repliedNote, startOf, takenDownNote, trustedNote } from './comments-view.ts';
+import { badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, confirmLoseReply, confirmTakeDown, earlierThan, confirmTrust, labelFor, publishedNote, repliedNote, startOf, takenDownNote, trustedNote } from './comments-view.ts';
 
 test('the buttons say how many are ticked, and nothing when none are', () => {
   assert.equal(labelFor('Publish', 0), 'Publish selected');
@@ -24,6 +24,10 @@ test('a reply says what went on the site: it alone, or the comment it let throug
   assert.equal(repliedNote(true, 'Jan', 'abc1234', false), 'Your reply to Jan went on as abc1234. It shows on the site in a minute or two.');
   assert.equal(repliedNote(true, 'Jan', 'abc1234', true), 'Jan’s comment and your reply went on as abc1234. They show on the site in a minute or two.');
   assert.equal(repliedNote(false, 'Jan', 'abc1234', false), 'Your reply to Jan is saved on this laptop as abc1234. Publish from the Tags page.');
+});
+
+test('a reply that is written but not sent is asked about by name', () => {
+  assert.equal(confirmLoseReply('Jan'), 'You’ve started a reply to Jan that isn’t sent. Go on and lose it?');
 });
 
 test('a long comment is known by how it starts, cut between words and never through an emoji', () => {

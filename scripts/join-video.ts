@@ -5,9 +5,9 @@
  *
  * A full video is too big to send in one request, so it is uploaded and committed in parts:
  * assets/video/pictures/<slug>/NN-name.mp4.p01, .p02 and so on (<trip>/<entry> in place of
- * pictures/<slug> for a video in an entry). This writes each one whole to the same path under
- * public/video, without the .pNN (generated, not committed), where /video/… serves it, and
- * removes any whose parts are gone. The parts are never touched.
+ * pictures/<slug> for a video in an entry, reels/<trip> for a trip's reel). This writes each one
+ * whole to the same path under public/video, without the .pNN (generated, not committed), where
+ * /video/… serves it, and removes any whose parts are gone. The parts are never touched.
  *
  * Each video is put together and checked again (src/admin/mp4.ts) on every run, since the parts
  * after the first were hardly looked at when they came in. One that doesn't pass is skipped with a

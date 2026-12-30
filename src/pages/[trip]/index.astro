@@ -12,6 +12,8 @@ import { getCollection } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import RouteLine from '../../components/RouteLine.astro';
 import InstagramPosts from '../../components/InstagramPosts.astro';
+import TripReel from '../../components/TripReel.astro';
+import { shownReel } from '../../lib/reel.ts';
 import { published, pictureHref, pictureCover } from '../../lib/pictures.ts';
 import { editTrip } from '../../lib/edit-link.ts';
 import {
@@ -25,11 +27,14 @@ import { METERS, METER_LABELS, METER_ICONS, METER_LEVELS, type Meter } from '../
 
 export async function getStaticPaths() {
   const trips = await getCollection('trips');
-  return trips.map((trip) => ({ params: { trip: trip.id }, props: { trip } }));
+  // Asked for once and for all the trips together: with no reel yet, every asking is a line of warning in the build.
+  const reels = new Map((await getCollection('reels')).map((r) => [r.id, r.data]));
+  return trips.map((trip) => ({ params: { trip: trip.id }, props: { trip, reelFile: reels.get(trip.id) } }));
 }
 
-const { trip } = Astro.props;
+const { trip, reelFile } = Astro.props;
 const d = trip.data;
+const reel = shownReel(trip.id, reelFile);
 const entries = await entriesForTrip(trip.id);
 const nodes = routeNodes(entries);
 
@@ -128,7 +133,7 @@ const jsonLd = {
 ---
 
 <Base title={d.title} description={d.summary} ogImage={`/og/trip-${trip.id}.png`} jsonLd={jsonLd} edit={editTrip(trip.id)}>
-  {d.hero && (
+  {reel ? <TripReel reel={reel} /> : d.hero && (
     <div class="hero">
       <img src={d.hero} alt="" loading="eager" fetchpriority="high" decoding="async" />
     </div>

@@ -12,9 +12,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LIMITS, timeline, type Join, type Reel, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, TextInput, adminPost } from '../../ui/index.ts';
+import { stayAwake } from '../editor/awake.ts';
 import { EditorFoot, useLeaveWarning } from '../editor/index.ts';
 import { savedNote } from '../trip-form.ts';
-import { stayAwake } from './awake.ts';
 import { Filters } from './Filters.tsx';
 import { Picker } from './Picker.tsx';
 import { failureOf, nothingKept, publish, type Answer, type Kept } from './publish.ts';

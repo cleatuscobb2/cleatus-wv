@@ -15,6 +15,7 @@ import { useRef } from 'react';
 import { prepare, readExif, type PhotoFacts } from '../../photo-client.ts';
 import type { PreparedVideo } from '../video/prepare.ts';
 import type { SentVideo } from '../video/upload.ts';
+import { stayAwake } from './awake.ts';
 import type { Uploads } from './PhotoAdder.tsx';
 import { byCapture, isVideoFile, sendPhoto, type RowButton, type StagedPhoto, type UploadRow } from './photos.ts';
 
@@ -64,27 +65,6 @@ const STEPS: Steps = {
   prepare, readExif, sendPhoto: (jpeg) => sendPhoto(jpeg),
   video: () => Promise.all([import('../video/prepare.ts'), import('../video/upload.ts')]),
 };
-
-/**
- * Keeps the screen on while a video is prepared and sent: a phone that goes to sleep stops both.
- * The browser lets go of the screen whenever the page is hidden, so it is asked again when the
- * page is back. Gives back what lets the phone sleep.
- */
-function stayAwake(): () => void {
-  let lock: WakeLockSentinel | null = null;
-  let over = false;
-  const letGo = (held: WakeLockSentinel | null) => { held?.release().catch(() => {}); };
-  const ask = async () => {
-    if (over || document.visibilityState !== 'visible') return;
-    try {
-      const got = await navigator.wakeLock.request('screen');
-      if (over) letGo(got); else { letGo(lock); lock = got; }
-    } catch { /* not in this browser, or not allowed just now: the video goes on without it */ }
-  };
-  document.addEventListener('visibilitychange', ask);
-  void ask();
-  return () => { over = true; document.removeEventListener('visibilitychange', ask); letGo(lock); };
-}
 
 /** A chosen file on its way in, and its row under the button. */
 interface Coming {

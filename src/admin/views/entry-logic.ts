@@ -85,6 +85,12 @@ export function insertAt(v: string, at: number, text: string): { value: string; 
   };
 }
 
+/** The same for somebody typing at `at` just now: what they have written, to its last space, is left as it is. */
+export const lineUnder = (v: string, at: number, text: string) => {
+  const after = v.slice(at).replace(/^\s*/, '');
+  return `${v.slice(0, at)}\n\n${text}${after ? `\n\n${after}` : '\n'}`;
+};
+
 /**
  * A place in the text as it is being written: where photos and videos go, chosen when they were.
  * A video can be minutes on its way and nobody stops writing for it, so the place is carried

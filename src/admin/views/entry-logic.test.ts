@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
-  PHOTO_SIZES, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
+  PHOTO_SIZES, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, lineUnder, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, readFlash, resize,
   retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
   type NewTrip, type ReviewFacts,
 } from './entry-logic.ts';
@@ -149,6 +149,15 @@ test('a video goes in where the cursor was, however much is written while it upl
   assert.equal(after(6, 'First. Second.'), `First.\n\n${line}\n\nSecond.`);
   // The words it stood in were deleted: it goes where they were.
   assert.equal(after(9, 'Up.\n\nGone now.\n\nDown.', 'Up.\n\nDown.'), `Up.\n\n${line}\n\nDown.`);
+});
+
+test('a video arriving under someone who is typing leaves their sentence, and its last space, alone', () => {
+  const line = '<Video src="/photos/t/s/01-a.jpg" caption="" />';
+  assert.equal(lineUnder('We went ', 8, line), `We went \n\n${line}\n`);
+  assert.equal(lineUnder('We went \n\nThen home.', 8, line), `We went \n\n${line}\n\nThen home.`);
+  // The cursor is before what went in, so the next word typed carries the sentence on.
+  const out = lineUnder('We went ', 8, line);
+  assert.equal(`${out.slice(0, 8)}out.${out.slice(8)}`, `We went out.\n\n${line}\n`);
 });
 
 test('photo paths in the text follow the entry when its address changes', () => {

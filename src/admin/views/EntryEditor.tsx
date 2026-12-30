@@ -33,7 +33,7 @@ import {
   type Change, type DiffBlock, type Place, type PreviewHandle, type Problem, type UploadFact,
 } from './editor/index.ts';
 import {
-  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, metersOf, newTripId, newTripProblem, nextNumber,
+  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, insertAt, keptNote, landing, lineUnder, metersOf, newTripId, newTripProblem, nextNumber,
   photoLine, photosIn, readFlash, resize, retarget, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, uniqueSlug, videosTakenOut,
   type NewTrip, type PhotoSize, type Saved, type Spot,
 } from './entry-logic.ts';
@@ -177,8 +177,11 @@ export default function EntryEditor(props: EntryEditorProps) {
   const copies = useRef(new Map<string, string>());
   const problems = useRef<Problem[]>([]);
   const pending = useRef(0);
-  /** Where in the text each photo and video on its way will go. Files chosen together share a place, and follow one another there. */
-  const places = useRef(new Map<File, { spot: Spot }>());
+  /**
+   * Where in the text each photo and video on its way will go. Files chosen together share a place, and follow one
+   * another there. `text` is how the text stood when it was chosen, or last had one put in.
+   */
+  const places = useRef(new Map<File, { spot: Spot; text: string }>());
   const leaving = useRef(false);
   const committing = useRef(false);
   const timer = useRef(0);
@@ -385,14 +388,22 @@ export default function EntryEditor(props: EntryEditorProps) {
     const v = bodyEl.value;
     const place = places.current.get(file);
     const at = place ? landing(place.spot) : v.length;
-    const next = insertAt(v, at, line);
     // Only what changes is touched, so a cursor anywhere else stays with its words.
     const from = v.slice(0, at).trimEnd().length;
     const to = v.length - v.slice(at).trimStart().length;
     const cursorHere = bodyEl.selectionEnd >= from && bodyEl.selectionStart <= to;
-    bodyEl.setRangeText(next.value.slice(from, next.value.length - (v.length - to)), from, to, 'preserve');
-    if (cursorHere) bodyEl.setSelectionRange(next.caret, next.caret);
-    if (place) place.spot = spotAt(next.value, next.caret);
+    // Typing at this very place: the line goes in under them, and the cursor stays at the end of what they are writing.
+    const typing = cursorHere && document.activeElement === bodyEl && !!place && place.text !== v;
+    if (typing) bodyEl.setRangeText(lineUnder(v, at, line).slice(at, to < v.length ? to - v.length : undefined), at, Math.max(at, to), 'preserve');
+    else {
+      const next = insertAt(v, at, line);
+      bodyEl.setRangeText(next.value.slice(from, next.value.length - (v.length - to)), from, to, 'preserve');
+      if (cursorHere) bodyEl.setSelectionRange(next.caret, next.caret);
+    }
+    if (place) {
+      place.text = bodyEl.value;
+      place.spot = spotAt(place.text, place.text.indexOf(line, from) + line.length);
+    }
     movePlaces();
     schedulePreview();
   }
@@ -438,7 +449,7 @@ export default function EntryEditor(props: EntryEditorProps) {
     if (!files.length || !bodyEl) return;
     // The place is chosen now, not when a video is ready minutes later.
     const at = document.activeElement === bodyEl || bodyEl.selectionStart ? bodyEl.selectionEnd : bodyEl.value.length;
-    const place = { spot: spotAt(bodyEl.value, at) };
+    const place = { spot: spotAt(bodyEl.value, at), text: bodyEl.value };
     for (const file of files) places.current.set(file, place);
     void adding.add(files);
   }

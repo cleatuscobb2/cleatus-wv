@@ -1,0 +1,168 @@
+/*
+ * /admin/trips/<id>/reel: what the reel editor needs beyond the kit (../../ui/kit.css) and the
+ * editors' shared parts (../editor/editor.css: the bar that saves).
+ *
+ * Written for a phone first: the reel stays at the top while the rest scrolls under it, so a
+ * change is seen as it is made. From 900px it stands to the left and everything else to its right.
+ * Everything tapped here is 44px or more.
+ */
+.re-page .ad-btn, .re-page .ad-seg > button, .re-page .ad-check { min-height: 2.75rem; }
+.re-page .ad-back a { min-height: 2.75rem; }
+.re-page .ad-linkbtn { min-height: 2.75rem; font-size: 0.875rem; }
+.re-page .ad-hint { max-width: 60ch; }
+.re-bad { color: var(--an-down); }
+p.re-bad { margin: 0 0 0.6rem; font-size: 0.875rem; line-height: 1.5; }
+.re-none { margin: 0 0 0.9rem; max-width: 60ch; }
+.re-back { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+
+.re-cols, .re-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+
+/* The one line and the one button of the bar that saves share a row: there is a reel to see above it. */
+.re-page .ed-foot__line { flex: 1 1 0; }
+
+/* ---- The reel ---- */
+/* What is scrolled to, or reached with the keyboard, stops clear of the reel above and the saving below. */
+html:has(.re-page) { --re-tall: clamp(12rem, 34svh, 22rem); scroll-padding-block: calc(var(--re-tall) + 1.9rem) 5rem; }
+html:has(.re-screen--wide) { scroll-padding-top: calc((100vw - 2 * clamp(1rem, 3vw, 2rem)) * 0.5625 + 5.4rem); }
+.re-screen {
+  position: sticky; top: 0; z-index: 4; margin-inline: calc(-1 * clamp(1rem, 3vw, 2rem)); padding: 0.6rem clamp(1rem, 3vw, 2rem);
+  display: flex; gap: 0.75rem; background: var(--an-ground); border-bottom: 1px solid var(--an-rule);
+}
+/* While words are being typed the phone's keyboard has half the screen: the reel gives up its place at the top. */
+.re-page:has(.ad-input:focus) .re-screen { position: static; }
+.re-screen__frame { position: relative; flex: none; overflow: hidden; background: var(--an-empty); border-radius: 4px; cursor: pointer; }
+.re-screen--tall .re-screen__frame { height: var(--re-tall); }
+.re-screen--wide { flex-direction: column; }
+.re-screen--wide .re-screen__frame { width: 100%; }
+.re-screen__frame canvas { display: block; width: 100%; height: 100%; }
+.re-screen__say {
+  position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 1rem; text-align: center;
+  font-size: 0.875rem; line-height: 1.5; color: var(--an-text); background: rgb(6 8 11 / 0.6);
+}
+.re-screen__say:empty { display: none; }
+.re-screen__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; min-width: 0; }
+.re-screen--tall .re-screen__bar { flex-direction: column; align-items: flex-start; align-content: flex-start; flex-wrap: nowrap; }
+.re-screen .ad-seg { flex-wrap: nowrap; }
+.re-play { min-width: 6.5rem; }
+.re-time { font-size: 0.8125rem; color: var(--an-muted); white-space: nowrap; }
+/* It comes and goes under the time and takes no room of its own, so that saying it moves nothing. */
+.re-when { position: relative; line-height: 1.35; }
+.re-wait { position: absolute; top: 100%; left: 0; font-size: 0.75rem; color: var(--an-text); white-space: nowrap; }
+/* On the narrowest phones the time is on a row by itself, with nothing beside it to be shorter than. */
+@media (max-width: 379.98px) { .re-screen--wide .re-when { padding-bottom: 0.9rem; } .re-screen--wide .re-wait { top: auto; bottom: 0; } }
+
+/* ---- The shots ---- */
+.re-total { font-size: 0.8125rem; color: var(--an-muted); }
+.re-strip {
+  list-style: none; display: flex; gap: 0.5rem; margin: 0 -1rem; padding: 0.3rem 1rem 0.6rem; overflow-x: auto; scroll-padding-inline: 4.5rem;
+  scrollbar-width: thin; scrollbar-color: var(--an-axis) transparent;
+}
+.re-strip > li { position: relative; flex: none; }
+.re-thumb {
+  position: relative; display: block; width: 4rem; height: 5.5rem; padding: 0; overflow: hidden; cursor: pointer; border: 0; border-radius: 3px;
+  background: var(--an-empty); color: var(--an-text); font: inherit;
+}
+.re-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.re-thumb__n {
+  position: absolute; left: 0; top: 0; min-width: 1.5rem; padding: 0.1rem 0.3rem; font-size: 0.75rem; line-height: 1.3; text-align: center;
+  background: rgb(6 8 11 / 0.72); border-radius: 0 0 3px 0;
+}
+/* The chosen shot carries the beam. The one on the screen as it plays has a quiet line under it. */
+.re-thumb[aria-pressed='true'] { outline: 3px solid var(--an-beam); outline-offset: 1px; }
+.re-page .re-thumb[aria-pressed='true']:focus-visible { outline: 3px solid var(--an-beam); box-shadow: 0 0 0 7px var(--an-panel), 0 0 0 9px var(--an-link); }
+.re-strip > li.is-showing::after { content: ''; position: absolute; left: 0; right: 0; bottom: -0.45rem; height: 3px; border-radius: 2px; background: var(--an-text); }
+.re-thumb__bad {
+  position: absolute; right: 0.25rem; bottom: 0.25rem; width: 1.35rem; height: 1.35rem; border-radius: 50%; font-weight: 700; font-size: 0.875rem; line-height: 1.35rem;
+  color: var(--an-ground); background: var(--an-down);
+}
+.re-thumb--add { padding: 0.3rem; font-size: 0.8125rem; line-height: 1.3; color: var(--an-link); background: none; border: 1px dashed var(--an-axis); }
+.re-thumb--add:hover { color: var(--an-text); border-color: var(--an-link); }
+.re-shots .ad-status:empty { min-height: 0; }
+.re-shots .ad-status .ad-linkbtn { font-size: inherit; }
+
+/* ---- One shot ---- */
+.re-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.re-shot__cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 1.5rem; margin-top: 0.9rem; }
+.re-shot__hint { margin-top: 0; }
+.re-shot__hint + .re-pad { margin-top: 0.45rem; }
+.re-shot__say { display: grid; gap: 0.9rem; align-content: start; }
+.re-pad { position: relative; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 3px; background: var(--an-empty); cursor: crosshair; user-select: none; }
+.re-pad img, .re-pad video { display: block; max-width: 100%; max-height: 17rem; width: auto; height: auto; }
+.re-pad__crop { position: absolute; box-shadow: 0 0 0 100vmax rgb(6 8 11 / 0.6); outline: 1px solid rgb(237 241 243 / 0.7); pointer-events: none; }
+.re-pad__point {
+  position: absolute; width: 1.75rem; height: 1.75rem; margin: -0.875rem 0 0 -0.875rem; border-radius: 50%; pointer-events: none;
+  border: 3px solid var(--an-text); box-shadow: 0 0 0 2px rgb(6 8 11 / 0.8), inset 0 0 0 2px rgb(6 8 11 / 0.8);
+}
+.re-pad__slide { position: absolute; left: 0; bottom: 0; width: 100%; height: 2.75rem; margin: 0; opacity: 0; pointer-events: none; }
+.re-page .re-pad:has(.re-pad__slide:focus-visible) { outline: 2px solid var(--an-link); outline-offset: 2px; }
+.re-slide .mono { margin-left: 0.4rem; color: var(--an-text); }
+.re-slide input { display: block; width: 100%; height: 2.75rem; margin: 0; accent-color: var(--an-series); cursor: pointer; }
+.re-words { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0.75rem; align-items: start; }
+.re-titled { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--an-muted); }
+.re-titled .ad-linkbtn { display: flex; align-items: center; }
+.re-first { margin: 0; }
+
+/* ---- The whole reel ---- */
+.re-whole .ad-field + .ad-field { margin-top: 1rem; }
+.re-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem 0.5rem; }
+.re-filter { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; font: inherit; font-size: 0.8125rem; line-height: 1.3; text-align: center; color: var(--an-muted); background: none; border: 0; border-radius: 3px; cursor: pointer; }
+.re-filter canvas { display: block; width: 100%; height: auto; margin-bottom: 0.3rem; border-radius: 3px; background: var(--an-empty); }
+.re-filter:hover { color: var(--an-text); }
+/* Chosen: ringed and in full-strength words. Not in gold, which is the chosen shot's. */
+.re-filter[aria-pressed='true'] { color: var(--an-text); font-weight: 600; }
+.re-filter[aria-pressed='true'] canvas { box-shadow: 0 0 0 2px var(--an-ground), 0 0 0 4px var(--an-text); }
+
+/* ---- Choosing a photo ---- */
+body.admin dialog:has(.re-pick) { width: min(60rem, 96vw); max-height: 92dvh; padding-inline: 1rem; }
+dialog.ad-dialog[open]:has(.re-pick) { display: flex; flex-direction: column; overflow: hidden; }
+.re-pick { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-top: 0.75rem; }
+.re-jump { flex: none; margin-bottom: 0.6rem; }
+.re-groups { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 0.3rem 0.3rem; margin-inline: -0.3rem; }
+/* A group that is off the screen isn't laid out or drawn, which is what keeps two hundred photos quick. */
+.re-group { content-visibility: auto; padding-bottom: 0.9rem; }
+.re-group__h { margin: 0; padding: 0.35rem 0; font-size: 0.9375rem; line-height: 1.35; font-weight: 600; }
+.re-group__h .mono { margin-left: 0.4rem; white-space: nowrap; font-size: 0.8125rem; font-weight: 400; color: var(--an-muted); }
+.re-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; padding: 3px; }
+.re-photo { position: relative; display: block; aspect-ratio: 4 / 3; min-height: 2.75rem; padding: 0; overflow: hidden; border: 0; border-radius: 2px; background: var(--an-empty); cursor: pointer; }
+.re-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: opacity 150ms ease-out; }
+.re-photo:hover img { opacity: 0.8; }
+.re-photo[aria-pressed='true'] { outline: 3px solid var(--an-beam); }
+.re-tag {
+  position: absolute; left: 0; bottom: 0; padding: 0.1rem 0.4rem; font-family: var(--font-display); font-size: 0.6875rem; line-height: 1.5;
+  color: var(--an-text); background: rgb(6 8 11 / 0.78); border-radius: 0 3px 0 0;
+}
+.re-tag--film { top: 0; bottom: auto; border-radius: 0 0 3px 0; }
+
+/* ---- Saving ---- */
+.re-review p, .re-making > p, .re-why { margin: 0.7rem 0 0; font-size: 0.9375rem; line-height: 1.5; }
+.re-changes { list-style: none; margin: 0.7rem 0 0; padding: 0; }
+.re-changes .ed-diff { padding: 0; border: 0; background: none; font-family: inherit; font-size: 0.9375rem; white-space: normal; }
+.re-making ol { list-style: none; display: grid; gap: 0.9rem; margin: 1rem 0; padding: 0; }
+.re-making li { color: var(--an-muted); }
+.re-making li.is-now { color: var(--an-text); }
+.re-making__line { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 0.35rem; font-size: 0.9375rem; }
+
+/* A phone on its side has no height to give away: the reel scrolls with the rest, and all of it fits. */
+@media (max-height: 500px) and (max-width: 899.98px) {
+  html:has(.re-page) { scroll-padding-top: 1rem; }
+  .re-screen { position: static; }
+  .re-screen--wide .re-screen__frame { width: min(100%, 65svh * 16 / 9); }
+}
+@media (min-width: 560px) {
+  .re-acts { display: flex; flex-wrap: wrap; }
+  .re-filters { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .re-photos { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.5rem; }
+}
+@media (min-width: 900px) {
+  html:has(.re-page) { scroll-padding-top: 4.5rem; }
+  .re-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; gap: 1.5rem; }
+  /* Under the admin's own bar, which stays at the top on a wide screen. The heights leave the reel's
+     own buttons clear of the bar that saves, before the page is scrolled and after. */
+  .re-page .ed-foot__line { flex: 0 1 auto; }
+  .re-screen, .re-page:has(.ad-input:focus) .re-screen { position: sticky; top: 4rem; margin: 0; padding: 0; flex-direction: column; border: 0; z-index: 1; }
+  .re-screen--tall { align-items: center; }
+  .re-screen--tall .re-screen__frame { height: clamp(18rem, calc(100vh - 21.5rem), 44rem); }
+  .re-screen--tall .re-screen__bar { flex-direction: row; align-items: center; }
+  .re-strip { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0.3rem 0 0.6rem; gap: 0.75rem 0.6rem; }
+  .re-shot__cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

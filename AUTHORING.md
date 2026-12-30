@@ -172,6 +172,37 @@ placeholder.
 (`--force` overrides all of that and regenerates everything. There is rarely a
 reason to use it.)
 
+### A trip's reel
+
+About twenty silent seconds of the trip's own photos and videos, moving, at the top of
+its page where the hero photo would be. Open the trip in the admin and choose **Trip
+reel**. Nothing leaves the site to make one, and it costs nothing.
+
+- It can use anything the trip already shows: photos and videos from its entries, its
+  pictures, and its Instagram posts. A draft's are left out until it is published. Add a
+  new photo to an entry first, then to the reel.
+- Tap a face in a shot and the words keep clear of it.
+- Saving makes two videos, one for phones and one for laptops, about 4 MB each, and
+  publishes them. The page shows the new reel when the site has rebuilt, a few minutes later.
+- If you hide something that is in the reel later (its entry made a draft, or the photo
+  taken out), the trip's page goes back to the hero photo by itself. The trip's editor says
+  so, and which shot it is: change it, and publish the reel again.
+- Saving again replaces the old videos. **Remove the reel** takes them off and puts the
+  hero photo back. The still each video began with stays in the site's files, as any photo
+  you take out does, but no page shows it. The hero is still what the Trips page and shared links show, so keep
+  one picked.
+- On the page it starts by itself, has a Pause button, and rests when it is scrolled
+  away. For a reader whose device asks for less motion it is a still photo with a Play
+  button. The same goes for less data where the browser tells the site: Chrome on Android
+  does, and an iPhone doesn't.
+- If a trip with a reel is showing its photo instead, look in the build's log for a line
+  that starts with `reel:` or says a reel can't be made out. A broken reel never
+  stops the site from being published.
+
+**By hand:** `src/content/reels/<trip>.json` says what the reel is made of. To take a reel
+off by hand, delete that file and `assets/video/reels/<trip>/`. Don't write or change
+one by hand: the file has to match the videos it names.
+
 ### Changing an entry that's already written
 
 There are three ways in, and they all open the same editor:
@@ -646,10 +677,12 @@ original is always still in `raw/`, which is never touched.
 content/inbox/          drop plain .md files here
 src/content/entries/    the entries, one folder per trip
 src/content/trips/      one file per trip: title, dates, summary, hero
+src/content/reels/      a trip's reel, for the trips that have one — made in the admin
 src/data/been-to.ts     every country you've been, by month — for the map
 src/content/people/     guides, cooks, porters — empty until you fill it
 src/content/retrospectives/   looking back, years later
 assets/photos/          every photograph
+assets/video/           every full video, in parts; the build joins them
 raw/                    the untouched backup of the old Squarespace site
 ```
 

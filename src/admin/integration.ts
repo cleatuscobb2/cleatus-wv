@@ -24,8 +24,10 @@ export default function cleatusAdmin(): AstroIntegration {
         route('/admin/verify', './pages/verify.astro');
         route('/admin/trips', './pages/trips.astro');
         route('/admin/trips/[trip]', './pages/trip.astro');
+        route('/admin/trips/[trip]/reel', './pages/reel.astro');
         route('/api/admin/curate', './api/curate.ts');
         route('/api/admin/trip', './api/trip.ts');
+        route('/api/admin/reel', './api/reel.ts');
         route('/admin/entries', './pages/entries.astro');
         route('/admin/entry/[trip]/[slug]', './pages/entry.astro');
         route('/api/admin/preview', './api/entry-preview.ts');

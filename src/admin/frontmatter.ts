@@ -73,7 +73,8 @@ export function readMeta(text: string): EntryMeta {
     authors: jsonOr<AuthorId[]>(line(head, 'authors'), []),
     tags: jsonOr<string[]>(line(head, 'tags'), []),
     bethCried: line(head, 'bethCried') === 'true',
-    draft: line(head, 'draft') === 'true',
+    // As the site's build reads it: a draft written by hand as `True`, or with a note after it, is hidden too.
+    draft: /^(true|True|TRUE)(\s+#.*)?$/.test(line(head, 'draft') ?? ''),
     meters: jsonOr<Meters>(line(head, 'meters'), {}),
     location: jsonOr<Place | null>(line(head, 'location'), null),
     arrivedBy: wayOr(line(head, 'arrivedBy')),

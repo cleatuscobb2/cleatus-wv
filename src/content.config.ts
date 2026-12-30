@@ -2,6 +2,7 @@ import { defineCollection, reference, z } from 'astro:content';
 import { file, glob } from 'astro/loaders';
 import { TAGS, METERS, type Meter } from './data/tags.ts';
 import { WAYS } from './data/ways.ts';
+import { reelsLoader } from './lib/reel.ts';
 
 const tag = z.enum(TAGS);
 
@@ -238,4 +239,17 @@ const pictures = defineCollection({
   }),
 });
 
-export const collections = { trips, entries, people, retrospectives, comments, places, instagram, pictures };
+/** One finished cut of a trip's reel. */
+const cut = z.object({ src: z.string(), still: z.string() });
+
+/**
+ * A trip's reel (src/admin/reel.ts), one file for each trip that has one. Only what the page needs
+ * is asked for here: its two cuts, and which photos are in it, so that one hidden since can be told.
+ * The rest of the plan is the editor's, and was checked when it was saved.
+ */
+const reels = defineCollection({
+  loader: reelsLoader(),
+  schema: z.object({ tall: cut, wide: cut, shots: z.array(z.object({ src: z.string() })) }),
+});
+
+export const collections = { trips, entries, people, retrospectives, comments, places, instagram, pictures, reels };

@@ -1,0 +1,716 @@
+/**
+ * A reel on a canvas: any moment of it, exactly, or the whole of it playing on a loop.
+ *
+ * What is on the screen when is `frameAt` in ../../reel.ts, and this follows it. The editor's
+ * preview and the finished cut (make.ts) are both this same stage, so what is seen is what is made.
+ * It goes in steps of a frame (REEL_FPS) even when it plays, for the same reason.
+ *
+ * They differ in one thing. A finished cut may not have a hole in it, so its stage waits for
+ * everything and refuses when something can't be had. The preview is for looking at meanwhile: with
+ * `standing` given, nothing is waited for longer than half a second. A shot that isn't here yet, or
+ * can't be had, is a plain dark card with its words, and is drawn as soon as it comes.
+ */
+import { REEL_FPS, SHAPES, frameAt, latestStart, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
+import { ReelError, inTime } from './errors.ts';
+import { PutAway, Reading, openFilm, type Film } from './films.ts';
+import { closeAt, drift, inView, pieceNeeded, sameShape, wholeAt, within, wordsGoHigh, CLOSEST, type Box, type Size } from './framing.ts';
+import { drawWords, lettersReady, type Placed } from './lettering.ts';
+import { NO_DRAWING, Painter, type Layer, type Laid } from './paint.ts';
+import { cutOut, fetchPicture, gate, letGo, nextTry, softCopy, withPicture } from './pictures.ts';
+
+export interface Stage {
+  /**
+   * Fetches what the plan needs and isn't here yet. Resolves when any moment of it can be drawn,
+   * and until then the plan before it stays; rejects with a ReelError when something can't be had.
+   * One that is still going when another is asked for gives way to it. Draws nothing by itself, but
+   * for the preview, which draws the moment it stands at again when more of it has come.
+   */
+  load(plan: ReelPlan): Promise<void>;
+  /** That moment, exactly: a video shot waits for its frame. Stops the playing. One not yet drawn gives way to the next. */
+  draw(t: number): Promise<void>;
+  /** In real time, on a loop, from `from` or from where it is. */
+  play(from?: number): void;
+  pause(): void;
+  readonly playing: boolean;
+  /** Whether the graphics chip has been taken away and isn't back. */
+  readonly lost: boolean;
+  /** Gives back the graphics chip, the videos and the pictures. The canvas can be given to another stage. */
+  dispose(): void;
+}
+
+/** How the preview stands. Shots are told by their `src`. */
+export interface Standing {
+  /** Something is on its way: a photo, a video, the letters. */
+  getting: boolean;
+  /** The shots still being asked for, and the shots that couldn't be had and are asked for again now and then. */
+  coming: ReadonlySet<string>;
+  missing: ReadonlySet<string>;
+  /** Why nothing at all can be shown. It may be over by itself, and is null again then. */
+  broken: Error | null;
+}
+
+export interface Told {
+  /** Where it is, while it plays. */
+  time?(t: number): void;
+  /** It stopped, and why. Not used when there is `standing`. */
+  failed?(e: Error): void;
+  /** Makes this a preview (above). Told each time it changes. */
+  standing?(s: Standing): void;
+}
+
+/** A shot's photograph on the graphics chip: the piece of it there is, and the whole photograph's size. */
+interface Skin { texture: WebGLTexture; piece: Box; pic: Size }
+
+interface View {
+  shot: Shot;
+  /** The slow movement, and the look. */
+  way: [number, number];
+  look: ReelPlan['look'];
+  /** Where its words stand, for as long as it is on the screen. */
+  high: boolean;
+  /** One or the other. A shot with neither is the dark card. */
+  skin: Skin | null;
+  film: { of: Film; start: number; reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown } | null;
+  soft: Skin | null;
+}
+interface Scene {
+  plan: ReelPlan;
+  line: ReturnType<typeof timeline>;
+  total: number;
+  views: View[];
+  /** Whether the letters are here, and the words drawn with them so far. */
+  lettered: boolean;
+  words: Map<string, { texture: WebGLTexture; box: Box }>;
+}
+
+/** What is in the canvas's hands after its stage has gone: how to have its graphics chip back. A canvas only ever has one. */
+const givenBack = new WeakMap<HTMLCanvasElement, WEBGL_lose_context>();
+/** The canvases that have a stage now. */
+const taken = new WeakSet<HTMLCanvasElement>();
+function giveBack(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext): void {
+  if (taken.has(canvas)) return;
+  if (gl.isContextLost()) {
+    // It has gone already. If the browser hands it back after all, there is nobody here to use it.
+    canvas.addEventListener('webglcontextrestored', () => giveBack(canvas, gl), { once: true });
+    return;
+  }
+  const lose = gl.getExtension('WEBGL_lose_context');
+  if (!lose) return;
+  givenBack.set(canvas, lose);
+  // Another stage may be put on this canvas (React does it to try a page out), and only a loss that was answered can be undone.
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { once: true });
+  lose.loseContext();
+}
+
+const WHOLE: Box = { x: 0, y: 0, w: 1, h: 1 };
+const GRAINS = 6;
+/** The longest the preview waits for anything, in seconds: shorter waits than this are not worth a dark card. */
+const PATIENCE = 0.5;
+/** And when there is nothing on the screen yet, for its first shot. */
+const FIRST = 3;
+/** How long the graphics chip may be away before it is said. It is still welcome after that. */
+const AWAY = 10;
+/** Said while a cut is being made, where a button to try again is beside it. The preview says it in its own words. */
+class Stopped extends ReelError { constructor() { super('The browser stopped drawing the reel. Press Try again.'); } }
+
+const after = (secs: number) => new Promise<void>((ok) => { setTimeout(ok, secs * 1000); });
+/** What a shot is made of, whatever is done with it. */
+const sourceOf = (s: Shot) => s.video ?? s.src;
+const cardFor = (shot: Shot): View => ({ shot, look: 'as-shot', way: [1, 1], high: false, skin: null, film: null, soft: null });
+/** The title is on the first shot and the last, and may stand in a different place on each. */
+const wordsKey = (w: Placed) => JSON.stringify([w.high, w.big, w.text, w.small]);
+
+/** Things fetched once and kept while a plan has them. One that failed is forgotten, so it can be asked for again. */
+class Kept<T> {
+  private things = new Map<string, Promise<T>>();
+  private free: (t: T) => void;
+  constructor(free: (t: T) => void = () => {}) { this.free = free; }
+  get(key: string, make: () => Promise<T>): Promise<T> {
+    let it = this.things.get(key);
+    if (!it) {
+      it = make();
+      this.things.set(key, it);
+      it.catch(() => { if (this.things.get(key) === it) this.things.delete(key); });
+    }
+    return it;
+  }
+  keepOnly(keys: ReadonlySet<string>): void { this.drop((key) => !keys.has(key)); }
+  drop(which: (key: string) => boolean): void {
+    for (const [key, it] of this.things) if (which(key)) { this.things.delete(key); it.then(this.free, () => {}); }
+  }
+  /** When what they were has already gone. */
+  forget(): void { this.things.clear(); }
+}
+
+export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = {}): Stage {
+  const screen: Size = { ...SHAPES[shape] };
+  const preview = !!on.standing;
+  let gone = false;
+  let painter: Painter | null = null;
+  let scene: Scene | null = null;
+  let playing = false;
+  let at = 0;
+  let raf = 0;
+  let before: number | null = null;
+  /** The newest `load` and `draw`: an older one gives way. */
+  let loads = 0;
+  let draws = 0;
+  let latest: Promise<void> | null = null;
+  let wanted: ReelPlan | null = null;
+  let wantedText = '';
+  /** Draws asked for and not yet done, and whether something came meanwhile that they may have missed. */
+  let drawing = 0;
+  let stale = false;
+  /** The frame last painted while playing, so that none is painted twice. */
+  let shown: { scene: Scene; n: number } | null = null;
+  let lane: Promise<void> = Promise.resolve();
+
+  /* What the preview has to say, and what it still has to ask for. */
+  let dark: WebGLTexture | null = null;
+  let broken: Error | null = null;
+  let lastSaid = '';
+  /** By `sourceOf`: still on their way, on their way for so long that they aren't waited for, and not to be had. */
+  const pending = new Set<string>();
+  const slow = new Set<string>();
+  const misses = new Set<string>();
+  /** A video's frame that is wanted now isn't here yet, and since when the playing has been held for it. */
+  let late = false;
+  let held: number | null = null;
+  let tries = 0;
+  let clock: ReturnType<typeof setTimeout> | undefined;
+  let askedAt = 0;
+
+  // A phone hasn't room for a dozen photographs opened at once, and a slow line is better used for the first few.
+  const fetching = gate(4);
+  const opening = gate(3);
+  /** The photographs being fetched, so that one no longer wanted can be stopped. */
+  const fetches = new Map<string, AbortController>();
+  const blobs = new Kept<Blob>();
+  const skins = new Kept<Skin>((s) => painter?.drop(s.texture));
+  const films = new Kept<Film>((f) => f.close());
+
+  /* ---- the graphics chip, which a phone may take away at any time ---- */
+
+  taken.add(canvas);
+  canvas.width = screen.w;
+  canvas.height = screen.h;
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+  let surfaceBack: (() => void) | null = null;
+  const waitForSurface = (secs: number) => {
+    if (surfaceBack) return; // it is being waited for already, and those waiting must be told by the same promise
+    surface = inTime(new Promise<void>((ok) => { surfaceBack = ok; }), secs, () => new Stopped());
+    surface.catch(() => {}); // whoever draws next is told
+  };
+  const cannot = (why: unknown) => {
+    surface = Promise.reject(why);
+    surface.catch(() => {});
+    broken = why instanceof Error ? why : new Error(String(why));
+    queueMicrotask(tell); // not before whoever made this stage has it in their hands
+  };
+  const fail = (e: unknown) => {
+    const why = e instanceof Error ? e : new Error(String(e));
+    if (preview) { broken = why; tell(); } else { playing = false; on.failed?.(why); }
+  };
+  const giveUp = () => { surface.catch((why) => { if (!gone && !painter) fail(why); }); };
+  const start = () => {
+    try {
+      painter = new Painter(gl!, screen);
+      const card = document.createElement('canvas');
+      card.width = card.height = 4;
+      const ctx = card.getContext('2d')!;
+      ctx.fillStyle = '#1e252e'; // --an-empty, as wherever a picture is still to come
+      ctx.fillRect(0, 0, 4, 4);
+      dark = painter.take(card);
+      letGo(card);
+      surfaceBack?.();
+      surfaceBack = null;
+      surface = Promise.resolve(); // however long it was away: the one before may have been given up already
+      broken = null;
+    } catch (e) {
+      painter = null;
+      cannot(e);
+    }
+  };
+  const onLost = (e: Event) => {
+    e.preventDefault(); // or it would never come back
+    if (gone) return;
+    painter = null;
+    skins.forget();
+    for (const v of scene?.views ?? []) v.film?.reading.rest();
+    waitForSurface(AWAY);
+    giveUp();
+  };
+  const onBack = () => {
+    if (gone) return;
+    scene = null;
+    start();
+    // Everything that was on it has gone too. The pictures are still here, and only have to be handed over again.
+    // A draw that was waiting goes on by itself once they are.
+    if (wanted) begin(wanted).then(() => { if (!playing && !drawing) return draw(at); }).catch((e) => { if (!gone) fail(e); });
+    else tell();
+  };
+  let surface: Promise<void> = Promise.resolve();
+  if (!gl) cannot(new ReelError(NO_DRAWING));
+  else {
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onBack);
+    if (gl.isContextLost()) {
+      waitForSurface(AWAY);
+      giveUp();
+      const last = givenBack.get(canvas);
+      givenBack.delete(canvas);
+      // Asked for until it comes: the loss itself is told of a moment later, and it can't be had back before that.
+      const asking = setInterval(() => { if (gone || !gl.isContextLost()) clearInterval(asking); else last?.restoreContext(); }, 50);
+    } else start();
+  }
+
+  /* ---- what the preview says ---- */
+
+  function tell(): void {
+    if (!on.standing || gone || (!wanted && !broken && !lastSaid)) return;
+    const shots = wanted?.shots ?? [];
+    const srcs = (of: ReadonlySet<string>, but?: ReadonlySet<string>) => new Set(shots.filter((s) => of.has(sourceOf(s)) && !but?.has(sourceOf(s))).map((s) => s.src));
+    const missing = srcs(misses);
+    const coming = srcs(pending, misses); // one that is only being asked for again is still missing
+    const none = shots.length > 0 && shots.every((s) => misses.has(sourceOf(s)));
+    const why = broken ?? (none ? new ReelError('None of the reel’s photos could be had. Check the connection.') : null);
+    const getting = !why && (coming.size > 0 || late || (!!scene && !scene.lettered));
+    const said = JSON.stringify([getting, [...coming], [...missing], why?.message]);
+    if (said === lastSaid) return;
+    lastSaid = said;
+    on.standing({ getting, coming, missing, broken: why });
+  }
+
+  /** Something on the screen, or about to be, isn't as it was painted. */
+  function changed(): void {
+    shown = null;
+    if (playing || gone) return;
+    if (drawing) stale = true;
+    else void draw(at).catch(() => {}); // what goes wrong with the drawing is told by `standing`
+  }
+
+  /** Asks again, after a while, for what couldn't be had. */
+  function askLater(): void {
+    if (!preview || gone || clock !== undefined) return;
+    clock = setTimeout(askAgain, nextTry(tries) * 1000);
+  }
+  function askAgain(): void {
+    clearTimeout(clock);
+    clock = undefined;
+    // While nobody is looking it waits until somebody is. With the graphics chip away, everything is asked for once it is back.
+    if (gone || !scene || !painter || document.hidden || (!misses.size && scene.lettered)) return;
+    tries++;
+    askedAt = Date.now();
+    const s = scene;
+    s.plan.shots.forEach((shot, i) => { if (misses.has(sourceOf(shot))) void place(s, i, loads); });
+    if (!s.lettered) void letters(s, loads);
+  }
+  /** Somebody is looking again, or the connection is back: a good moment, unless there has just been one. */
+  const goodMoment = () => { if (!document.hidden && Date.now() - askedAt > 5000) askAgain(); };
+  if (preview) {
+    document.addEventListener('visibilitychange', goodMoment);
+    window.addEventListener('online', goodMoment);
+  }
+
+  /* ---- what the plan needs ---- */
+
+  const skinKey = (s: Shot, pic: 'piece' | 'whole' | 'soft') => (pic === 'piece' ? `${s.src} ${s.focus.join()}` : `${s.src} ${pic}`);
+
+  function photo(shot: Shot, name: string): Promise<Blob> {
+    return blobs.get(shot.src, async () => {
+      const stop = new AbortController();
+      fetches.set(shot.src, stop);
+      try { return await fetching(() => fetchPicture(shot.src, name, stop.signal, misses.has(sourceOf(shot)))); } finally {
+        if (fetches.get(shot.src) === stop) fetches.delete(shot.src);
+      }
+    });
+  }
+
+  function skin(shot: Shot, kind: 'piece' | 'whole' | 'soft', name: string): Promise<Skin> {
+    return skins.get(skinKey(shot, kind), async () => {
+      const blob = await photo(shot, name);
+      const cut = await opening(() => withPicture(blob, name, (img, pic) => {
+        if (kind === 'soft') return { canvas: softCopy(img, pic), piece: WHOLE, pic };
+        if (kind === 'whole') {
+          const fits = { w: screen.w, h: screen.h };
+          const scale = Math.min(1, fits.w / pic.w, fits.h / pic.h);
+          return { canvas: cutOut(img, pic, WHOLE, { w: Math.max(1, Math.round(pic.w * scale)), h: Math.max(1, Math.round(pic.h * scale)) }), piece: WHOLE, pic };
+        }
+        const { piece, size } = pieceNeeded(pic, screen, shot.focus);
+        return { canvas: cutOut(img, pic, piece, size), piece, pic };
+      }));
+      try {
+        if (!painter) throw new Stopped();
+        return { texture: painter.take(cut.canvas), piece: cut.piece, pic: cut.pic };
+      } finally { letGo(cut.canvas); }
+    });
+  }
+
+  async function prepare(plan: ReelPlan, i: number): Promise<View> {
+    const shot = plan.shots[i];
+    const line = timeline(plan)[i];
+    const secs = line.gone - line.seen;
+    const look = shot.look ?? plan.look;
+    if (shot.video) {
+      const name = `Shot ${i + 1}’s video`;
+      const film = await films.get(shot.video, () => fetching(() => openFilm(shot.video!, name, misses.has(sourceOf(shot)))));
+      const whole = shot.whole && !sameShape(film.size, screen);
+      // The soft copy behind a moving picture stands still. It is made from the video's own still.
+      const soft = whole ? await skin(shot, 'soft', `Shot ${i + 1}’s picture`) : null;
+      const start = Math.min(shot.from ?? 0, latestStart(film.secs, secs));
+      return {
+        shot, look, way: drift(i, secs, whole ? 'whole' : 'video'), high: wordsGoHigh(shot, film.size, screen), skin: null, soft,
+        film: { of: film, start, reading: new Reading(film, start, name), size: film.size, texture: null, shown: null },
+      };
+    }
+    const name = `Shot ${i + 1}’s photo`;
+    const soft = shot.whole ? await skin(shot, 'soft', name) : null;
+    const whole = !!soft && !sameShape(soft.pic, screen);
+    const piece = await skin(shot, whole ? 'whole' : 'piece', name);
+    return { shot, look, way: drift(i, secs, whole ? 'whole' : null), high: wordsGoHigh(shot, piece.pic, screen), skin: piece, soft: whole ? soft : null, film: null };
+  }
+
+  const sceneOf = (plan: ReelPlan): Scene => {
+    const line = timeline(plan);
+    return { plan, line, total: line.at(-1)!.gone, views: plan.shots.map(cardFor), lettered: false, words: new Map() };
+  };
+  const lettersOf = (plan: ReelPlan) => lettersReady(JSON.stringify(plan.shots.map((s) => [s.words, s.small]).concat([[plan.title]])));
+
+  /** Draws the words there are no drawings of yet. Where a shot's stand goes by its picture, so this follows each one that comes. */
+  function write(s: Scene): void {
+    if (!painter || !s.lettered) return;
+    const used = new Set<string>();
+    s.plan.shots.forEach((_, i) => {
+      const said = frameAt(s.plan, (s.line[i].start + s.line[i].end) / 2).words;
+      const w = said && { ...said, high: s.views[i].high };
+      if (!w) return;
+      const key = wordsKey(w);
+      used.add(key);
+      if (s.words.has(key)) return;
+      const { canvas: drawn, box } = drawWords(w, screen);
+      s.words.set(key, { texture: painter!.take(drawn), box });
+      letGo(drawn);
+    });
+    for (const [key, w] of s.words) if (!used.has(key)) { painter.drop(w.texture); s.words.delete(key); }
+  }
+
+  /** Puts a scene on the screen in place of the one there, and lets go of what only that one used. */
+  function install(s: Scene): void {
+    const old = scene;
+    // The same video goes on being read where it was. If it only starts elsewhere now, its last frame stands in until the new one is here.
+    for (const v of s.views) takeOver(v, old);
+    write(s);
+    scene = s;
+    shown = null;
+    for (const v of old?.views ?? []) restFilm(v);
+    for (const w of old?.words.values() ?? []) painter?.drop(w.texture);
+    const { shots } = s.plan;
+    blobs.keepOnly(new Set(shots.map((x) => x.src)));
+    films.keepOnly(new Set(shots.flatMap((x) => x.video ?? [])));
+    skins.keepOnly(new Set(shots.flatMap((x) => (x.whole ? ['soft', 'whole', 'piece'] as const : ['piece'] as const).map((kind) => skinKey(x, kind)))));
+    at = Math.min(at, s.total);
+  }
+  function takeOver(v: View, old: Scene | null): void {
+    if (!v.film) return;
+    const same = old?.views.filter((o) => o.film?.of === v.film!.of) ?? [];
+    const from = same.find((o) => o.film!.start === v.film!.start);
+    if (from) { v.film = from.film; from.film = null; } else if (same[0]) { v.film.texture = same[0].film!.texture; same[0].film!.texture = null; }
+  }
+
+  /** Has everything first, or says what it couldn't have. */
+  async function bringAll(plan: ReelPlan, mine: number): Promise<void> {
+    await surface;
+    const s = sceneOf(plan);
+    try {
+      [s.views] = await Promise.all([Promise.all(plan.shots.map((_, i) => prepare(plan, i))), lettersOf(plan)]);
+    } catch (e) {
+      if (!(e instanceof Stopped) || gone || mine !== loads) throw e;
+      return bringAll(plan, mine); // it was taken away meanwhile
+    }
+    if (gone || mine !== loads) return;
+    if (!painter) return bringAll(plan, mine); // and these pictures went with it
+    s.lettered = true;
+    install(s);
+  }
+
+  /** The preview's way: soon, with what there is by then. The rest finds its own place when it comes. */
+  async function bringSoon(plan: ReelPlan, mine: number): Promise<void> {
+    await surface;
+    if (gone || mine !== loads || !painter) return; // taken away again: it is all asked for once more when it is back
+    const s = sceneOf(plan);
+    const worthIt = plan.shots.map((shot) => !misses.has(sourceOf(shot)) && !slow.has(sourceOf(shot)));
+    const placed = plan.shots.map((_, i) => place(s, i, mine));
+    const written = letters(s, mine);
+    const all = Promise.all([...placed.filter((_, i) => worthIt[i]), written]);
+    await Promise.race(scene ? [all, after(PATIENCE)] : [all, Promise.all([placed[0], written, after(PATIENCE)]), after(FIRST)]);
+    if (gone || mine !== loads || !painter) return;
+    for (const key of pending) slow.add(key);
+    install(s);
+    tell();
+  }
+
+  /** Gets one shot of a scene and puts it in its place. Never rejects. */
+  async function place(s: Scene, i: number, mine: number): Promise<void> {
+    const key = sourceOf(s.plan.shots[i]);
+    try {
+      const view = await prepare(s.plan, i);
+      if (gone || mine !== loads) return;
+      restFilm(s.views[i]); // it may have been asked for twice
+      s.views[i] = view;
+      misses.delete(key);
+    } catch (e) {
+      if (gone || mine !== loads || e instanceof Stopped) return;
+      if (!misses.has(key)) console.warn('reel:', e);
+      misses.add(key);
+      askLater();
+    }
+    pending.delete(key);
+    slow.delete(key);
+    if (scene === s) { write(s); changed(); }
+    tell();
+  }
+  async function letters(s: Scene, mine: number): Promise<void> {
+    try { await lettersOf(s.plan); } catch { if (!gone && mine === loads) askLater(); return; }
+    if (gone || mine !== loads) return;
+    s.lettered = true;
+    if (scene === s) { write(s); changed(); }
+    tell();
+  }
+
+  function begin(plan: ReelPlan): Promise<void> {
+    const mine = ++loads;
+    wanted = plan;
+    const keys = new Set(plan.shots.map(sourceOf));
+    for (const known of [misses, slow]) for (const key of known) if (!keys.has(key)) known.delete(key);
+    pending.clear();
+    if (preview) for (const key of keys) pending.add(key);
+    late = false;
+    tries = 0;
+    clearTimeout(clock);
+    clock = undefined;
+    askedAt = Date.now();
+    const srcs = new Set(plan.shots.map((s) => s.src));
+    for (const [src, stop] of fetches) {
+      if (srcs.has(src)) continue;
+      // Forgotten at once: it may be put back before the stopping has got through, and is then asked for anew.
+      fetches.delete(src);
+      blobs.drop((key) => key === src);
+      skins.drop((key) => key.startsWith(`${src} `));
+      stop.abort();
+    }
+    latest = (preview ? bringSoon : bringAll)(plan, mine);
+    tell();
+    return outcome(latest, mine);
+  }
+  const outcome = (work: Promise<void>, mine: number): Promise<void> => work.then(
+    () => { if (!gone && mine !== loads) return latest!.catch(() => {}); },
+    // An older one's trouble is nobody's business once a newer plan has been asked for.
+    (e) => { if (gone) return; if (mine !== loads) return latest!.catch(() => {}); throw e; },
+  );
+
+  function load(plan: ReelPlan): Promise<void> {
+    if (gone) return Promise.resolve();
+    const text = JSON.stringify(plan);
+    // The editor asks each time anything changes, and mostly that isn't the plan.
+    if (preview && latest && text === wantedText) return outcome(latest, loads);
+    wantedText = text;
+    return begin(structuredClone(plan)); // the editor goes on changing its own
+  }
+
+  /* ---- one frame ---- */
+
+  function restFilm(v: View): void {
+    if (!v.film) return;
+    v.film.reading.rest();
+    if (v.film.texture) painter?.drop(v.film.texture);
+    v.film.texture = v.film.shown = null;
+  }
+
+  /** How a shot lies on the screen at a moment. `frame` is a video's, when it is one. */
+  function layer(v: View, m: Moment, frame: { canvas: HTMLCanvasElement | OffscreenCanvas } | null): Layer {
+    const close = closeAt(v.way, m.along);
+    if (v.film ? !frame && !v.film.texture : !v.skin) return { picture: dark!, look: 'as-shot', view: WHOLE };
+    if (v.film && frame && v.film.shown !== frame) {
+      v.film.texture = painter!.take(frame.canvas, v.film.texture);
+      v.film.shown = frame;
+    }
+    const picture = v.film ? v.film.texture! : v.skin!.texture;
+    const pic = v.film?.size ?? v.skin!.pic;
+    if (v.soft) {
+      return {
+        picture, look: v.look, view: WHOLE,
+        // What lies behind goes the other way, which sets the picture a little in front of it.
+        whole: { at: wholeAt(pic, screen, close, Math.max(...v.way)), soft: v.soft.texture, view: inView(v.soft.pic, screen, v.shot.focus, CLOSEST - (close - 1)) },
+      };
+    }
+    return { picture, look: v.look, view: within(inView(pic, screen, v.shot.focus, close), v.skin?.piece ?? WHOLE) };
+  }
+
+  function paint(s: Scene, f: Frame, t: number, got: ({ canvas: HTMLCanvasElement | OffscreenCanvas } | null)[]): void {
+    // There are only ever words while one shot is on the screen by itself, so they are that shot's.
+    const w = f.words && s.words.get(wordsKey({ ...f.words, high: s.views[f.a.shot].high }));
+    const words: Laid | null = w ? { texture: w.texture, at: w.box, shown: f.words!.alpha } : null;
+    painter!.paint({
+      a: layer(s.views[f.a.shot], f.a, got[0]),
+      b: f.b && layer(s.views[f.b.shot], f.b, got[1]),
+      join: f.join, mix: f.mix, words, grain: Math.floor(t * REEL_FPS + 1e-6) % GRAINS,
+    });
+  }
+
+  /** Has the next shot's video begin to be read, and lets go of those not on the screen: a phone can only have a few open. */
+  function tend(s: Scene, f: Frame): void {
+    const next = ((f.b?.shot ?? f.a.shot) + 1) % s.views.length;
+    s.views.forEach((v, i) => {
+      if (i === f.a.shot || i === f.b?.shot) return;
+      if (i !== next) restFilm(v);
+      else if (!f.b || f.join === 'loop') v.film?.reading.warm();
+    });
+  }
+
+  const readingOf = (s: Scene, m: Moment | null) => (m && s.views[m.shot].film?.reading) ?? null;
+
+  /** A shot's video stopped coming: the preview goes on without it, and asks for it again. */
+  function lose(s: Scene, v: View, why: unknown): void {
+    const i = s.views.indexOf(v);
+    if (gone || s !== scene || i < 0 || why instanceof PutAway) return;
+    console.warn('reel:', why);
+    restFilm(v);
+    films.drop((key) => key === v.shot.video);
+    s.views[i] = cardFor(v.shot);
+    misses.add(sourceOf(v.shot));
+    askLater();
+    write(s);
+    changed();
+    tell();
+  }
+  const setLate = (is: boolean) => { if (late !== is) { late = is; tell(); } };
+
+  /** The videos' frames for a moment. The preview does without one that takes long, and is drawn once more when it is there. */
+  async function framesOf(s: Scene, f: Frame, mine: number): Promise<(Awaited<ReturnType<Reading['at']>> | null)[]> {
+    const moments = [f.a, f.b];
+    if (!preview) return Promise.all(moments.map((m) => readingOf(s, m)?.at(m!.secs) ?? null));
+    const got: (Awaited<ReturnType<Reading['at']>> | null)[] = [null, null];
+    const all = Promise.all(moments.map(async (m, i) => {
+      const v = m && s.views[m.shot];
+      if (v?.film) await v.film.reading.at(m!.secs).then((frame) => { got[i] = frame; }, (e) => lose(s, v, e));
+    })).then(() => true);
+    const here = await Promise.race([all, after(PATIENCE).then(() => false)]);
+    if (mine === draws) setLate(!here);
+    if (!here) void all.then(() => { if (!gone && s === scene && mine === draws && !playing) changed(); });
+    return got;
+  }
+
+  function draw(t: number): Promise<void> {
+    if (gone) return Promise.resolve();
+    pause();
+    at = t;
+    const mine = ++draws;
+    drawing++;
+    const work = lane.then(async () => {
+      for (;;) {
+        if (gone || mine !== draws) return;
+        await surface;
+        if (!scene) await latest;
+        const s = scene;
+        if (!s) return;
+        const f = frameAt(s.plan, t);
+        let got: (Awaited<ReturnType<Reading['at']>> | null)[];
+        try {
+          got = await framesOf(s, f, mine);
+        } catch (e) {
+          // The plan changed under it, or the graphics chip was taken away, and its videos were put away.
+          if (s !== scene || !painter || e instanceof PutAway) continue;
+          throw e;
+        }
+        if (gone || mine !== draws) return;
+        if (s !== scene || !painter) continue;
+        paint(s, f, t, got);
+        // Taken away in the middle of it: what was drawn is nothing. The browser says so a moment later, and then it is waited for.
+        if (gl!.isContextLost()) { await new Promise((ok) => { setTimeout(ok, 20); }); continue; }
+        tend(s, f);
+        return;
+      }
+    });
+    lane = work.catch(() => {}).then(() => {
+      drawing--;
+      if (stale && !drawing) { stale = false; changed(); }
+    });
+    return work;
+  }
+
+  function tick(now: number): void {
+    if (!playing || gone) return;
+    raf = requestAnimationFrame(tick);
+    // After a while out of sight it goes on from where it was, and doesn't leap.
+    const step = before === null ? 0 : Math.min(0.1, (now - before) / 1000);
+    before = now;
+    const s = scene;
+    if (!s || !painter) return;
+    try {
+      const next = (at + step) % s.total;
+      const t = Math.floor(next * REEL_FPS + 1e-6) / REEL_FPS;
+      const f = frameAt(s.plan, t);
+      const got = [f.a, f.b].map((m) => {
+        const v = m && s.views[m.shot];
+        if (!v?.film) return null;
+        try { return v.film.reading.soonest(m!.secs); } catch (e) {
+          if (!preview) throw e;
+          lose(s, v, e);
+          return null;
+        }
+      });
+      // A video with nothing to show yet holds the reel where it is, but the preview not for long.
+      if ([f.a, f.b].some((m, i) => readingOf(s, m) && !got[i])) {
+        held ??= now;
+        if (!preview || now - held < PATIENCE * 1000) return;
+        setLate(true);
+      } else { held = null; setLate(false); }
+      const n = Math.floor(next * REEL_FPS + 1e-6);
+      if (shown?.scene !== s || shown.n !== n) { paint(s, f, t, got); tend(s, f); shown = { scene: s, n }; }
+      at = next;
+      on.time?.(at);
+    } catch (e) {
+      pause();
+      fail(e);
+    }
+  }
+
+  function play(from?: number): void {
+    if (gone) return;
+    draws++; // one still waiting for its frame is no longer wanted
+    if (from !== undefined) at = scene ? ((from % scene.total) + scene.total) % scene.total : Math.max(0, from);
+    playing = true;
+    before = shown = held = null;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function pause(): void {
+    playing = false;
+    cancelAnimationFrame(raf);
+  }
+
+  function dispose(): void {
+    if (gone) return;
+    pause();
+    gone = true;
+    clearTimeout(clock);
+    document.removeEventListener('visibilitychange', goodMoment);
+    window.removeEventListener('online', goodMoment);
+    for (const stop of fetches.values()) stop.abort();
+    for (const v of scene?.views ?? []) restFilm(v);
+    scene = latest = shown = wanted = null;
+    const nothing: ReadonlySet<string> = new Set();
+    blobs.keepOnly(nothing);
+    films.keepOnly(nothing);
+    skins.forget(); // they go with the graphics chip
+    canvas.removeEventListener('webglcontextlost', onLost);
+    canvas.removeEventListener('webglcontextrestored', onBack);
+    surfaceBack?.();
+    painter = null;
+    taken.delete(canvas);
+    if (gl) giveBack(canvas, gl);
+  }
+
+  return { load, draw, play, pause, get playing() { return playing; }, get lost() { return !painter; }, dispose };
+}

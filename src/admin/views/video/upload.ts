@@ -78,7 +78,7 @@ export class VideoRefused extends Error {
   }
 }
 
-const RETRY_WORDS = { then: 'then press Try again', or: 'press Try again' };
+export const RETRY_WORDS = { then: 'then press Try again', or: 'press Try again' };
 
 /** What the server would say no to, said before anything is sent. Throws a VideoRefused with words fit to show. */
 export function checkPrepared(v: Pick<PreparedVideo, 'clip' | 'full'>): void {
@@ -95,7 +95,8 @@ export function checkPrepared(v: Pick<PreparedVideo, 'clip' | 'full'>): void {
   if (v.full.length > MAX_FULL_BYTES) throw new VideoRefused('This video is too big for the site. Trim it on the phone first.');
 }
 
-async function post<T extends VideoStaged>(kind: 'clip' | 'first' | 'rest', bytes: Uint8Array, send: Send): Promise<T> {
+/** Sends one file of a video, and gives back the site's answer, its receipt in it. */
+export async function sendPart<T extends VideoStaged>(kind: 'clip' | 'first' | 'rest', bytes: Uint8Array, send: Send): Promise<T> {
   let res: Response;
   try {
     res = await send(`/api/admin/video?kind=${kind}`, {
@@ -132,14 +133,14 @@ export async function sendVideo(
   onFile(1, of);
   const still = await sendPhoto(v.poster, surely, RETRY_WORDS);
   onFile(2, of);
-  const clip = await post('clip', v.clip, surely);
+  const clip = await sendPart('clip', v.clip, surely);
   const cut = (i: number) => v.full.subarray(cuts[i].start, cuts[i].end);
   onFile(3, of);
-  const first = await post<VideoFirstStaged>('first', cut(0), surely);
+  const first = await sendPart<VideoFirstStaged>('first', cut(0), surely);
   const parts = [first.receipt];
   for (let i = 1; i < cuts.length; i++) {
     onFile(i + 3, of);
-    parts.push((await post('rest', cut(i), surely)).receipt);
+    parts.push((await sendPart('rest', cut(i), surely)).receipt);
   }
   return { token: still.token, w: still.width, h: still.height, secs: first.secs, sound: first.sound, sent: { clip: clip.receipt, parts } };
 }

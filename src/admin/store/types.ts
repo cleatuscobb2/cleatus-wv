@@ -15,7 +15,7 @@ export interface Edit {
   text?: string;
   /** A photograph, or a piece of a video, uploaded earlier with `stage()`: the token it returned. */
   staged?: string;
-  /** Delete the file (published comments and a video's files only — see editKind). */
+  /** Delete the file (published comments, a trip's reel and a video's files only — see editKind). */
   remove?: boolean;
   /**
    * The version the editor read; the write is refused if the file has changed
@@ -90,7 +90,7 @@ export const COORDS_PATH = /^assets\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/_coords\.js
 
 /** The light clip of a video in an entry or on a picture, beside its still. */
 export const CLIP_PATH = /^assets\/photos\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*-clip\.mp4$/;
-/** One part of a full video; the build joins them (scripts/join-video.ts). */
+/** One part of a full video, a trip's reel among them (assets/video/reels/<trip>); the build joins them (scripts/join-video.ts). */
 export const VIDEO_PART_PATH = /^assets\/video\/[a-z0-9-]+\/[a-z0-9-]+\/\d{2,3}-[a-z0-9][a-z0-9-]*\.mp4\.p(?!00)\d{2}$/;
 const isVideoPath = (path: string) => CLIP_PATH.test(path) || VIDEO_PART_PATH.test(path);
 
@@ -107,8 +107,10 @@ export function assertWritable(path: string, kind: 'text' | 'upload' = 'text'): 
   if (!WRITABLE.some((w) => path.startsWith(w)) && !COORDS_PATH.test(path)) throw new Error(`not a content path: ${path}`);
 }
 
-/** A published comment: with a video's files, the only kind of file the admin may delete. */
+/** A published comment: with a trip's reel and a video's files, the only kind of file the admin may delete. */
 export const COMMENT_PATH = /^src\/content\/comments\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+\.json$/;
+/** A trip's reel: what it is made of, and the names of its two videos (../reel.ts). */
+export const REEL_PATH = /^src\/content\/reels\/[a-z0-9-]+\.json$/;
 
 /** Checks the shape of an edit and returns what kind of change it is. */
 export function editKind(e: Edit): 'text' | 'upload' | 'remove' {
@@ -120,7 +122,7 @@ export function editKind(e: Edit): 'text' | 'upload' | 'remove' {
     }
     if (e.text != null || e.staged != null || !e.baseVersion) throw new Error(`a removal can only name a file and its version: ${e.path}`);
     assertWritable(e.path);
-    if (!COMMENT_PATH.test(e.path)) throw new Error(`only published comments can be removed: ${e.path}`);
+    if (!COMMENT_PATH.test(e.path) && !REEL_PATH.test(e.path)) throw new Error(`only published comments and trip reels can be removed: ${e.path}`);
     return 'remove';
   }
   const isText = typeof e.text === 'string';

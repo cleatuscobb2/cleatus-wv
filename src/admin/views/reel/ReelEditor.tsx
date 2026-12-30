@@ -88,6 +88,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const [restored, setRestored] = useState<'same' | 'newer' | null>(null);
   /** What "Start again" took away, for as long as nothing has been done since. */
   const [dropped, setDropped] = useState<{ plan: ReelPlan; base: string | null; restored: 'same' | 'newer' } | null>(null);
+  /** The photos the preview couldn't get. One just added to the trip is among them until the site has been built with it. */
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set<string>());
   /** The shapes it has been looked at in. */
   const [looked, setLooked] = useState<ReadonlySet<Shape>>(new Set<Shape>(['tall']));
   const [phase, setPhase] = useState<Phase>({ at: 'closed' });
@@ -363,6 +365,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
 
   const shot = picked === null ? null : plan.shots[picked] ?? null;
   const about = (what: 'title' | 'reel') => found.find((p) => p.at === what)?.text;
+  /** The shots whose photo is the trip's, but isn't to be had yet, as they are counted on the page. */
+  const waiting = plan.shots.flatMap((s, i) => (missing.has(s.src) && mediaOf(s, media) ? [i + 1] : []));
   const seen = picked === null ? 0 : (({ seen: a, gone: b }) => b - a)(timeline(plan)[picked]);
 
   return (
@@ -389,7 +393,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
         ) : null}
 
         <div className="re-cols">
-          <Screen plan={shown.plan} shape={shape} onShape={look} run={run} at={at} onToggle={toggle} onEnd={() => setRun(null)} onMoment={onMoment} />
+          <Screen plan={shown.plan} shape={shape} onShape={look} run={run} at={at} onMissing={setMissing} onToggle={toggle} onEnd={() => setRun(null)} onMoment={onMoment} />
 
           <div className="re-side">
             <div ref={shotsPanel} className="re-anchor">
@@ -398,9 +402,14 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
                 actions={<span className="re-total"><span className="mono">{wholeSecs(plan)}</span> seconds</span>}
               >
                 {about('reel') ? <p className="re-bad" role="alert">{about('reel')}</p> : null}
+                {waiting.length ? (
+                  <p className="re-bad" role="status">
+                    {waiting.length > 1 ? `Shots ${waiting.join(', ')} can’t be shown yet.` : `Shot ${waiting[0]} can’t be shown yet.`} A photo just added is here in a few minutes, and the reel can be {hosted ? 'published' : 'saved'} then.
+                  </p>
+                ) : null}
                 <ol className="re-strip" ref={shots}>
                   {plan.shots.map((s, i) => {
-                    const bad = found.some((p) => p.at === i);
+                    const bad = found.some((p) => p.at === i) || missing.has(s.src);
                     return (
                       <li key={i} className={showing === i && run ? 'is-showing' : undefined}>
                         <button

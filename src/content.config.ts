@@ -243,12 +243,13 @@ const pictures = defineCollection({
 const cut = z.object({ src: z.string(), still: z.string() });
 
 /**
- * A trip's reel (src/admin/reel.ts), one file for each trip that has one. Only what the page shows
- * is asked for here: the plan it was made from is the editor's, and was checked when it was saved.
+ * A trip's reel (src/admin/reel.ts), one file for each trip that has one. Only what the page needs
+ * is asked for here: its two cuts, and which photos are in it, so that one hidden since can be told.
+ * The rest of the plan is the editor's, and was checked when it was saved.
  */
 const reels = defineCollection({
   loader: reelsLoader(),
-  schema: z.object({ tall: cut, wide: cut }),
+  schema: z.object({ tall: cut, wide: cut, shots: z.array(z.object({ src: z.string() })) }),
 });
 
 export const collections = { trips, entries, people, retrospectives, comments, places, instagram, pictures, reels };

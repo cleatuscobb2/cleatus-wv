@@ -184,12 +184,17 @@ reel**. Nothing leaves the site to make one, and it costs nothing.
 - Tap a face in a shot and the words keep clear of it.
 - Saving makes two videos, one for phones and one for laptops, about 4 MB each, and
   publishes them. The page shows the new reel when the site has rebuilt, a few minutes later.
+- If you hide something that is in the reel later (its entry made a draft, or the photo
+  taken out), the trip's page goes back to the hero photo by itself. The trip's editor says
+  so, and which shot it is: change it, and publish the reel again.
 - Saving again replaces the old videos. **Remove the reel** takes them off and puts the
-  hero photo back. The hero is still what the Trips page and shared links show, so keep
+  hero photo back. The still each video began with stays in the site's files, as any photo
+  you take out does, but no page shows it. The hero is still what the Trips page and shared links show, so keep
   one picked.
 - On the page it starts by itself, has a Pause button, and rests when it is scrolled
-  away. For a reader whose device asks for less motion or less data it is a still photo
-  with a Play button.
+  away. For a reader whose device asks for less motion it is a still photo with a Play
+  button. The same goes for less data where the browser tells the site: Chrome on Android
+  does, and an iPhone doesn't.
 - If a trip with a reel is showing its photo instead, look in the build's log for a line
   that starts with `reel:` or says a reel can't be made out. A broken reel never
   stops the site from being published.

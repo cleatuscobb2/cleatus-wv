@@ -4,13 +4,16 @@
  * (scripts/join-video.ts).
  *
  * Whatever is wrong with a reel, the trip's page is the one it was without it, and the build goes
- * on, with a warning that says why.
+ * on, with a warning that says why. That goes for a photo hidden since the reel was made, too: an
+ * entry made a draft, or a photo taken out of one, must not go on being shown at the top of the page.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Loader } from 'astro/loaders';
 import { cleanJpeg } from '../admin/jpeg.ts';
+import { goneShot, tripMedia } from '../admin/reel-media.ts';
 import { SHAPES, type Shape } from '../admin/reel.ts';
+import { FsStore } from '../admin/store/fs-store.ts';
 import { videoPaths } from '../admin/video-rules.ts';
 
 export const REELS = 'src/content/reels';
@@ -47,9 +50,11 @@ export function reelsLoader(root = process.cwd()): Loader {
 /** One cut, as the page needs it. */
 export interface ShownCut { src: string; still: string; w: number; h: number }
 export type ShownReel = Record<Shape, ShownCut>;
+/** What the build reads of a saved reel. */
+export type SavedReel = Record<Shape, { src: string; still: string }> & { shots: { src: string }[] };
 
-/** What a trip's page shows of its reel, or null when it has none or any part of it is missing. */
-export function shownReel(trip: string, reel: Record<Shape, { src: string; still: string }> | undefined, root = process.cwd()): ShownReel | null {
+/** What a trip's page shows of its reel, or null when it has none, any part of it is missing, or a photo in it is off the site. */
+export async function shownReel(trip: string, reel: SavedReel | undefined, root = process.cwd()): Promise<ShownReel | null> {
   if (!reel) return null;
   try {
     const cut = (shape: Shape): ShownCut => {
@@ -62,7 +67,10 @@ export function shownReel(trip: string, reel: Record<Shape, { src: string; still
       if (width !== w || height !== h) throw new Error(`${still} is ${width} by ${height}`);
       return { src, still, w, h };
     };
-    return { tall: cut('tall'), wide: cut('wide') };
+    const shown = { tall: cut('tall'), wide: cut('wide') };
+    const gone = goneShot(reel.shots, await tripMedia(new FsStore(root), trip));
+    if (gone) throw new Error(`the photo of shot ${gone} isn’t on the site any more`);
+    return shown;
   } catch (e) {
     console.warn(`reel: ${trip} keeps its photo, because ${(e as Error).message}`);
     return null;

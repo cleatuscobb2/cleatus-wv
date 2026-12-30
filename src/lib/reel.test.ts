@@ -5,16 +5,23 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
-import { reelProblems, reelsLoader, shownReel } from './reel.ts';
+import { reelProblems, reelsLoader, shownReel, type SavedReel } from './reel.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'cleatus-reel-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const put = (path: string, bytes: Uint8Array | string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); };
 const jpeg = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#357' } }).jpeg().toBuffer();
 const [tall, wide] = [await jpeg(816, 1088), await jpeg(1280, 720)];
-const reel = (trip = 'some-trip', n = '01') => Object.fromEntries(
-  ['tall', 'wide'].map((s) => [s, { src: `/video/reels/${trip}/${n}-${s}.mp4`, still: `/photos/reels/${trip}/${n}-${s}.jpg` }]),
-) as { tall: { src: string; still: string }; wide: { src: string; still: string } };
+const PHOTO = '/photos/some-trip/a-day';
+const reel = (trip = 'some-trip', n = '01') => ({
+  ...Object.fromEntries(['tall', 'wide'].map((s) => [s, { src: `/video/reels/${trip}/${n}-${s}.mp4`, still: `/photos/reels/${trip}/${n}-${s}.jpg` }])),
+  shots: [{ src: `${PHOTO}/01-a.jpg` }, { src: `${PHOTO}/02-b.jpg` }],
+}) as SavedReel;
+const entry = (photos: string[], draft = false) => [
+  '---', 'title: "A day"', 'trip: "some-trip"', 'day: null', 'date: 2026-12-26', 'authors: ["andy"]', 'tags: []', 'people: []', 'bethCried: false',
+  `draft: ${draft}`, '---', '', ...photos.map((n) => `<Photo src="${PHOTO}/${n}.jpg" caption="" />\n`),
+].join('\n');
+const DAY = 'src/content/entries/some-trip/a-day.mdx';
 
 let said: string[] = [];
 mock.method(console, 'warn', (line: string) => { said.push(line); });
@@ -24,43 +31,58 @@ beforeEach(() => {
   put('assets/photos/reels/some-trip/01-tall.jpg', tall);
   put('assets/photos/reels/some-trip/01-wide.jpg', wide);
   for (const s of ['tall', 'wide']) put(`public/video/reels/some-trip/01-${s}.mp4`, 'x');
+  put(DAY, entry(['01-a', '02-b', '03-c']));
 });
 
-test('a reel with everything there is shown, each cut at its own shape', () => {
-  assert.deepEqual(shownReel('some-trip', reel(), root), {
+test('a reel with everything there is shown, each cut at its own shape', async () => {
+  assert.deepEqual(await shownReel('some-trip', reel(), root), {
     tall: { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 816, h: 1088 },
     wide: { src: '/video/reels/some-trip/01-wide.mp4', still: '/photos/reels/some-trip/01-wide.jpg', w: 1280, h: 720 },
   });
   assert.deepEqual(said, []);
 });
 
-test('a trip without one says nothing about it', () => {
-  assert.equal(shownReel('some-trip', undefined, root), null);
+test('a trip without one says nothing about it', async () => {
+  assert.equal(await shownReel('some-trip', undefined, root), null);
   assert.deepEqual(said, []);
 });
 
-test('with any one of its files missing or wrong, the photo stays, and the build is told why', () => {
-  const no = (spoil: () => void, why: RegExp) => {
+test('with any one of its files missing or wrong, the photo stays, and the build is told why', async () => {
+  const no = async (spoil: () => void, why: RegExp) => {
     spoil();
     said = [];
-    assert.equal(shownReel('some-trip', reel(), root), null);
+    assert.equal(await shownReel('some-trip', reel(), root), null);
     assert.match(said.join('\n'), why);
   };
-  no(() => rmSync(join(root, 'public/video/reels/some-trip/01-wide.mp4')), /01-wide\.mp4 isn’t there/);
+  await no(() => rmSync(join(root, 'public/video/reels/some-trip/01-wide.mp4')), /01-wide\.mp4 isn’t there/);
   put('public/video/reels/some-trip/01-wide.mp4', 'x');
-  no(() => put('assets/photos/reels/some-trip/01-wide.jpg', tall), /816 by 1088/);
-  no(() => put('assets/photos/reels/some-trip/01-wide.jpg', 'not a picture'), /keeps its photo/);
-  no(() => rmSync(join(root, 'assets/photos/reels/some-trip/01-wide.jpg')), /keeps its photo/);
+  await no(() => put('assets/photos/reels/some-trip/01-wide.jpg', tall), /816 by 1088/);
+  await no(() => put('assets/photos/reels/some-trip/01-wide.jpg', 'not a picture'), /keeps its photo/);
+  await no(() => rmSync(join(root, 'assets/photos/reels/some-trip/01-wide.jpg')), /keeps its photo/);
 });
 
-test('a reel’s file changed by hand can’t put another file on the page', () => {
+test('a photo hidden since the reel was made takes the reel off the page, and putting it back brings the reel back', async () => {
+  for (const [hidden, shot] of [[entry(['01-a', '02-b'], true), 1], [entry(['01-a', '03-c']), 2]] as const) {
+    said = [];
+    put(DAY, hidden);
+    assert.equal(await shownReel('some-trip', reel(), root), null);
+    assert.match(said.join('\n'), new RegExp(`shot ${shot} isn’t on the site any more`));
+    put(DAY, entry(['02-b', '01-a']));
+    assert.ok(await shownReel('some-trip', reel(), root));
+  }
+  // The whole entry gone, and its folder with it.
+  rmSync(join(root, 'src'), { recursive: true });
+  assert.equal(await shownReel('some-trip', reel(), root), null);
+});
+
+test('a reel’s file changed by hand can’t put another file on the page', async () => {
   put('assets/photos/reels/other-trip/01-tall.jpg', tall);
   put('public/video/reels/other-trip/01-tall.mp4', 'x');
   const mine = reel();
   for (const cut of [
     reel('other-trip').tall, mine.wide, { ...mine.tall, src: mine.wide.src }, { ...mine.tall, src: 'https://example.com/x.mp4' },
     { ...mine.tall, still: '/photos/reels/some-trip/../some-trip/01-tall.jpg' }, { src: '', still: '' },
-  ]) assert.equal(shownReel('some-trip', { ...mine, tall: cut }, root), null, JSON.stringify(cut));
+  ]) assert.equal(await shownReel('some-trip', { ...mine, tall: cut }, root), null, JSON.stringify(cut));
 });
 
 /** Runs the loader as Astro would, with a schema that wants both cuts. */

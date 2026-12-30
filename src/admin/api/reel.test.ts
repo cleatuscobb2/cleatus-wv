@@ -170,17 +170,49 @@ test('nothing a page or the stored file says decides where a save writes or what
 
 test('a reel changed since it was loaded is a conflict, and nothing is written', async () => {
   const text = await saved();
+  const other = { plan: plan({ title: 'Another title' }) };
   for (const version of [null, undefined, 'something else', versionOf(`${text} `)]) {
-    for (const what of [sent({ version }), { trip: 'some-trip', version, remove: true }]) {
+    for (const what of [sent({ version, ...other }), sent({ version, tall: { still: photo(816, 1088), parts: [first({ total: 4001 }), rest(1001)] } }), sent({ version, plan: {} }),  { trip: 'some-trip', version, remove: true }]) {
       const out = await ask(what);
       assert.deepEqual([out.status, out.body], [409, { error: 'conflict', paths: [REEL] }]);
     }
   }
-  assert.equal((await ask(sent({ version: { toString: 'x' } }))).status, 409);
+  assert.equal((await ask(sent({ version: { toString: 'x' }, ...other }))).status, 409);
   // And one that changes between the first look and the commit.
   meanwhile = () => { texts[REEL] = `${text}\n`; };
+  assert.equal((await ask(sent({ version: versionOf(text), ...other }))).status, 409);
+  assert.deepEqual(trees, []);
+});
+
+test('a save whose answer was lost can be asked for again: it is done, and done once', async () => {
+  const out = await ask(sent());
+  const text = trees[0][0].content!;
+  const land = () => { texts[REEL] = text; files.push(...trees[0].slice(1).map((t) => t.path)); trees = []; };
+  land();
+  // The page still has no version for it, as before the first asking.
+  assert.deepEqual((await ask(sent())), { status: 200, body: { commit: null, versions: { [REEL]: versionOf(text) }, reel: out.body.reel } });
+  assert.deepEqual(trees, []);
+  // The same, when the first asking lands while the second is being looked at.
+  delete texts[REEL];
+  meanwhile = () => { texts[REEL] = text; };
+  assert.deepEqual((await ask(sent())).body, { commit: null, versions: { [REEL]: versionOf(text) }, reel: out.body.reel });
+  assert.deepEqual(trees, []);
+});
+
+test('taking a reel off that is off already is done, whatever version the page had', async () => {
+  const text = await saved();
+  delete texts[REEL];
+  assert.deepEqual(await ask({ trip: 'some-trip', version: versionOf(text), remove: true }), { status: 200, body: { commit: null, versions: {}, reel: null } });
+  // But a reel can't be saved over one that somebody has taken off.
   assert.equal((await ask(sent({ version: versionOf(text) }))).status, 409);
   assert.deepEqual(trees, []);
+});
+
+test('a refusal says whether the cut should be sent again, or made again, or neither would help', async () => {
+  const again = async (over: Record<string, unknown>) => { const out = await ask(sent(over)); return [out.status, out.body.again]; };
+  assert.deepEqual(await again({ tall: { still: photo(816, 1088), parts: [first(), 'old'] } }), [400, 'send']);
+  assert.deepEqual(await again({ tall: { still: photo(816, 1088), parts: [first({ sound: true }), rest()] } }), [400, 'make']);
+  assert.deepEqual(await again({ plan: plan({ shots: [shot({ src: `${A}/09-nothing.jpg` }), shot(), shot()] }) }), [400, undefined]);
 });
 
 test('only this server’s own receipts are taken, of the right kind, shape, order and length, with no sound', async () => {
@@ -239,11 +271,12 @@ test('a shot of something the trip doesn’t have is refused, in words', async (
 
 test('a site that can’t be read is not taken for one with nothing in it', async () => {
   const text = await saved();
-  down = '/contents/';
-  for (const what of [sent({ version: versionOf(text) }), { trip: 'some-trip', version: versionOf(text), remove: true }]) {
-    const out = await ask(what);
-    assert.equal(out.status, 500);
-    assert.match(out.body.error, /try again/);
+  for (down of ['/contents/', '/graphql']) {
+    for (const what of [sent({ version: versionOf(text) }), { trip: 'some-trip', version: versionOf(text), remove: true }]) {
+      const out = await ask(what);
+      assert.equal(out.status, 500);
+      assert.match(out.body.error, /try again/);
+    }
   }
   assert.deepEqual(trees, []);
 });

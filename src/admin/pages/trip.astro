@@ -20,6 +20,7 @@ import { HOSTED } from '../mode.ts';
 import { loadTrips, outstanding, SUSPICIOUS_DAYS } from '../trips-data.ts';
 import { claudeConfigured } from '../grammar-claude.ts';
 import { isShowableImage } from '../trip-edit.ts';
+import { goneShot, reelPath, tripMedia, under } from '../reel-media.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { fmtDay } from '../entries-list.ts';
 
@@ -31,8 +32,17 @@ const user = HOSTED ? userOf(Astro.request) : null;
 
 const id = Astro.params.trip ?? '';
 if (!/^[a-z0-9-]+$/.test(id)) return notFound();
-const [trip] = await loadTrips(getStore(), id);
+const store = getStore();
+const [trip] = await loadTrips(store, id);
 if (!trip) return notFound();
+
+/** A reel with a photo in it that has been taken off the site is off its page too, and this is where they'd find out. */
+let resting = 0;
+try {
+  if ((await under(store, 'src/content/reels', '.json')).includes(reelPath(id))) {
+    resting = goneShot(JSON.parse((await store.read(reelPath(id))).text).shots, await tripMedia(store, id));
+  }
+} catch { /* the reel's own page says what is wrong with it */ }
 
 const m = trip.meta;
 // Sorted here, once: the page's script must list them in the same order the server drew.
@@ -50,7 +60,7 @@ const countries = Object.entries(COUNTRY_NAMES)
     version={trip.version}
     countries={countries}
     suspiciousDays={SUSPICIOUS_DAYS}
-    todo={outstanding(trip)}
+    todo={[...outstanding(trip), ...(resting ? [`The reel is off the trip’s page: the photo in shot ${resting} isn’t on the site any more. Open the trip reel to change it`] : [])]}
     initial={{
       title: m.title, shortTitle: m.shortTitle, dateStart: m.dateStart, dateEnd: m.dateEnd,
       countries: m.countries, regions: m.regions, summary: m.summary,

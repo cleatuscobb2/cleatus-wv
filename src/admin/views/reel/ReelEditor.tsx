@@ -10,14 +10,13 @@
  * page brings it back; finished cuts are kept until they are published, or the plan changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITS, timeline, type Join, type Reel, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
-import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, TextInput, adminPost } from '../../ui/index.ts';
+import { LIMITS, timeline, type Join, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
+import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, TextInput } from '../../ui/index.ts';
 import { stayAwake } from '../editor/awake.ts';
 import { EditorFoot, useLeaveWarning } from '../editor/index.ts';
-import { savedNote } from '../trip-form.ts';
 import { Filters } from './Filters.tsx';
 import { Picker } from './Picker.tsx';
-import { failureOf, nothingKept, publish, type Answer, type Kept } from './publish.ts';
+import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
 import {
   addShot, canAdd, canRemove, changeShot, draftText, footLine, lookLabel, mediaOf, moveShot, planKey, playable, problems, readDraft, removeShot,
   reviewChanges, same, stillAt, suggest, swapShot, wholeSecs,
@@ -102,6 +101,8 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const used = useMemo(() => new Set(plan.shots.map((s) => s.src)), [plan]);
   const changed = !same(plan, orig ?? first.current);
   const isNew = !orig;
+  /** The reel on the site has a photo that has been taken off it since, so the trip's page doesn't show the reel (src/lib/reel.ts). */
+  const resting = !!orig && orig.shots.some((s) => !media.some((m) => m.src === s.src));
   /** One picture for all the filters, the same all along: the trip's own choice, or one from the middle of the reel. */
   const [sample] = useState(() => (media.some((m) => m.src === trip.hero) ? trip.hero! : plan.shots[Math.floor(plan.shots.length / 2)].src));
 
@@ -281,7 +282,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
             throw new Error('the reel couldn’t be made here. Try again, or make it on the laptop: what you chose is kept on this page');
           }),
           send: (cut, s, onFile, signal) => sendCut(cut, s, onFile, { signal }),
-          save: (body) => adminPost<Answer>('/api/admin/reel', body),
+          save: (body) => ask(body),
         },
         (along) => { if (!stop.signal.aborted) setPhase((p) => ({ at: 'making', along, asking: p.at === 'making' && p.asking })); },
         stop.signal,
@@ -293,7 +294,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
       forget();
       setRestored(null);
       setPhase({ at: 'closed' });
-      setNote(savedNote(hosted, out.commit));
+      setNote(publishedNote(hosted, out.commit));
       setRun({ from: 0 });
     } catch (e) {
       if (stop.signal.aborted) return; // stopped on purpose: the page went back to editing when it was
@@ -317,14 +318,13 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   async function takeOff() {
     setRemoving({ busy: true, error: '' });
     try {
-      const out = await adminPost<{ commit?: string | null; versions?: Record<string, string>; reel?: Reel | null }>('/api/admin/reel', { trip: trip.id, version: version.current, remove: true });
+      const out = await ask({ trip: trip.id, version: version.current, remove: true });
       version.current = base.current = null;
       setOrig(null);
       setRemoving(null);
-      setNote(hosted ? `The reel is off the site as ${out.commit}. The photo is back in a minute or two.` : `Removed on this laptop as ${out.commit}. Publish from the Tags page.`);
+      setNote(removedNote(hosted, out.commit));
     } catch (e) {
-      const { text } = failureOf(e, { hosted, plan: 'kept' });
-      setRemoving({ busy: false, error: text.replace(/^Nothing was \w+/, 'It wasn’t removed') });
+      setRemoving({ busy: false, error: failureOf(e, { hosted, plan: 'kept', removing: true }).text });
     }
   }
 
@@ -338,7 +338,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     <div className="re-page">
       <Page
         {...heading(trip)}
-        lede={!isNew ? 'This is the reel on the trip’s page. Tap a shot to change it.'
+        lede={!isNew ? (resting ? 'The trip’s page has its photo back for now, because something in this reel isn’t on the site any more. Change the marked shot, then publish.' : 'This is the reel on the trip’s page. Tap a shot to change it.')
           : firstVersion && !saved && version.current === firstVersion ? 'The reel on the site can’t be opened here, so this is a new start. Saving it puts it in that one’s place.'
           : 'Here’s a start, made from the trip’s photos. Tap a shot to change it.'}
       >

@@ -25,7 +25,7 @@ export function nextCut(names: string[]): number {
 }
 
 /** Files under a folder of content; none when the folder isn't there (the laptop's store throws for that). */
-async function under(store: ContentStore, dir: string, ext: string): Promise<string[]> {
+export async function under(store: ContentStore, dir: string, ext: string): Promise<string[]> {
   try { return await store.list(dir, ext); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw e;
@@ -84,6 +84,9 @@ export async function tripMedia(store: ContentStore, trip: string): Promise<Reel
 
   return playable(store, once(found));
 }
+
+/** The first shot (from 1) whose photo is off the site, 0 when there is none: a page doesn't show a reel that has one (src/lib/reel.ts). */
+export const goneShot = (shots: readonly { src: string }[], media: readonly ReelMedia[]): number => shots.findIndex((s) => !media.some((m) => m.src === s.src)) + 1;
 
 async function postsOf(store: ContentStore): Promise<Post[]> {
   const path = 'src/content/instagram/posts.json';

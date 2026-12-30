@@ -35,11 +35,11 @@ export function Saving({ phase, hosted, facts, changes, onStart, onStop, onAsk, 
   const making = phase.at === 'making' ? phase : null;
   const publishing = making?.along.step === 'save';
 
-  const title = phase.at === 'failed' ? (hosted ? 'Not published yet' : 'Not saved yet') : making ? 'Making the reel' : `${save} this reel`;
+  const title = phase.at === 'failed' ? (phase.failure.unsure ? 'No answer from the site' : hosted ? 'Not published yet' : 'Not saved yet') : making ? 'Making the reel' : `${save} this reel`;
   const actions = phase.at === 'failed' ? (
     <>
       <Button onClick={onClose}>Back to editing</Button>
-      {phase.failure.again ? <Button variant="primary" onClick={onStart}>Try again</Button> : phase.failure.conflict ? <Button variant="primary" onClick={onReload}>Reload the page</Button> : null}
+      {phase.failure.again ? <Button variant="primary" onClick={onStart}>Try again</Button> : phase.failure.reload ? <Button variant="primary" onClick={onReload}>Reload the page</Button> : null}
     </>
   ) : making ? (
     making.asking ? <><Button onClick={onStop}>Stop</Button><Button onClick={() => onAsk(false)}>Keep going</Button></>

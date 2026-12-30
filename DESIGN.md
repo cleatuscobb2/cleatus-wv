@@ -374,13 +374,15 @@ these are the rules the page keeps (`src/components/TripReel.astro`).
   wide, low window the whole film stands in a band of ink, because cropping would cut faces and
   the words. What a phone has to lose goes mostly from the top; the words are near the bottom.
 - **Motion can be stopped.** A Pause button, 44px, from the first moment it moves, by mouse or
-  keyboard. It rests off the screen and in a hidden tab. With "reduce motion" or a device
-  saving data nothing is fetched and nothing moves until **Play** is pressed, and a phone
-  that won't start a video by itself shows the same still and the same button.
+  keyboard. It rests off the screen and in a hidden tab. With "reduce motion", or a browser
+  that says it is saving data (Chrome on Android does, Safari never does), nothing is fetched
+  and nothing moves until **Play** is pressed, and a phone that won't start a video by itself
+  shows the same still and the same button.
 - **Silent.** A cut with a sound track is refused when it is saved.
 - **The words are pictures**, so nothing depends on them: the trip's heading, dates and
   summary are on the page as they always were.
-- **Never a broken page.** A reel shows only when both videos and both stills are there and
-  the right shape. Otherwise the trip has the hero it had, byte for byte, and the build says
+- **Never a broken page, or a hidden photo.** A reel shows only when both videos and both
+  stills are there and the right shape, and every photo in it is still on the site: one whose
+  entry has been made a draft since takes the reel off the page. Otherwise the trip has the hero it had, byte for byte, and the build says
   why. `scripts/verify-build.ts` checks each page with a reel: its files are there, its still
   comes first, and no video would be fetched before the page is up.

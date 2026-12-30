@@ -12,15 +12,19 @@
  * No address in the request, or in the stored file, is ever used as one: where files go and which
  * ones are deleted is worked out here, from the trip's id and what is in the reel's own folders.
  *
- *   400 { error }                     words fit to show
+ *   400 { error, again }              words fit to show. `again` says what would help when it is about a
+ *                                     cut: 'send' the same one again, or 'make' it again
  *   404                               no such trip
  *   409 { error: 'conflict', paths }  the reel has changed since it was loaded
  *   429                               too many saves
+ *
+ * On a poor connection a save can land and its answer be lost, and the page then asks again. The
+ * same save asked for twice is answered as done, with no second commit: `commit` is null.
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type ContentStore, type Edit } from '../store/index.ts';
 import { readPlan, reelSecs, SHAPES, type Reel, type ReelFile, type ReelMedia, type ReelPlan, type Shape } from '../reel.ts';
-import { cutStill, nextCut, reelPath, stillFolder, tripMedia, videoFolder } from '../reel-media.ts';
+import { cutStill, nextCut, reelPath, stillFolder, tripMedia, under, videoFolder } from '../reel-media.ts';
 import { readReceipt } from '../receipt.ts';
 import { showLocally } from '../show-videos.ts';
 import { readTrip } from '../trip-edit.ts';
@@ -52,12 +56,23 @@ export const POST: APIRoute = async ({ request }) => {
   if (!TRIP_ID.test(trip)) return json({ error: 'not a trip' }, 400);
 
   const store = getStore();
-  let name;
-  try { name = readTrip((await store.read(`src/content/trips/${trip}.mdx`)).text).shortTitle || trip; } catch { return json({ error: 'not a trip' }, 404); }
-
   const path = reelPath(trip);
-  const current = await store.read(path).catch(() => null);
-  if ((current?.version ?? null) !== (input.version ?? null)) return json({ error: 'conflict', paths: [path] }, 409);
+  let name: string;
+  let current: Stored | null;
+  try {
+    // By the folder's list, so that GitHub being down for a moment isn't taken for a file that isn't there.
+    const at = `src/content/trips/${trip}.mdx`;
+    if (!(await under(store, 'src/content/trips', '.mdx')).includes(at)) return json({ error: 'not a trip' }, 404);
+    name = shortName((await store.read(at)).text) || trip;
+    current = await storedReel(store, trip);
+  } catch { return json({ error: 'the site couldn’t look at this trip just now — try again' }, 500); }
+
+  const conflict = (paths = [path]) => json({ error: 'conflict', paths }, 409);
+  const changed = (current?.version ?? null) !== (input.version ?? null);
+  // Off already: by this very request, when its answer was lost, or by the other person.
+  if (input.remove === true && !current) return json({ commit: null, versions: {}, reel: null });
+  if (changed && (input.remove === true || !current)) return conflict();
+  const done = (was: Stored) => json({ commit: null, versions: { [path]: was.version }, reel: JSON.parse(was.text) });
 
   /** The reel's file and everything it names go in one commit, so it can never name a file that isn't there. */
   const commit = async (edits: Edit[], message: string, reel: Reel | null) => {
@@ -66,8 +81,10 @@ export const POST: APIRoute = async ({ request }) => {
       await showLocally();
       return json({ ...saved, reel });
     } catch (e) {
-      if (e instanceof ConflictError) return json({ error: 'conflict', paths: e.paths }, 409);
-      return json({ error: (e as Error).message }, 500);
+      if (!(e instanceof ConflictError)) return json({ error: (e as Error).message }, 500);
+      // The first asking may have landed while this one was on its way. A store keeps what it has read, so a new one looks.
+      const now = await storedReel(getStore(), trip).catch(() => null);
+      return reel && now && isSame(now.text, reel) ? done(now) : conflict(e.paths);
     }
   };
 
@@ -78,8 +95,7 @@ export const POST: APIRoute = async ({ request }) => {
     old = await oldParts(store, trip);
     if (input.remove === true) {
       // Only ever together with the file that names them: parts alone are left for the next save to clear.
-      if (!current) return json({ commit: null, versions: {}, reel: null });
-      return await commit([{ path, remove: true, baseVersion: current.version }, ...old], `Remove the trip reel for ${name}`, null);
+      return await commit([{ path, remove: true, baseVersion: current!.version }, ...old], `Remove the trip reel for ${name}`, null);
     }
     media = await tripMedia(store, trip);
     number = nextCut([...(await store.listDir(stillFolder(trip))), ...(await store.listDir(videoFolder(trip)))]);
@@ -92,9 +108,13 @@ export const POST: APIRoute = async ({ request }) => {
     plan = readPlan(input.plan, media);
     tall = cutOf(input.tall, 'tall', cutStill(trip, number, 'tall'), reelSecs(plan));
     wide = cutOf(input.wide, 'wide', cutStill(trip, number, 'wide'), reelSecs(plan));
-  } catch (e) { return json({ error: (e as Error).message }, 400); }
+  } catch (e) {
+    if (changed) return conflict();
+    return json({ error: (e as Error).message, ...(e instanceof CutRefused ? { again: e.again } : {}) }, 400);
+  }
 
   const reel: Reel = { ...plan, tall: tall.file, wide: wide.file };
+  if (changed) return isSame(current!.text, reel) ? done(current!) : conflict();
   return commit(
     [{ path, text: `${JSON.stringify(reel, null, 2)}\n`, baseVersion: current?.version ?? null }, ...tall.edits, ...wide.edits, ...old],
     `${current ? 'Edit the' : 'New'} trip reel for ${name}: ${plan.shots.length} shots, ${Math.round(reelSecs(plan))} seconds`,
@@ -113,12 +133,40 @@ async function oldParts(store: ContentStore, trip: string): Promise<Edit[]> {
   return (await store.listDir(dir)).filter((f) => OLD_PART.test(f)).map((f) => ({ path: `${dir}/${f}`, remove: true, baseVersion: null }));
 }
 
+interface Stored { text: string; version: string }
+
+/** The trip's reel as it is in the store, or null when it has none. Throws when that can't be told. */
+async function storedReel(store: ContentStore, trip: string): Promise<Stored | null> {
+  const path = reelPath(trip);
+  return (await under(store, path.slice(0, path.lastIndexOf('/')), '.json')).includes(path) ? store.read(path) : null;
+}
+
+/** Whether a stored reel is this one, saved a moment ago: the same plan, and the same two videos under whatever number. */
+function isSame(text: string, reel: Reel): boolean {
+  const facts = ({ tall, wide, ...plan }: Reel) => JSON.stringify([plan, ...[tall, wide].map((c) => [c.w, c.h, c.secs, c.bytes, c.parts])]);
+  try { return facts(JSON.parse(text)) === facts(reel); } catch { return false; }
+}
+
+/** What the save calls the trip in its message. One that can't be made out goes by its id. */
+function shortName(text: string): string {
+  try { return readTrip(text).shortTitle; } catch { return ''; }
+}
+
 interface Cut { file: ReelFile; edits: Edit[] }
+
+/** A cut that can't be used as it was sent, and what would help: sending it again, or making it again. */
+class CutRefused extends Error {
+  again: 'send' | 'make';
+  constructor(message: string, again: 'send' | 'make') {
+    super(message);
+    this.again = again;
+  }
+}
 
 /** One cut, from the receipts the page sent, or an Error with words fit to show. `secs` is how long the plan says it is. */
 function cutOf(sent: unknown, shape: Shape, still: string, secs: number): Cut {
   const cut = shape === 'tall' ? 'the phone cut' : 'the laptop cut';
-  const refuse = (why: string): never => { throw new Error(`${cut} ${why}`); };
+  const refuse = (why: string): never => { throw new CutRefused(`${cut} ${why}`, why.endsWith('make the reel again') ? 'make' : 'send'); };
   const { still: photo, parts } = (sent ?? {}) as { still?: unknown; parts?: unknown };
   if (!Array.isArray(parts) || !parts.length || parts.length > MAX_PARTS) return refuse('didn’t arrive in full — send it again');
   const picture = readReceipt(photo);

@@ -34,7 +34,7 @@ export async function getStaticPaths() {
 
 const { trip, reelFile } = Astro.props;
 const d = trip.data;
-const reel = shownReel(trip.id, reelFile);
+const reel = await shownReel(trip.id, reelFile);
 const entries = await entriesForTrip(trip.id);
 const nodes = routeNodes(entries);
 

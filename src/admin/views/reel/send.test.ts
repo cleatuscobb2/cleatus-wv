@@ -6,7 +6,7 @@ import { AdminError } from '../../ui/api.ts';
 import { PART_BYTES } from '../../video-rules.ts';
 import { VideoRefused } from '../video/upload.ts';
 import type { MadeCut } from './make.ts';
-import { failureOf, nothingKept, publish, type Along, type Doing } from './publish.ts';
+import { Unanswered, ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Along, type Doing } from './publish.ts';
 import { filesOf, sendCut } from './send.ts';
 
 /** A real silent file of about `size` bytes, laid out as the page's own writer makes one. */
@@ -104,11 +104,16 @@ test('a cut the site will never take is made again; the other one is not', async
   assert.deepEqual(again.did, ['make wide', 'send wide', 'save v1 tall wide']);
 });
 
-test('a save that is refused sends the same cuts again for new receipts; a conflict or a lost answer keeps them', async () => {
+test('receipts that have run out are asked for again, and a bad cut is made again; anything else only asks for the save again', async () => {
   for (const [error, did] of [
-    [new AdminError(400, 'the upload has expired'), ['send tall', 'send wide', 'save v1 tall wide']],
+    [new AdminError(400, 'the phone cut was uploaded too long ago', { again: 'send' }), ['send tall', 'send wide', 'save v1 tall wide']],
+    [new AdminError(400, 'the phone cut has sound', { again: 'make' }), ['make tall', 'make wide', 'send tall', 'send wide', 'save v1 tall wide']],
+    [new AdminError(400, 'Shot 1 isn’t one of this trip’s photos'), ['save v1 tall wide']],
+    [new AdminError(404, 'HTTP 404'), ['save v1 tall wide']],
     [new AdminError(409, 'conflict'), ['save v1 tall wide']],
-    [new TypeError('Failed to fetch'), ['save v1 tall wide']],
+    [new AdminError(429, 'too many saves'), ['save v1 tall wide']],
+    [new AdminError(500, 'HTTP 500'), ['save v1 tall wide']],
+    [new Unanswered(new TypeError('Failed to fetch')), ['save v1 tall wide']],
   ] as const) {
     const kept = nothingKept();
     const no = steps({ save: async () => { throw error; } });
@@ -136,4 +141,32 @@ test('why it stopped is put in words, and a conflict says what to do', () => {
   assert.match(said(new AdminError(404, 'HTTP 404')).text, /signed out/);
   assert.equal(said(new TypeError('Failed to fetch'), false).text, 'Nothing was saved: couldn\'t reach the site (check the connection).');
   assert.equal(said(new Error('This phone ran out of room.')).text, 'Nothing was published: This phone ran out of room.');
+  // The same answer would come however often it was asked for.
+  const hidden = said(new AdminError(400, 'Shot 1 isn’t one of this trip’s photos'));
+  assert.deepEqual([hidden.again, hidden.reload], [false, true]);
+  assert.match(hidden.text, /^Nothing was published: Shot 1 isn’t one of this trip’s photos\. Reload/);
+  assert.equal(said(new AdminError(400, 'the phone cut was uploaded too long ago — send it again', { again: 'send' })).again, true);
+});
+
+test('when no answer comes, nothing is said that may not be true', () => {
+  for (const removing of [false, true]) {
+    const f = failureOf(new Unanswered(new TypeError('x')), { hosted: true, plan: 'kept', removing });
+    assert.deepEqual([f.again, f.unsure], [true, true]);
+    assert.match(f.text, /didn’t answer/);
+    assert.doesNotMatch(f.text, /Nothing was|wasn’t removed/);
+  }
+  assert.match(failureOf(new AdminError(500, 'HTTP 500'), { hosted: true, plan: 'kept', removing: true }).text, /^It wasn’t removed: /);
+  for (const hosted of [true, false]) for (const note of [publishedNote, removedNote]) assert.doesNotMatch(note(hosted, null), /null|undefined| as /);
+});
+
+test('the last request is asked again by itself until an answer comes, and a refusal is an answer', async () => {
+  const body = { trip: 't', version: 'v1', remove: true as const };
+  const answers = [() => { throw new TypeError('Failed to fetch'); }, () => new Response('busy', { status: 503 }), () => new Response('{"commit":"ab', { status: 200 }), () => answer({ commit: null, reel: null })];
+  let asked = 0;
+  assert.deepEqual(await ask(body, { wait, send: async () => answers[asked++]() }), { commit: null, reel: null });
+  assert.equal(asked, 4);
+  asked = 0;
+  await assert.rejects(ask(body, { wait, send: async () => { asked++; return answer({ error: 'conflict' }, 409); } }), (e) => e instanceof AdminError && e.status === 409);
+  assert.equal(asked, 1);
+  await assert.rejects(ask(body, { wait, send: async () => { throw new TypeError('Failed to fetch'); } }), Unanswered);
 });

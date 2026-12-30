@@ -1,0 +1,57 @@
+---
+/** One comment or reply, as plain text, with its Reply button. Comments.astro sets them out in threads. */
+import ReaderBadge from './ReaderBadge.astro';
+
+interface Props {
+  id: string;
+  name: string;
+  date: Date;
+  body: string;
+  badge?: boolean;
+  archival?: boolean;
+  /** Written by one of the two of you, signed in. Only the server can say so. */
+  by?: 'andy' | 'beth';
+  /** Whom a reply answers, when that isn't the comment the thread began with. */
+  to?: string;
+}
+const { id, name, date, body, badge = false, archival = false, by, to } = Astro.props;
+const when = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const paragraphs = body.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+---
+
+<article class="comment" id={`c-${id}`}>
+  <p class="comment__who">
+    <span class="comment__name">{name}</span>
+    {by && <span class="ui comment__by">Author</span>}
+    {badge && <ReaderBadge />}
+    {to && <span class="comment__to">to {to}</span>}
+    <span class="readout comment__when">
+      <span class="mono">{when}</span>
+      {archival && <span class="ui">From the old site</span>}
+    </span>
+  </p>
+  <div class="comment__body">{paragraphs.map((p) => <p>{p}</p>)}</div>
+  <!-- Answering in place takes the script, which shows this. -->
+  <button type="button" class="ui comment__reply" data-reply={id} data-name={name} aria-label={`Reply to ${name}`} hidden>Reply</button>
+</article>
+
+<style>
+  .comment__who { margin: 0 0 0.3rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; }
+  .comment__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+  .comment__by {
+    padding: 0.15em 0.5em; font-size: 0.75rem; line-height: 1.3; color: var(--color-rime-on-light);
+    border: 1px solid currentColor; border-radius: 2px;
+  }
+  .comment__to { min-width: 0; font-size: var(--text-step--1); color: var(--color-stone); overflow-wrap: anywhere; }
+  .comment__when { font-size: var(--text-step--1); color: var(--color-stone); }
+  .comment__when > .mono { font-size: inherit; }
+  .comment__body p { margin: 0 0 0.6em; white-space: pre-line; overflow-wrap: anywhere; }
+  /* A full touch height, taking less room than it looks: the space above and below is part of it. */
+  .comment__reply {
+    display: inline-flex; align-items: center; min-height: 2.5rem; margin: -0.6rem 0 -0.5rem -0.6rem; padding: 0 0.6rem;
+    font-size: var(--text-step--1); color: var(--color-rime-on-light); background: none; border: 0; cursor: pointer;
+    text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em;
+  }
+  .comment__reply:hover { color: var(--color-ink); }
+  .comment__reply[hidden] { display: none; }
+</style>

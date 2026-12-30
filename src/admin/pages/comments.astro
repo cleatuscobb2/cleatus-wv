@@ -18,6 +18,7 @@ import { guard, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { pending } from '../comments.ts';
 import { trustedReaders } from '../trusted.ts';
+import { startOf } from '../views/comments-view.ts';
 
 export const prerender = false;
 
@@ -40,7 +41,10 @@ const published = (await Promise.all(paths.map(async (path) => {
   try {
     const { text, version } = await store.read(path);
     const c = JSON.parse(text);
-    return { path, version, entry: String(c.entry), name: String(c.name), date: String(c.date), body: String(c.body), archival: !!c.archival, badge: !!c.badge };
+    return {
+      path, version, id: path.split('/').pop()!.replace(/\.json$/, ''), replyTo: c.replyTo ? String(c.replyTo) : undefined, own: !!c.by,
+      entry: String(c.entry), name: String(c.name), date: String(c.date), body: String(c.body), archival: !!c.archival, badge: !!c.badge,
+    };
   } catch { return null; }
 }))).filter((c) => c !== null).sort((a, b) => b!.date.localeCompare(a!.date));
 
@@ -49,6 +53,12 @@ const when = (iso: string) =>
 const day = (iso: string) => (Number.isNaN(Date.parse(iso)) ? 'an unknown day'
   : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Los_Angeles' }));
 const titleFor = (entry: string) => titleOf.get(entry) ?? entry;
+/** What a reply answers, for whoever reads it here on its own. */
+const byId = new Map(published.map((c) => [`${c.entry}/${c.id}`, c]));
+const aboutOf = (c: { entry: string; replyTo?: string }) => {
+  const to = c.replyTo ? byId.get(`${c.entry}/${c.replyTo}`) : undefined;
+  return to && { name: to.name, start: startOf(to.body) };
+};
 ---
 
 <AdminLayout title="Comments" current="comments" user={user}>
@@ -57,14 +67,14 @@ const titleFor = (entry: string) => titleOf.get(entry) ?? entry;
     hosted={HOSTED}
     failed={failed}
     waiting={waiting.map((c) => ({
-      id: c.id, reader: c.reader, name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,
+      id: c.id, reader: c.reader, name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body, about: aboutOf(c),
     }))}
     trusted={trusted.map((t) => ({ id: t.id, name: t.name, since: day(t.since), at: t.since }))}
-    unbadged={published.filter((c) => !c.badge && [...trusted, ...waiting].some((t) => t.name === c.name)).map((c) => ({
+    unbadged={published.filter((c) => !c.badge && !c.own && [...trusted, ...waiting].some((t) => t.name === c.name)).map((c) => ({
       path: c.path, version: c.version, name: c.name, date: c.date, on: `${day(c.date)}, ${titleFor(c.entry)}`,
     }))}
     published={published.slice(0, 50).map((c) => ({
-      path: c.path, version: c.version, archival: c.archival,
+      path: c.path, version: c.version, archival: c.archival, id: c.id, replyTo: c.replyTo, own: c.own, about: aboutOf(c),
       name: c.name, when: when(c.date), entry: c.entry, title: titleFor(c.entry), body: c.body,
     }))}
     publishedTotal={paths.length}

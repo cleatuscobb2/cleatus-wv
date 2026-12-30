@@ -568,6 +568,22 @@ There: tick the ones to keep, press **Publish selected** (they show on the site 
 **Delete selected** for the rest — deleted ones aren't kept anywhere. A published
 comment can be taken down again with **Take down**.
 
+**Replies.** Every comment on the site has a **Reply** button, and a reply is shown indented
+under the comment it answers.
+
+- **You two:** on a phone or computer where you're signed in to the admin, press **Reply**
+  on the entry's page, write, and **Send reply**. No name to type: it is signed Andy or Beth
+  from your sign-in, carries a small **Author** mark, and is on the page a minute or two
+  later. The form at the bottom works the same way for a comment of your own.
+- `/admin/comments` has **Reply** too, on the waiting and the published ones. Replying to a
+  waiting comment publishes it, with your reply under it.
+- **Readers** can reply as well. Theirs waits for you like any comment, or goes straight on
+  if you trust them. Nobody can get the Author mark by typing your name.
+- A reply to a reply stays at the same indent and says whom it is to, so it still reads
+  well on a phone.
+- **Take down** on a comment with replies takes the replies with it; it says how many first.
+- Readers aren't told when someone replies, since the site never asks for an email address.
+
 **Trusted readers.** Press **Trust this reader** on a waiting comment and everything they
 have waiting is published. From then on, what they send goes on the site by itself, a
 minute or two later, and you get an email saying so (at most one an hour).

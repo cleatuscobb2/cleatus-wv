@@ -17,7 +17,9 @@ process.env.GITHUB_REPO = 'someone/somewhere';
 process.env.RESEND_API_KEY = 'x';
 delete process.env.TURNSTILE_SECRET_KEY;
 
-const entries = `export const getCollection = async () => Array.from({ length: 60 }, (_, i) => ({ id: 'a-trip/day-' + (i + 1), data: { trip: { id: 'a-trip' } } }));`;
+const entries = `export const getCollection = async (name, keep = () => true) => (name === 'comments' ? globalThis.onSite : Array.from({ length: 60 }, (_, i) => ({ id: 'a-trip/day-' + (i + 1), data: { trip: { id: 'a-trip' } } }))).filter(keep);`;
+/** The comments the site was last built with, for a reader's reply to point at. */
+const onSite: { id: string; data: { entry: string; name: string } }[] = (globalThis as any).onSite = [];
 registerHooks({
   resolve: (name, context, next) => (name === 'astro:content'
     ? { url: `data:text/javascript,${encodeURIComponent(entries)}`, shortCircuit: true }
@@ -40,7 +42,7 @@ let githubDown = false;
 let loads = 0;
 /** What is on the site already, by path. */
 const published = new Map<string, string>();
-beforeEach(() => { published.clear(); counts = new Map(); once = new Set(); hashes = new Map(); commits = []; mails = []; githubDown = false; });
+beforeEach(() => { published.clear(); onSite.length = 0; counts = new Map(); once = new Set(); hashes = new Map(); commits = []; mails = []; githubDown = false; });
 const waiting = () => [...(hashes.get('cm:pending') ?? new Map()).values()].map((s) => JSON.parse(s));
 const trusted = () => [...(hashes.get('cm:trusted') ?? new Map()).entries()];
 const real = globalThis.fetch;
@@ -307,4 +309,137 @@ test('only the two of you can trust anyone', async () => {
   // A comment sent before browsers were remembered has nothing to trust.
   hashes.get('cm:pending')!.set('old', JSON.stringify({ id: 'old', entry: 'a-trip/day-1', name: 'Pat', body: 'Hi', date: '2026-12-01T00:00:00.000Z' }));
   assert.equal((await admin({ action: 'trust', id: 'old' })).status, 400);
+});
+
+// ---- replies ----
+/** Puts a comment on the site; returns its path and version. */
+function stands(day: number, id: string, more: Record<string, string> = {}) {
+  const path = `src/content/comments/a-trip/day-${day}/${id}.json`;
+  const text = `${JSON.stringify({ entry: `a-trip/day-${day}`, name: 'Jan', date: '2026-12-28T01:02:03.000Z', body: 'Hi', ...more }, null, 2)}\n`;
+  published.set(path, text);
+  onSite.push({ id: `a-trip/day-${day}/${id}`, data: { entry: `a-trip/day-${day}`, name: more.name ?? 'Jan' } });
+  return { path, version: versionOf(text) };
+}
+const written = () => commits.at(-1)!.files.map((f) => ({ path: f.path, ...JSON.parse(f.content) }));
+/** The form on an entry's page, sent from a browser where one of you is signed in. */
+const asOwner = (more: Record<string, string>, headers: Record<string, string> = {}) =>
+  browser().send(1, 'Somebody else', more, { cookie: signedIn, 'x-comment-as': 'owner', ...headers });
+/** Signed in as Beth: the made-up address is the one the site knows as Beth's. */
+const beth = { on: () => { process.env.BETH_EMAIL = 'someone@example.com'; }, off: () => { delete process.env.BETH_EMAIL; } };
+
+test('a reader’s reply waits like any comment, and says which one it answers', async () => {
+  stands(1, '20261228-010203-abcd');
+  assert.equal(await outcome(browser().send(1, 'Sam', { replyTo: '20261228-010203-abcd' })), 'sent');
+  assert.equal(waiting()[0].replyTo, '20261228-010203-abcd');
+  assert.match(mails[0].text, /^Sam replied to Jan on /);
+  await admin({ action: 'publish', ids: [waiting()[0].id] });
+  assert.deepEqual(written().map((c) => [c.replyTo, c.name, 'by' in c]), [['20261228-010203-abcd', 'Sam', false]]);
+});
+
+test('a reply to nothing, or to a comment under another entry, is kept as a comment of its own', async () => {
+  stands(2, '20261228-010203-abcd');
+  for (const replyTo of ['20261228-010203-abcd', 'never-there', '../../x']) assert.equal(await outcome(browser().send(1, 'Sam', { replyTo })), 'sent');
+  assert.deepEqual(waiting().map((c) => 'replyTo' in c), [false, false, false]);
+});
+
+test('signed in, your reply from the page goes straight on under your own name, whatever the form says', async () => {
+  const jan = stands(1, '20261228-010203-abcd');
+  beth.on();
+  try { assert.equal(await outcome(asOwner({ replyTo: '20261228-010203-abcd', body: 'Thank you!', by: 'andy' })), 'live'); } finally { beth.off(); }
+  assert.equal(commits.length, 1);
+  assert.equal(commits[0].message, 'Beth replied to a comment (a-trip/day-1)');
+  const [own] = written();
+  assert.deepEqual([own.entry, own.replyTo, own.name, own.by, own.body], ['a-trip/day-1', '20261228-010203-abcd', 'Beth', 'beth', 'Thank you!']);
+  assert.notEqual(own.path, jan.path);
+  assert.equal(waiting().length + mails.length, 0);
+});
+
+test('nobody else can sign as one of you', async () => {
+  stands(1, '20261228-010203-abcd');
+  const reply = { replyTo: '20261228-010203-abcd' };
+  beth.on();
+  try {
+    assert.equal(await outcome(browser().send(1, 'Beth', { by: 'beth', ...reply }, { 'x-comment-as': 'owner' })), 'signedout'); // not signed in
+    assert.equal(await outcome(asOwner(reply, { cookie: `${signedIn}x` })), 'signedout'); // a made-up session
+    assert.equal((await asOwner(reply, { origin: 'https://elsewhere.example' })).status, 403); // another site, from your browser
+    assert.equal(await outcome(asOwner(reply, { 'x-comment-as': '' })), 'sent'); // the plain form, from your browser: waits
+    assert.equal(await outcome(browser().send(1, 'Beth', { by: 'beth', ...reply })), 'sent'); // the plain form: waits, with no mark
+  } finally { beth.off(); }
+  assert.equal(commits.length, 0);
+  assert.deepEqual(waiting().map((c) => 'by' in c), [false, false]);
+});
+
+test('an address that is neither of yours never ends up as a name on the page', async () => {
+  const jan = stands(1, '20261228-010203-abcd');
+  assert.equal(await outcome(asOwner({ replyTo: '20261228-010203-abcd' })), 'signedout');
+  assert.equal((await admin({ action: 'reply', path: jan.path, body: 'Hello' })).status, 400);
+  assert.equal(commits.length, 0);
+});
+
+test('from the page: an empty one, a comment that has gone, and GitHub being down each say so', async () => {
+  stands(1, '20261228-010203-abcd');
+  beth.on();
+  try {
+    assert.equal(await outcome(asOwner({ replyTo: '20261228-010203-abcd', body: '  ' })), 'invalid');
+    assert.equal(await outcome(asOwner({ replyTo: '20261228-010203-gone' })), 'gone');
+    assert.equal(await outcome(asOwner({ replyTo: '../../../x' })), 'gone');
+    assert.equal(await outcome(asOwner({ entry: 'a-trip/no-such-day' })), 'invalid');
+    githubDown = true;
+    assert.equal(await outcome(asOwner({ replyTo: '20261228-010203-abcd' })), 'failed');
+    githubDown = false;
+    assert.equal(await outcome(asOwner({})), 'live'); // a comment of your own, to nobody
+  } finally { beth.off(); }
+  assert.deepEqual(written().map((c) => ['replyTo' in c, c.by]), [[false, 'beth']]);
+});
+
+test('from the admin: a reply to a published comment', async () => {
+  const jan = stands(1, '20261228-010203-abcd');
+  beth.on();
+  try {
+    const r = await admin({ action: 'reply', path: jan.path, body: 'Thank you!' });
+    assert.equal(r.status, 200);
+    assert.deepEqual([r.body.reply.name, r.body.reply.by, r.body.reply.body], ['Beth', 'beth', 'Thank you!']);
+    assert.equal(r.body.reply.path, commits[0].files[0].path);
+    assert.equal(r.body.reply.version, versionOf(commits[0].files[0].content));
+    assert.equal((await admin({ action: 'reply', path: jan.path, body: 'x'.repeat(4001) })).status, 400);
+    assert.equal((await admin({ action: 'reply', path: jan.path.replace('abcd', 'gone'), body: 'Hello' })).status, 409);
+    assert.equal((await admin({ action: 'reply', path: 'src/content/entries/a-trip/day-1.mdx', body: 'Hello' })).status, 400);
+    assert.equal((await admin({ action: 'reply', path: jan.path, body: 'Hello' }, '')).status, 404);
+  } finally { beth.off(); }
+  assert.equal(commits.length, 1);
+});
+
+test('from the admin: answering a waiting comment publishes the two together', async () => {
+  await browser().send(1);
+  await browser('198.51.100.4').send(1, 'Sam');
+  const jan = waiting().find((c) => c.name === 'Jan');
+  beth.on();
+  try {
+    assert.equal((await admin({ action: 'reply', id: jan.id, body: '' })).status, 400);
+    assert.equal(waiting().length, 2); // nothing let through by an empty reply
+    assert.equal((await admin({ action: 'reply', id: jan.id, body: 'Thank you!' })).status, 200);
+    assert.equal((await admin({ action: 'reply', id: jan.id, body: 'Again' })).status, 404);
+  } finally { beth.off(); }
+  assert.equal(commits.length, 1);
+  assert.deepEqual(written().map((c) => [c.name, c.replyTo, c.by]), [['Jan', undefined, undefined], ['Beth', jan.id, 'beth']]);
+  assert.deepEqual(waiting().map((c) => c.name), ['Sam']);
+});
+
+test('taking a comment down takes the replies the page showed with it, and nothing under another entry', async () => {
+  const jan = stands(1, '20261228-010203-abcd');
+  const reply = stands(1, '20261228-020304-efgh', { name: 'Beth', by: 'beth', replyTo: '20261228-010203-abcd' });
+  const other = stands(2, '20261228-030405-ijkl');
+  assert.equal((await admin({ action: 'remove', ...jan, replies: [other] })).status, 400);
+  assert.equal((await admin({ action: 'remove', ...jan, replies: [{ ...reply, version: '' }] })).status, 400);
+  assert.equal(commits.length, 0);
+  assert.equal((await admin({ action: 'remove', ...jan, replies: [reply] })).status, 200);
+  assert.deepEqual(commits[0].files.map((f) => f.path).sort(), [jan.path, reply.path]);
+  assert.match(commits[0].message, /and 1 under it$/);
+  assert.equal((await admin({ action: 'remove', ...other })).status, 200);
+});
+
+test('the badge leaves a reply a reply', async () => {
+  const jan = stands(1, '20261228-020304-efgh', { replyTo: '20261228-010203-abcd' });
+  await admin({ action: 'badge', comments: [jan] });
+  assert.deepEqual([written()[0].replyTo, written()[0].badge], ['20261228-010203-abcd', true]);
 });

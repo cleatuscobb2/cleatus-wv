@@ -26,6 +26,8 @@ Its colour still says only how far along you are, so no kind of travel gets a co
 
 A trusted reader's badge under an entry is the one small dark thing on a reading page: a
 stitched patch in ink and rime, never in headlamp, which is still only the beam.
+Andy's and Beth's own replies carry the plain word "Author" in a thin rime outline: a label,
+not a decoration. Replies step in once, along a rule, and never again.
 
 That gives the palette logic in §6.2 a job: the warm/cold pairing is not a colour scheme,
 it is the difference between light you are given and light you carry.

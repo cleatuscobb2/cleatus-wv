@@ -226,7 +226,7 @@ test('the frame drawn on a photo is what each screen shows of it', () => {
   // A 3:2 photo on a phone: full height, a slice of its width, held inside the photo.
   const tall = cropOf(1.5, 'tall', [0, 0.5]);
   assert.deepEqual([tall.x, tall.y, tall.h], [0, 0, 1]);
-  assert.ok(Math.abs(tall.w - 0.375) < 1e-9);
+  assert.ok(Math.abs(tall.w - 0.5) < 1e-9);
   assert.equal(cropOf(1.5, 'tall', [1, 0.5]).x, 1 - tall.w);
   const wide = cropOf(0.75, 'wide', [0.5, 0.5]);
   assert.equal(wide.w, 1);

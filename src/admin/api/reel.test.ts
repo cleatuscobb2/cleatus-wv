@@ -80,9 +80,9 @@ const ask = async (body: unknown, headers: Record<string, string> = {}) => {
 // ---- what the page sends ----
 const token = (n: number) => n.toString(16).padStart(40, '0');
 const photo = (w: number, h: number, t = 1) => signReceipt({ kind: 'photo', token: token(t), bytes: 9000, w, h });
-const first = (over: Record<string, unknown> = {}, t = 2) => signReceipt({ kind: 'first', token: token(t), bytes: 3000, total: 4000, w: 720, h: 1280, secs: 7, sound: false, ...over } as never);
+const first = (over: Record<string, unknown> = {}, t = 2) => signReceipt({ kind: 'first', token: token(t), bytes: 3000, total: 4000, w: 816, h: 1088, secs: 7, sound: false, ...over } as never);
 const rest = (bytes = 1000, t = 3) => signReceipt({ kind: 'rest', token: token(t), bytes });
-const tall = () => ({ still: photo(720, 1280), parts: [first(), rest()] });
+const tall = () => ({ still: photo(816, 1088), parts: [first(), rest()] });
 const wide = () => ({ still: photo(1280, 720, 11), parts: [first({ w: 1280, h: 720, bytes: 4000 }, 12)] });
 const shot = (over = {}) => ({ src: `${A}/01-a.jpg`, secs: 2, focus: [0.5, 0.5], whole: false, words: 'Hanoi', small: '26 Dec', join: 'melt', ...over });
 const plan = (over = {}) => ({
@@ -112,7 +112,7 @@ test('a reel goes in whole: its file, both stills and every part, in one commit'
     [`${STILLS}/01-tall.jpg`, token(1)], [`${VIDEOS}/01-tall.mp4.p01`, token(2)], [`${VIDEOS}/01-tall.mp4.p02`, token(3)],
     [`${STILLS}/01-wide.jpg`, token(11)], [`${VIDEOS}/01-wide.mp4.p01`, token(12)],
   ]);
-  assert.deepEqual(reel.tall, { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 720, h: 1280, secs: 7, bytes: 4000, parts: 2 });
+  assert.deepEqual(reel.tall, { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 816, h: 1088, secs: 7, bytes: 4000, parts: 2 });
   assert.deepEqual(reel.wide, { src: '/video/reels/some-trip/01-wide.mp4', still: '/photos/reels/some-trip/01-wide.jpg', w: 1280, h: 720, secs: 7, bytes: 4000, parts: 1 });
   assert.equal(reel.shots[1].video, '/video/some-trip/a-day/03-c.mp4');
   assert.equal(messages[0], 'New trip reel for Some: 3 shots, 7 seconds');
@@ -189,7 +189,7 @@ test('only this server’s own receipts are taken, of the right kind, shape, ord
     assert.equal(out.status, 400, JSON.stringify(out.body));
     assert.match(out.body.error, words);
   };
-  const cut = (parts: unknown, still: unknown = photo(720, 1280)) => ({ tall: { still, parts } });
+  const cut = (parts: unknown, still: unknown = photo(816, 1088)) => ({ tall: { still, parts } });
   await no({ tall: undefined }, /phone cut didn’t arrive/);
   await no({ wide: null }, /laptop cut didn’t arrive/);
   await no({ wide: { still: photo(1280, 720), parts: [] } }, /laptop cut didn’t arrive/);
@@ -201,7 +201,7 @@ test('only this server’s own receipts are taken, of the right kind, shape, ord
   await no(cut([first(), rest()], signReceipt({ kind: 'clip', token: token(1), bytes: 9 })), /out of order/); // a clip as the still
   await no(cut([first(), rest()], rest(9, 1)), /out of order/); // something never looked at, as the still
   await no(cut([rest(), first()]), /out of order/);
-  await no(cut([photo(720, 1280), rest()]), /out of order/);
+  await no(cut([photo(816, 1088), rest()]), /out of order/);
   await no(cut([first(), signReceipt({ kind: 'clip', token: token(3), bytes: 1000 })]), /out of order/);
   await no(cut([first({ total: 6000 }), first({ total: 6000 }, 3)]), /out of order/);
   await no(cut([first()]), /didn’t arrive in full/);
@@ -212,9 +212,9 @@ test('only this server’s own receipts are taken, of the right kind, shape, ord
   await no(cut([first({ bytes: 4_000_000, total: 24_000_000 }), ...[3, 4, 5, 6, 7].map((t) => rest(4_000_000, t))]), /didn’t arrive in full/); // too heavy
   await no(cut([first({ sound: true }), rest()]), /phone cut has sound/);
   await no({ wide: { ...wide(), parts: [first({ w: 1280, h: 720, bytes: 4000, sound: true })] } }, /laptop cut has sound/);
-  await no({ tall: wide(), wide: tall() }, /phone cut isn’t 720 by 1280/);
-  await no({ wide: { ...wide(), still: photo(720, 1280) } }, /laptop cut isn’t 1280 by 720/);
-  await no(cut([first({ w: 360, h: 640 }), rest()]), /isn’t 720 by 1280/);
+  await no({ tall: wide(), wide: tall() }, /phone cut isn’t 816 by 1088/);
+  await no({ wide: { ...wide(), still: photo(816, 1088) } }, /laptop cut isn’t 1280 by 720/);
+  await no(cut([first({ w: 360, h: 640 }), rest()]), /isn’t 816 by 1088/);
   await no(cut([first({ secs: 9 }), rest()]), /isn’t as long as the reel/);
   assert.deepEqual(trees, []);
 });

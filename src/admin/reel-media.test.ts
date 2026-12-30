@@ -33,7 +33,7 @@ function storeOf(files: Record<string, string>): ContentStore {
 }
 const ENTRIES = 'src/content/entries/some-trip';
 
-test('entries come in the order the trip was travelled, then its pictures, then Instagram', async () => {
+test('entries come in the order the trip was travelled, then its pictures, then Instagram, and drafts not at all', async () => {
   const media = await tripMedia(storeOf({
     [`${ENTRIES}/c-late.mdx`]: entry({ day: 3, date: '2026-12-01', title: 'Late' }, photo(`${E}/c-late/01-c.jpg`)),
     [`${ENTRIES}/a-draft.mdx`]: entry({ day: 2, date: '2026-12-27', title: 'A draft', draft: true }, photo(`${E}/a-draft/01-a.jpg`)),
@@ -41,6 +41,7 @@ test('entries come in the order the trip was travelled, then its pictures, then 
     'src/content/entries/other-trip/x.mdx': entry({ date: '2026-12-26', title: 'Elsewhere' }, photo('/photos/other-trip/x/01-x.jpg'), 'other-trip'),
     'src/content/entries/some-trip-two/x.mdx': entry({ date: '2026-12-26', title: 'Elsewhere' }, photo('/photos/some-trip-two/x/01-x.jpg'), 'some-trip-two'),
     'src/content/pictures/train.mdx': picture('some-trip', '2026-12-28', [{ src: '/photos/pictures/train/01-t.jpg', w: 4, h: 3, caption: '' }]),
+    'src/content/pictures/not-yet.mdx': picture('some-trip', '2026-12-28', [{ src: '/photos/pictures/not-yet/01-t.jpg', w: 4, h: 3, caption: '' }], true),
     'src/content/pictures/not-ours.mdx': picture('other-trip', '2026-12-28', [{ src: '/photos/pictures/not-ours/01-t.jpg', w: 4, h: 3, caption: '' }]),
     'src/content/instagram/posts.json': JSON.stringify([
       { id: '2', trip: 'some-trip', date: '2026-12-30', place: 'Hue', media: [{ src: '/instagram/2.jpg', thumb: '/instagram/2t.jpg' }] },
@@ -51,7 +52,6 @@ test('entries come in the order the trip was travelled, then its pictures, then 
   assert.deepEqual(media, [
     { src: `${E}/b-first/02-b.jpg`, from: 'b-first', title: 'First', day: '2026-12-26', place: 'Hanoi' },
     { src: `${E}/b-first/01-b.png`, from: 'b-first', title: 'First', day: '2026-12-26', place: 'Hanoi' },
-    { src: `${E}/a-draft/01-a.jpg`, from: 'a-draft', title: 'A draft', day: '2026-12-27', place: '' },
     { src: `${E}/c-late/01-c.jpg`, from: 'c-late', title: 'Late', day: '2026-12-01', place: '' },
     { src: '/photos/pictures/train/01-t.jpg', from: 'pictures', title: 'Train street', day: '2026-12-28', place: 'Hanoi' },
     { src: '/instagram/1.jpg', video: '/instagram/1.mp4', from: 'instagram', title: 'Instagram', day: '2026-12-29', place: '' },

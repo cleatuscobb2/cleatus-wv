@@ -365,8 +365,10 @@ these are the rules the page keeps (`src/components/TripReel.astro`).
   frame, asked for first, in a frame that already has its size. The video is made after the
   page has loaded, is drawn over the still from the same frame, and shows only once it is
   playing. So there is no wait and no jump, and if the video can't be had the still is a photo.
-- **One cut.** Tall on a phone held upright (under 700px wide), wide everywhere else. A
-  phone turned on its side changes to the other. Only the cut that fits is ever fetched.
+- **One cut.** Tall (3:4) on a phone held upright (under 700px wide), wide (16:9) everywhere
+  else. 3:4 is what a phone's browser has room for above the page: a taller cut would lose its
+  top there, and the editor would show a reel that no reader sees. A phone turned on its side
+  changes to the other. Only the cut that fits is ever fetched.
 - **Most of the screen, not all of it:** 78% of its height, so the start of the page shows
   below. The film fills the width where that costs about an eighth of the picture or less. On a
   wide, low window the whole film stands in a band of ink, because cropping would cut faces and

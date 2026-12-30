@@ -14,7 +14,7 @@ the trip's title, and a place and a date as it goes along.
 
 - Andy or Beth can make one in the admin, on a phone or a laptop, starting from a suggested set.
 - It costs nothing to make, and nothing leaves the site to make it.
-- Two cuts from one plan: tall for phones, wide for laptops. A face isn't cut in half by either.
+- Two cuts from one plan: tall (3:4) for phones, wide (16:9) for laptops. A face isn't cut in half by either.
 - The page is as quick as it is today: the still is there at once, and the reel follows it.
 
 ## Not goals
@@ -46,7 +46,7 @@ Opened from a "Trip reel" panel in the trip editor. Top to bottom:
 - **The reel itself**, playing in a canvas, in the shape chosen by "Phone | Laptop".
 - **Shots**, in order, as a row of pictures. A new reel starts with one from each entry, spread
   over the trip, with a video first when there is one. A shot can be moved earlier or later,
-  swapped for any photo or video of the trip, or removed. 3 to 14 of them.
+  swapped for any photo or video the trip already shows (not a draft's), or removed. 3 to 14.
 - **The chosen shot**: tap the picture to set what stays in view; "Show the whole picture" (on a
   soft copy of itself, where the shape doesn't fit); how long it lasts; for a video, a slider for
   the moment it starts; its words (place) and small words (date), filled in from the entry; how it

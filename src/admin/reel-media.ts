@@ -35,9 +35,10 @@ async function under(store: ContentStore, dir: string, ext: string): Promise<str
 interface Post { trip?: string; entry?: string; date?: string; place?: string; media?: { src?: string; poster?: string; video?: boolean }[] }
 
 /**
- * Every photo and video of a trip: its entries' in the order the trip was travelled (a draft's
- * too), then its pictures', then its Instagram posts'. A post shown on an entry's page comes with
- * that entry. HEIC and the like are left out, since most browsers can't draw them.
+ * Every photo and video of a trip: its entries' in the order the trip was travelled, then its
+ * pictures', then its Instagram posts'. A post shown on an entry's page comes with that entry.
+ * A draft's are left out: a reel is suggested before anybody has chosen anything, and must not be
+ * what first shows them. So are HEIC and the like, since most browsers can't draw them.
  */
 export async function tripMedia(store: ContentStore, trip: string): Promise<ReelMedia[]> {
   // One folder at a time: the hosted store forgets what it holds if the site changes between two.
@@ -46,14 +47,14 @@ export async function tripMedia(store: ContentStore, trip: string): Promise<Reel
     const { text } = await store.read(path);
     // One that can't be made out has no photos to offer, and must not take the rest with it.
     try { return [{ slug: path.split('/').pop()!.replace(/\.mdx$/, ''), text, ...readMeta(text) }]; } catch { return []; }
-  }))).flat();
+  }))).flat().filter((e) => !e.draft);
   // As the trip's page has them (chronological, src/lib/entries.ts).
   entries.sort((a, b) => (a.day != null && b.day != null ? a.day - b.day : a.date.localeCompare(b.date)));
 
   const pictures = (await Promise.all((await under(store, 'src/content/pictures', '.mdx')).map(async (path) => {
     const { text } = await store.read(path);
     try { return [readPicture(text).meta]; } catch { return []; }
-  }))).flat().filter((p) => p.trip === trip).sort((a, b) => a.date.localeCompare(b.date));
+  }))).flat().filter((p) => p.trip === trip && !p.draft).sort((a, b) => a.date.localeCompare(b.date));
 
   const posts = (await postsOf(store)).filter((p) => p.trip === trip).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 

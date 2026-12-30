@@ -11,7 +11,7 @@ const root = mkdtempSync(join(tmpdir(), 'cleatus-reel-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const put = (path: string, bytes: Uint8Array | string) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); };
 const jpeg = (width: number, height: number) => sharp({ create: { width, height, channels: 3, background: '#357' } }).jpeg().toBuffer();
-const [tall, wide] = [await jpeg(720, 1280), await jpeg(1280, 720)];
+const [tall, wide] = [await jpeg(816, 1088), await jpeg(1280, 720)];
 const reel = (trip = 'some-trip', n = '01') => Object.fromEntries(
   ['tall', 'wide'].map((s) => [s, { src: `/video/reels/${trip}/${n}-${s}.mp4`, still: `/photos/reels/${trip}/${n}-${s}.jpg` }]),
 ) as { tall: { src: string; still: string }; wide: { src: string; still: string } };
@@ -28,7 +28,7 @@ beforeEach(() => {
 
 test('a reel with everything there is shown, each cut at its own shape', () => {
   assert.deepEqual(shownReel('some-trip', reel(), root), {
-    tall: { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 720, h: 1280 },
+    tall: { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 816, h: 1088 },
     wide: { src: '/video/reels/some-trip/01-wide.mp4', still: '/photos/reels/some-trip/01-wide.jpg', w: 1280, h: 720 },
   });
   assert.deepEqual(said, []);
@@ -48,7 +48,7 @@ test('with any one of its files missing or wrong, the photo stays, and the build
   };
   no(() => rmSync(join(root, 'public/video/reels/some-trip/01-wide.mp4')), /01-wide\.mp4 isn’t there/);
   put('public/video/reels/some-trip/01-wide.mp4', 'x');
-  no(() => put('assets/photos/reels/some-trip/01-wide.jpg', tall), /720 by 1280/);
+  no(() => put('assets/photos/reels/some-trip/01-wide.jpg', tall), /816 by 1088/);
   no(() => put('assets/photos/reels/some-trip/01-wide.jpg', 'not a picture'), /keeps its photo/);
   no(() => rmSync(join(root, 'assets/photos/reels/some-trip/01-wide.jpg')), /keeps its photo/);
 });
@@ -117,7 +117,7 @@ test('while the site runs on the laptop, a reel saved or taken off is seen', asy
 test('a built page’s reel is checked: its files are there, its still comes first, and no video comes with the page', () => {
   const { tall: t, wide: w } = reel();
   const page = (over: { video?: string; img?: string; more?: string } = {}) => `<main><div class="reel" role="group" data-reel data-tall="${over.video ?? t.src}" data-wide="${w.src}">`
-    + `<picture><source media="(max-width: 1px)" srcset="${t.still}" width="720" height="1280"><img src="${w.still}" alt="" ${over.img ?? 'loading="eager" fetchpriority="high"'}></picture>${over.more ?? ''}</div></main>`;
+    + `<picture><source media="(max-width: 1px)" srcset="${t.still}" width="816" height="1088"><img src="${w.still}" alt="" ${over.img ?? 'loading="eager" fetchpriority="high"'}></picture>${over.more ?? ''}</div></main>`;
   const all = () => true;
   assert.deepEqual(reelProblems(page(), all), []);
   assert.deepEqual(reelProblems('<main><div class="hero"><img src="/x.jpg"></div></main>', () => false), []);

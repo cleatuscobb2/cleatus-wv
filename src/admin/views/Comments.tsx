@@ -2,9 +2,10 @@
 // ones publish themselves. A reader's name and words are only ever drawn as text.
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Banner, Button, Check, Empty, Page, Panel, Status, adminPost, reasonOf } from '../ui/index.ts';
+import { Badge, Banner, Button, Check, Empty, Field, Page, Panel, Status, TextArea, TextButton, adminPost, reasonOf } from '../ui/index.ts';
+import { repliesUnder } from '../../lib/threads.ts';
 import {
-  CONFIRM_TAKE_DOWN, KNOWN_ERRORS, badgeLabel, badgedNote, chosenIds, earlierThan, confirmBadge, confirmDelete, confirmTrust, confirmUntrust, labelFor, publishedNote, takenDownNote, trustedNote, untrustedNote,
+  KNOWN_ERRORS, badgeLabel, badgedNote, chosenIds, earlierThan, confirmBadge, confirmDelete, confirmTakeDown, confirmTrust, confirmUntrust, labelFor, publishedNote, repliedNote, startOf, takenDownNote, trustedNote, untrustedNote,
 } from './comments-view.ts';
 import type { Unbadged } from './comments-view.ts';
 
@@ -17,6 +18,8 @@ interface CommentText {
   /** The entry's title, or its address when it has none to show. */
   title: string;
   body: string;
+  /** The comment it answers, when it is a reply: whose, and how it starts. */
+  about?: { name: string; start: string };
 }
 export interface WaitingComment extends CommentText {
   id: string;
@@ -24,21 +27,55 @@ export interface WaitingComment extends CommentText {
   reader?: string;
 }
 export interface Trusted { id: string; name: string; since: string; /** The same as an ISO time. */ at: string }
-export interface PublishedComment extends CommentText { path: string; version: string; archival: boolean }
+export interface PublishedComment extends CommentText {
+  path: string;
+  version: string;
+  archival: boolean;
+  /** Its id, and that of the comment it answers. */
+  id: string;
+  replyTo?: string;
+  /** Written by one of the two of you. */
+  own: boolean;
+}
+interface Replied { commit: string | null; reply: { path: string; version: string; name: string; body: string } }
 
 const API = '/api/admin/comments';
 
-function Words({ c, href, archival }: { c: CommentText; href: string; archival?: boolean }) {
+const idOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.json$/, '');
+
+/** The box a reply is written in, under the comment it answers. */
+function ReplyBox({ name, hint, action, busy, onSend, onCancel }: {
+  name: string; hint?: string; action: string; busy: boolean; onSend(body: string): void; onCancel(): void;
+}) {
+  const [body, setBody] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => box.current?.focus(), []);
+  return (
+    <form className="cm-reply" onSubmit={(e) => { e.preventDefault(); onSend(body); }}>
+      <Field label={`Reply to ${name}`} hint={hint}>
+        <TextArea ref={box} rows={4} maxLength={4000} required value={body} onChange={(e) => setBody(e.target.value)} />
+      </Field>
+      <span className="cm-acts">
+        <Button type="submit" disabled={busy || !body.trim()}>{action}</Button>
+        <TextButton disabled={busy} onClick={onCancel}>Cancel</TextButton>
+      </span>
+    </form>
+  );
+}
+
+function Words({ c, href, archival, own }: { c: CommentText; href: string; archival?: boolean; own?: boolean }) {
   return (
     <div className="cm-main">
       <p className="cm-meta">
         <strong>{c.name}</strong>
+        {own ? <Badge tone="good">Author</Badge> : null}
         <span className="readout cm-when">
           <span className="mono">{c.when}</span>
           {archival ? <span>from the old site</span> : null}
         </span>
         <span className="cm-on">on <a href={href} target="_blank" rel="noopener">{c.title}</a></span>
       </p>
+      {c.about ? <p className="cm-about">In reply to {c.about.name}: “{c.about.start}”</p> : null}
       <p className="cm-body">{c.body}</p>
     </div>
   );
@@ -63,6 +100,8 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
   const [published, setPublished] = useState(live);
   const [sending, setSending] = useState(false);
   const [removing, setRemoving] = useState<ReadonlySet<string>>(new Set());
+  /** The comment being answered: a waiting one's id, or a published one's path. */
+  const [answering, setAnswering] = useState<string | null>(null);
   const [note, setNote] = useState<{ tone: 'error' | 'good'; text: ReactNode } | null>(null);
 
   // A box ticked before the page's script arrived is ticked on screen: count it.
@@ -122,6 +161,24 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
     setSending(false);
   }
 
+  /** Answers a published comment, or a waiting one, which goes on the site with the answer under it. */
+  async function reply(c: WaitingComment | PublishedComment, body: string) {
+    const waits = !('path' in c);
+    setSending(true);
+    try {
+      const out = await adminPost<Replied>(API, { action: 'reply', body, ...(waits ? { id: c.id } : { path: c.path }) });
+      const { path, version, name, body: said } = out.reply;
+      setPublished((p) => [{
+        path, version, name, body: said, id: idOf(path), replyTo: c.id, own: true, archival: false,
+        when: 'just now', entry: c.entry, title: c.title, about: { name: c.name, start: startOf(c.body) },
+      }, ...p]);
+      if (waits) drop([c.id]);
+      setAnswering(null);
+      good(repliedNote(hosted, c.name, out.commit, waits));
+    } catch (e) { bad('The reply was not sent', e); }
+    setSending(false);
+  }
+
   async function badge(t: Trusted) {
     const theirs = earlierThan(t, unbadged);
     if (!confirm(confirmBadge(t.name, theirs.map((c) => c.on)))) return;
@@ -153,13 +210,17 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
   const earlier = (t: Trusted) => (trusted.find((x) => x.name === t.name) === t ? earlierThan(t, unbadged).length : 0);
 
   async function takeDown(c: PublishedComment) {
-    if (!confirm(CONFIRM_TAKE_DOWN)) return;
+    const under = repliesUnder(c.id, published.filter((x) => x.entry === c.entry));
+    if (!confirm(confirmTakeDown(under.length))) return;
     setRemoving((r) => new Set([...r, c.path]));
     try {
-      const out = await adminPost<{ commit: string | null }>(API, { action: 'remove', path: c.path, version: c.version });
-      setPublished((p) => p.filter((x) => x.path !== c.path));
-      setUnbadged((all) => all.filter((x) => x.path !== c.path));
-      good(takenDownNote(out.commit));
+      const out = await adminPost<{ commit: string | null }>(API, {
+        action: 'remove', path: c.path, version: c.version, replies: under.map(({ path, version }) => ({ path, version })),
+      });
+      const gone = new Set([c, ...under].map((x) => x.path));
+      setPublished((p) => p.filter((x) => !gone.has(x.path)));
+      setUnbadged((all) => all.filter((x) => !gone.has(x.path)));
+      good(takenDownNote(out.commit, under.length));
     } catch (e) { bad('Not taken down', e); }
     setRemoving((r) => new Set([...r].filter((path) => path !== c.path)));
   }
@@ -202,9 +263,19 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
                   />
                 </label>
                 <Words c={c} href={`/${c.entry}/`} />
-                {c.reader && !trusted.some((t) => t.id === c.reader) ? (
-                  <Button small className="cm-trust" aria-label={`Trust ${c.name}, who sent this`} disabled={sending} onClick={() => trust(c)}>Trust this reader</Button>
-                ) : null}
+                {answering === c.id ? (
+                  <ReplyBox
+                    name={c.name} hint={`${c.name}’s comment is published with your reply under it.`} action={hosted ? 'Publish with reply' : 'Save with reply'}
+                    busy={sending} onSend={(body) => reply(c, body)} onCancel={() => setAnswering(null)}
+                  />
+                ) : (
+                  <span className="cm-acts cm-under">
+                    <Button small aria-label={`Reply to ${c.name}`} disabled={sending} onClick={() => setAnswering(c.id)}>Reply</Button>
+                    {c.reader && !trusted.some((t) => t.id === c.reader) ? (
+                      <Button small aria-label={`Trust ${c.name}, who sent this`} disabled={sending} onClick={() => trust(c)}>Trust this reader</Button>
+                    ) : null}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -237,8 +308,14 @@ export default function Comments({ hosted, failed, waiting: first, trusted: know
           <ul className="cm-list">
             {published.map((c) => (
               <li key={c.path} className="cm-card cm-card--pub">
-                <Words c={c} href={`/${c.entry}/#comments`} archival={c.archival} />
-                <Button aria-label={`Take down the comment from ${c.name}`} disabled={removing.has(c.path)} onClick={() => takeDown(c)}>Take down</Button>
+                <Words c={c} href={`/${c.entry}/#comments`} archival={c.archival} own={c.own} />
+                <span className="cm-acts">
+                  <Button aria-label={`Reply to ${c.name}`} disabled={sending || answering === c.path} onClick={() => setAnswering(c.path)}>Reply</Button>
+                  <Button aria-label={`Take down the comment from ${c.name}`} disabled={removing.has(c.path)} onClick={() => takeDown(c)}>Take down</Button>
+                </span>
+                {answering === c.path ? (
+                  <ReplyBox name={c.name} action={hosted ? 'Send reply' : 'Save reply'} busy={sending} onSend={(body) => reply(c, body)} onCancel={() => setAnswering(null)} />
+                ) : null}
               </li>
             ))}
           </ul>

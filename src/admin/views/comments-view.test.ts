@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, earlierThan, confirmTrust, labelFor, publishedNote, takenDownNote, trustedNote } from './comments-view.ts';
+import { badgeLabel, badgedNote, chosenIds, confirmBadge, confirmDelete, confirmTakeDown, earlierThan, confirmTrust, labelFor, publishedNote, repliedNote, startOf, takenDownNote, trustedNote } from './comments-view.ts';
 
 test('the buttons say how many are ticked, and nothing when none are', () => {
   assert.equal(labelFor('Publish', 0), 'Publish selected');
@@ -10,6 +10,26 @@ test('the buttons say how many are ticked, and nothing when none are', () => {
 test('deleting asks about one comment or several', () => {
   assert.equal(confirmDelete(1), 'Delete 1 comment for good? They are not kept anywhere.');
   assert.equal(confirmDelete(3), 'Delete 3 comments for good? They are not kept anywhere.');
+});
+
+test('taking a comment down says how many replies go with it', () => {
+  assert.match(confirmTakeDown(0), /^Take this comment off the site\? It is removed/);
+  assert.match(confirmTakeDown(1), /^Take this comment off the site, and the reply under it\? They are removed/);
+  assert.match(confirmTakeDown(3), /, and the 3 replies under it\?/);
+  assert.equal(takenDownNote('abc1234', 1), 'Taken down with its reply (abc1234). The site updates in a minute or two.');
+  assert.match(takenDownNote('abc1234', 3), /^Taken down with its 3 replies \(/);
+});
+
+test('a reply says what went on the site: it alone, or the comment it let through as well', () => {
+  assert.equal(repliedNote(true, 'Jan', 'abc1234', false), 'Your reply to Jan went on as abc1234. It shows on the site in a minute or two.');
+  assert.equal(repliedNote(true, 'Jan', 'abc1234', true), 'Jan’s comment and your reply went on as abc1234. They show on the site in a minute or two.');
+  assert.equal(repliedNote(false, 'Jan', 'abc1234', false), 'Your reply to Jan is saved on this laptop as abc1234. Publish from the Tags page.');
+});
+
+test('a long comment is known by how it starts, cut between words and never through an emoji', () => {
+  assert.equal(startOf('Hi  Andy!!!\n\nBye'), 'Hi Andy!!! Bye');
+  assert.equal(startOf('one two three four', 12), 'one two…');
+  assert.equal(startOf('😭'.repeat(20), 5), `${'😭'.repeat(5)}…`);
 });
 
 test('publishing says where it went: the site, or this laptop', () => {

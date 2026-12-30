@@ -12,8 +12,26 @@ export const labelFor = (verb: string, n: number) => `${verb} selected${n ? ` ($
 export const confirmDelete = (n: number) =>
   `Delete ${n} ${n === 1 ? 'comment' : 'comments'} for good? They are not kept anywhere.`;
 
-export const CONFIRM_TAKE_DOWN =
-  'Take this comment off the site? It is removed from the site’s files; only the git history keeps a record.';
+/** `replies` is how many are under it. */
+export const confirmTakeDown = (replies: number) => replies
+  ? `Take this comment off the site, and the ${replies === 1 ? 'reply' : `${replies} replies`} under it? They are removed from the site’s files; only the git history keeps a record.`
+  : 'Take this comment off the site? It is removed from the site’s files; only the git history keeps a record.';
+
+/** The start of a comment, to know it by when a reply to it is shown on its own. */
+export function startOf(body: string, max = 80): string {
+  const s = body.replace(/\s+/g, ' ').trim();
+  const chars = [...s];
+  if (chars.length <= max) return s;
+  const cut = chars.slice(0, max).join('');
+  return `${cut.slice(0, cut.lastIndexOf(' ') > max / 2 ? cut.lastIndexOf(' ') : undefined)}…`;
+}
+
+export const repliedNote = (hosted: boolean, name: string, commit: string | null, letThrough: boolean) => {
+  const what = letThrough ? `${name}’s comment and your reply` : `Your reply to ${name}`;
+  return hosted
+    ? `${what} went on as ${commit}. ${letThrough ? 'They show' : 'It shows'} on the site in a minute or two.`
+    : `${what} ${letThrough ? 'are' : 'is'} saved on this laptop as ${commit}. Publish from the Tags page.`;
+};
 
 export const publishedNote = (hosted: boolean, published: number, commit: string | null) => hosted
   ? `Published ${published} as ${commit}. They appear on the site in a minute or two.`
@@ -55,7 +73,7 @@ export const badgedNote = (hosted: boolean, n: number, commit: string | null) =>
 
 export const untrustedNote = (name: string) => `${name}’s next comments will wait for you.`;
 
-export const takenDownNote = (commit: string | null) => `Taken down (${commit}). The site updates in a minute or two.`;
+export const takenDownNote = (commit: string | null, replies = 0) => `Taken down${replies ? ` with ${replies === 1 ? 'its reply' : `its ${replies} replies`}` : ''} (${commit}). The site updates in a minute or two.`;
 
 /** The ticked ids in the order they are listed, leaving out any no longer there. */
 export const chosenIds = (waiting: { id: string }[], picked: ReadonlySet<string>) =>

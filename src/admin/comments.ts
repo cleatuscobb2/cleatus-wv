@@ -7,8 +7,11 @@
  * anything that published on submission would sit there in public meanwhile.
  * Approval commits the comment as a JSON file beside the entry.
  *
- * The exception is a reader you have chosen to trust (./trusted.ts): theirs is
- * committed as it arrives.
+ * The exceptions are a reader you have chosen to trust (./trusted.ts) and the two
+ * of you, signed in: those are committed as they arrive.
+ *
+ * Any comment can be answered. A reply names the comment it is to, and is shown
+ * under it (src/lib/threads.ts).
  *
  * What is published about a commenter: the name they typed and what they wrote.
  * No email or address is asked for. While a comment waits, it is kept with the
@@ -19,7 +22,7 @@ import { claimOnce, countHit, kvPipeline } from './kv.ts';
 import { HOSTED, env } from './mode.ts';
 import { sendMail } from './mail.ts';
 import { ConflictError, getStore } from './store/index.ts';
-import type { Author } from './store/types.ts';
+import { COMMENT_PATH, type Author } from './store/types.ts';
 import { isTrusted, trustedReaders } from './trusted.ts';
 
 export const PENDING_KEY = 'cm:pending';
@@ -41,6 +44,8 @@ export interface Pending {
   id: string;
   /** `trip/entry-slug` */
   entry: string;
+  /** The id of the published comment it answers. */
+  replyTo?: string;
   name: string;
   body: string;
   /** ISO time it was sent. */
@@ -74,8 +79,16 @@ async function humanCheck(token: string, ip: string): Promise<boolean> {
   return !!out?.success;
 }
 
+/** One of the two of you, as a comment is signed. */
+export interface Me { who: 'andy' | 'beth'; name: string }
+
+/** A comment by one of you, on its way to the site. */
+export interface Own extends Omit<Pending, 'reader'> { by: Me['who'] }
+
 export interface Submission {
   entry: unknown;
+  /** The id of the comment it answers, if it answers one. */
+  replyTo?: unknown;
   name: unknown;
   body: unknown;
   /** Hidden field real people leave empty. */
@@ -103,20 +116,23 @@ export async function submit(s: Submission, now = new Date()): Promise<Outcome> 
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(entry)) return 'invalid';
   if (!name || name.length > NAME_MAX || !body || body.length > BODY_MAX) return 'invalid';
 
-  const published = await getCollection('entries', ({ data }) => !data.draft);
-  if (!published.some((e) => `${e.data.trip.id}/${e.id.split('/').pop()}` === entry)) return 'invalid';
+  if (!(await isPublished(entry))) return 'invalid';
 
   if (!(await humanCheck(String(s.turnstile ?? ''), s.ip))) return 'invalid';
   if ((await countHit(`rl:comment:${s.ip}`, 3600)) > PER_IP_PER_HOUR) return 'later';
 
-  const p: Pending = { id: newId(now), entry, name, body, date: now.toISOString(), ...(s.reader ? { reader: s.reader } : {}) };
+  // To a comment that has been taken down since, or was never there: the words still arrive, as a comment of their own.
+  const to = s.replyTo ? (await getCollection('comments', ({ data }) => data.entry === entry)).find((c) => c.id.split('/').pop() === s.replyTo) : undefined;
+  const p: Pending = {
+    id: newId(now), entry, ...(to ? { replyTo: String(s.replyTo) } : {}), name, body, date: now.toISOString(), ...(s.reader ? { reader: s.reader } : {}),
+  };
   const live = await goStraightOn(p);
   if (!live) {
     const [queued] = (await kvPipeline([['HLEN', PENDING_KEY]])) as number[];
     if (Number(queued) >= MAX_PENDING) return 'later';
     await kvPipeline([['HSET', PENDING_KEY, p.id, JSON.stringify(p)]]);
   }
-  await notify(p, live).catch((e) => console.error('[comments] notification failed:', (e as Error).message));
+  await notify(p, live, to?.data.name).catch((e) => console.error('[comments] notification failed:', (e as Error).message));
   return live ? 'live' : 'sent';
 }
 
@@ -137,11 +153,38 @@ async function goStraightOn(p: Pending): Promise<boolean> {
   }
 }
 
+/** Whether an entry (`trip/entry-slug`) is on the site. */
+async function isPublished(entry: string) {
+  const published = await getCollection('entries', ({ data }) => !data.draft);
+  return published.some((e) => `${e.data.trip.id}/${e.id.split('/').pop()}` === entry);
+}
+
+/**
+ * A comment or a reply by one of you, straight on the site: null if there is nothing in it, or it is
+ * too long. `along` are waiting comments to publish in the same commit, so one can be let through and
+ * answered at once. Throws a ConflictError when the comment it answers isn't there any more.
+ */
+export async function commentAs(
+  me: Me, s: { entry: string; replyTo?: string; body: unknown }, author?: Author, along: Pending[] = [], now = new Date(),
+): Promise<{ own: Own; commit: string | null; version: string } | null> {
+  const body = clean(s.body, BODY_MAX);
+  if (!body || body.length > BODY_MAX) return null;
+  if (s.replyTo && !along.some((p) => p.id === s.replyTo && p.entry === s.entry)) {
+    const path = commentPath({ entry: s.entry, id: s.replyTo });
+    if (!COMMENT_PATH.test(path) || !(await getStore().list('src/content/comments', '.json')).includes(path)) throw new ConflictError([path]);
+  } else if (!s.replyTo && !(await isPublished(s.entry))) return null;
+  const own: Own = { id: newId(now), entry: s.entry, ...(s.replyTo ? { replyTo: s.replyTo } : {}), name: me.name, by: me.who, body, date: now.toISOString() };
+  const did = s.replyTo ? 'replied to a comment' : 'commented';
+  const result = await commitComments([...along, own], `${me.name} ${did} (${s.entry})`, author);
+  return { own, commit: result.commit, version: result.versions[commentPath(own)] };
+}
+
 /** Puts comments on the site: one commit, one file each. Those from a trusted browser carry the badge. */
-export async function commitComments(list: Pending[], message: string, author?: Author) {
-  const known = new Set(list.some((p) => p.reader) ? (await trustedReaders()).map((t) => t.id) : []);
+export async function commitComments(list: (Pending | Own)[], message: string, author?: Author) {
+  const from = (p: Pending | Own) => ('reader' in p ? p.reader : undefined);
+  const known = new Set(list.some(from) ? (await trustedReaders()).map((t) => t.id) : []);
   return getStore().write(
-    list.map((p) => ({ path: commentPath(p), text: commentFile(p, !!p.reader && known.has(p.reader)), baseVersion: null })),
+    list.map((p) => ({ path: commentPath(p), text: commentFile(p, known.has(from(p) ?? '')), baseVersion: null })),
     message, author,
   );
 }
@@ -163,13 +206,13 @@ export async function badgeComments(list: { path: string; version: string }[], a
  * At most one email an hour of each kind, so a burst of comments is one nudge, not twenty, and a
  * trusted reader's chatter never hides that a stranger's comment is waiting.
  */
-async function notify(p: Pending, live: boolean) {
+async function notify(p: Pending, live: boolean, answers?: string) {
   if (!(await claimOnce(live ? 'cm:notified:live' : 'cm:notified', 3600))) return;
   const to = (env('ADMIN_EMAILS') ?? '').split(',').map((e) => e.trim()).filter(Boolean);
   if (!to.length) return;
   const site = 'https://cleatusandthewestvirginian.com';
   await sendMail(to, live ? 'A new comment is on the site' : 'A comment is waiting for you', [
-    `${p.name} left a comment on ${site}/${p.entry}/ :`,
+    `${p.name} ${answers ? `replied to ${answers}` : 'left a comment'} on ${site}/${p.entry}/ :`,
     '',
     p.body.length > 400 ? `${p.body.slice(0, 400)}…` : p.body,
     '',
@@ -197,8 +240,11 @@ export async function dropPending(ids: string[]) {
 export const commentPath = (p: { entry: string; id: string }) => `src/content/comments/${p.entry}/${p.id}.json`;
 
 /** The committed file: what the site shows, nothing more. */
-export const commentFile = (p: Pending, badge = false) =>
-  `${JSON.stringify({ entry: p.entry, name: p.name, date: p.date, body: p.body, ...(badge ? { badge } : {}) }, null, 2)}\n`;
+export const commentFile = (p: Pending | Own, badge = false) => `${JSON.stringify({
+  entry: p.entry, ...(p.replyTo ? { replyTo: p.replyTo } : {}),
+  name: p.name, ...('by' in p ? { by: p.by } : {}),
+  date: p.date, body: p.body, ...(badge ? { badge } : {}),
+}, null, 2)}\n`;
 
 /** A published comment's file with the badge on, and nothing else about it changed. */
 export const withBadge = (text: string) => `${JSON.stringify({ ...JSON.parse(text), badge: true }, null, 2)}\n`;

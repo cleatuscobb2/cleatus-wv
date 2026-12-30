@@ -123,7 +123,11 @@ const comments = defineCollection({
   schema: z.object({
     /** `trip/entry-slug` */
     entry: z.string(),
+    /** The comment this one answers: its file's name, without the ending. */
+    replyTo: z.string().optional(),
     name: z.string(),
+    /** One of the two of you, written while signed in. A name anyone types never sets it. */
+    by: z.enum(['andy', 'beth']).optional(),
     date: z.coerce.date(),
     body: z.string(),
     /** Recovered from the old Squarespace site. */

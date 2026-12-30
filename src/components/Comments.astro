@@ -10,9 +10,18 @@
  * JavaScript, a few lines send it in place so the text survives an error, and
  * Cloudflare Turnstile (if configured) loads only once someone starts typing —
  * a reader who never comments never talks to Cloudflare.
+ *
+ * Replies sit one step in, under the comment they answer (src/lib/threads.ts). There
+ * is one form: Reply moves it under that comment, with whatever is written in it.
+ *
+ * In a browser where one of the two of you is signed in (it carries the admin's mark,
+ * src/lib/edit-link.ts) the form asks for no name and what you send goes straight on
+ * the page. The mark only changes how the form looks; the server checks the session.
  */
 import { getCollection } from 'astro:content';
-import ReaderBadge from './ReaderBadge.astro';
+import Comment from './Comment.astro';
+import { EDITOR_MARK } from '../lib/edit-link.ts';
+import { threads } from '../lib/threads.ts';
 
 interface Props {
   /** `trip/entry-slug` */
@@ -21,9 +30,7 @@ interface Props {
 const { entry } = Astro.props;
 
 const comments = (await getCollection('comments', ({ data }) => data.entry === entry))
-  .sort((a, b) => +a.data.date - +b.data.date);
-const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const paragraphs = (s: string) => s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  .map((c) => ({ ...c.data, id: c.id.split('/').pop()!, at: +c.data.date }));
 const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
 ---
 
@@ -34,17 +41,14 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
   {comments.length > 0 && (
     <ol class="comments__list">
-      {comments.map((c) => (
-        <li class="comment" id={`c-${c.id.split('/').pop()}`}>
-          <p class="comment__who">
-            <span class="comment__name">{c.data.name}</span>
-            {c.data.badge && <ReaderBadge />}
-            <span class="readout comment__when">
-              <span class="mono">{fmt(c.data.date)}</span>
-              {c.data.archival && <span class="ui">From the old site</span>}
-            </span>
-          </p>
-          <div class="comment__body">{paragraphs(c.data.body).map((p) => <p>{p}</p>)}</div>
+      {threads(comments).map(({ first, replies }) => (
+        <li>
+          <Comment {...first} />
+          {replies.length > 0 && (
+            <ol class="comments__replies" aria-label={`Replies to ${first.name}`}>
+              {replies.map(({ reply, to }) => <li><Comment {...reply} to={to?.name} /></li>)}
+            </ol>
+          )}
         </li>
       ))}
     </ol>
@@ -54,17 +58,24 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
   <p class="comments__outcome" id="comment-live" tabindex="-1">Thanks — it will be on this page in a minute or two.</p>
   <p class="comments__outcome" id="comment-later" tabindex="-1">Too many comments are arriving just now. Please try again later.</p>
   <p class="comments__outcome" id="comment-invalid" tabindex="-1">That didn't go through — please check your name and comment and try again.</p>
+  <!-- The same words, put where a reply was written. -->
+  <p class="comments__outcome comments__note" id="comment-note" tabindex="-1" hidden></p>
 
-  <form class="comments__form" id="comment-form" method="post" action="/api/comment" data-turnstile={turnstileKey || undefined}>
-    <h3 class="comments__formh">Leave a comment</h3>
+  <form class="comments__form" id="comment-form" method="post" action="/api/comment" data-turnstile={turnstileKey || undefined} data-mark={EDITOR_MARK}>
+    <div class="comments__top">
+      <h3 class="comments__formh" id="comment-formh">Leave a comment</h3>
+      <button type="button" class="ui comments__cancel" id="comment-cancel" hidden>Cancel</button>
+    </div>
     <input type="hidden" name="entry" value={entry} />
+    <input type="hidden" name="replyTo" value="" />
+    <input type="hidden" name="as" value="" />
     <input type="hidden" name="t" value="" />
-    <label class="comments__field">
+    <label class="comments__field" data-for="reader">
       <span>Your name</span>
       <input name="name" required maxlength="60" autocomplete="name" />
     </label>
     <label class="comments__field">
-      <span>Comment</span>
+      <span id="comment-label">Comment</span>
       <textarea name="body" required maxlength="4000" rows="5"></textarea>
     </label>
     <!-- Left empty by people; filled in by bots that fill in everything. -->
@@ -72,12 +83,15 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
       <label>Leave this empty <input name="website" tabindex="-1" autocomplete="off" /></label>
     </div>
     {turnstileKey && <div class="comments__check" id="cf-box"></div>}
-    <p class="comments__fine">
+    <p class="comments__fine" data-for="owner" hidden>
+      You're signed in, so this goes straight on the page, signed with your name.
+    </p>
+    <p class="comments__fine" data-for="reader">
       Beth or Andy read a comment before it appears, unless they already know the reader. Your
       name and what you write are kept, and no email address. Sending one leaves a cookie in this
       browser, so they can let your next ones straight through.
     </p>
-    <button type="submit" class="ui">Send comment</button>
+    <button type="submit" class="ui comments__send">Send comment</button>
     <p class="comments__status" id="comment-status" role="status"></p>
   </form>
 </section>
@@ -86,47 +100,119 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
   (function () {
     var form = document.getElementById('comment-form');
     if (!form || !window.fetch || !window.FormData) return;
-    var status = document.getElementById('comment-status');
+    var $ = function (id) { return document.getElementById(id); };
+    var section = $('comments');
+    var status = $('comment-status');
+    var send = form.querySelector('button[type=submit]');
+    var fields = form.elements;
     var key = form.getAttribute('data-turnstile');
-    form.elements.t.value = String(Date.now());
+    var restart = function () { fields.t.value = String(Date.now()); };
+    restart();
 
-    // Turnstile only once someone starts writing.
-    var loading = false;
-    if (key) form.addEventListener('focusin', function () {
-      if (loading) return;
-      loading = true;
-      window.cwTurnstileReady = function () { window.turnstile.render('#cf-box', { sitekey: key }); };
+    // Signed in as one of the two of you: no name to type, no check for robots.
+    var owner = false;
+    function as(who) {
+      owner = who === 'owner';
+      fields.as.value = owner ? 'owner' : '';
+      fields.name.disabled = owner;
+      form.querySelectorAll('[data-for]').forEach(function (el) { el.hidden = el.getAttribute('data-for') !== who; });
+    }
+    as(document.cookie.split(/;\s*/).indexOf(form.getAttribute('data-mark')) >= 0 ? 'owner' : 'reader');
+
+    // Turnstile only once someone starts writing. Its box doesn't survive being moved, so it is drawn again.
+    var asked = false, ready = false, box = null;
+    function check() {
+      if (!ready || owner) return;
+      if (box !== null) window.turnstile.remove(box);
+      box = window.turnstile.render('#cf-box', { sitekey: key });
+    }
+    form.addEventListener('focusin', function () {
+      if (!key || asked || owner) return;
+      asked = true;
+      window.cwTurnstileReady = function () { ready = true; check(); };
       var s = document.createElement('script');
       s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=cwTurnstileReady';
       s.async = true;
       document.head.appendChild(s);
     });
 
+    // One form, under whichever comment is being answered, with whatever is already written in it.
+    var answering = null;
+    function move(button) {
+      if (box !== null) { window.turnstile.remove(box); box = null; }
+      answering = button ? button.closest('.comment') : null;
+      if (answering) answering.after(form); else section.appendChild(form);
+      form.classList.toggle('is-reply', !!button);
+      fields.replyTo.value = button ? button.getAttribute('data-reply') : '';
+      $('comment-formh').textContent = button ? 'Reply to ' + button.getAttribute('data-name') : 'Leave a comment';
+      $('comment-label').textContent = button ? 'Your reply' : 'Comment';
+      $('comment-cancel').hidden = !button;
+      send.textContent = button ? 'Send reply' : 'Send comment';
+      say('');
+      check();
+    }
+    section.querySelectorAll('[data-reply]').forEach(function (button) {
+      button.hidden = false;
+      button.addEventListener('click', function () {
+        $('comment-note').hidden = true;
+        move(button);
+        (owner || fields.name.value ? fields.body : fields.name).focus({ preventScroll: true });
+        form.scrollIntoView({ block: 'nearest' });
+      });
+    });
+    $('comment-cancel').addEventListener('click', function () {
+      var from = answering && answering.querySelector('[data-reply]');
+      move(null);
+      if (from) from.focus({ preventScroll: true });
+    });
+
+    function say(text, ok) {
+      status.textContent = text;
+      status.className = 'comments__status' + (text && ok !== undefined ? (ok ? ' is-ok' : ' is-bad') : '');
+    }
     var words = {
-      sent: document.getElementById('comment-sent').textContent,
-      live: document.getElementById('comment-live').textContent,
-      later: document.getElementById('comment-later').textContent,
-      invalid: document.getElementById('comment-invalid').textContent,
+      sent: $('comment-sent').textContent,
+      live: $('comment-live').textContent,
+      later: $('comment-later').textContent,
+      invalid: $('comment-invalid').textContent,
+      gone: 'The comment you are answering has been taken down. Reload the page to see what is there now.',
+      failed: 'That could not be saved just now. What you wrote is still here, so please try again in a minute.',
+      signedout: 'You are not signed in on this browser any more. Sign in to the admin again, or add your name and send it as a reader would.',
     };
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var button = form.querySelector('button[type=submit]');
-      button.disabled = true;
-      status.textContent = 'Sending…';
-      fetch(form.action, { method: 'POST', body: new FormData(form), headers: { accept: 'application/json' } })
-        .then(function (r) { return r.json().catch(function () { return { outcome: 'later' }; }); })
+      send.disabled = true;
+      say('Sending…');
+      var headers = { accept: 'application/json' };
+      if (owner) headers['x-cleatus-admin'] = '1';
+      fetch(form.action, { method: 'POST', body: new FormData(form), headers: headers })
+        .then(function (r) { return r.json().catch(function () { return { outcome: owner ? 'failed' : 'later' }; }); })
         .then(function (o) {
-          status.textContent = words[o.outcome] || words.later;
-          var ok = o.outcome === 'sent' || o.outcome === 'live';
-          status.className = 'comments__status is-' + (ok ? 'ok' : 'bad');
-          if (ok) {
-            form.reset();
-            form.elements.t.value = String(Date.now());
+          if (o.outcome !== 'sent' && o.outcome !== 'live') {
+            if (o.outcome === 'signedout') as('reader');
+            say(words[o.outcome] || words.later, false);
+            if (box !== null) window.turnstile.reset(box);
+            return;
           }
-          if (window.turnstile && key) window.turnstile.reset('#cf-box');
+          var under = answering;
+          form.reset();
+          restart();
+          if (!under) {
+            say(words[o.outcome], true);
+            if (box !== null) window.turnstile.reset(box);
+            return;
+          }
+          // The form goes back to its place, and the answer stays where the reply was written.
+          move(null);
+          var note = $('comment-note');
+          note.textContent = words[o.outcome];
+          note.hidden = false;
+          under.after(note);
+          note.focus({ preventScroll: true });
+          note.scrollIntoView({ block: 'nearest' });
         })
-        .catch(function () { status.textContent = words.later; status.className = 'comments__status is-bad'; })
-        .then(function () { button.disabled = false; });
+        .catch(function () { say(owner ? words.failed : words.later, false); })
+        .then(function () { send.disabled = false; });
     });
   })();
 </script>
@@ -135,18 +221,26 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
   .comments { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--color-rule); max-width: var(--measure); }
   .comments__h { font-family: var(--font-display); font-size: 1.3rem; margin: 0 0 1rem; }
   .comments__list { list-style: none; margin: 0 0 2rem; padding: 0; display: grid; gap: 1.25rem; }
-  .comment__who { margin: 0 0 0.3rem; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; align-items: baseline; }
-  .comment__name { font-weight: 600; }
-  .comment__when { font-size: var(--text-step--1); color: var(--color-stone); }
-  .comment__when > .mono { font-size: inherit; }
-  .comment__body p { margin: 0 0 0.6em; white-space: pre-line; overflow-wrap: anywhere; }
+  /* One step in, with a line down the side to follow. Never deeper, so a phone keeps its line length. */
+  .comments__replies { list-style: none; margin: 1rem 0 0; padding: 0 0 0 clamp(0.9rem, 4vw, 1.5rem); display: grid; gap: 1rem; border-left: 2px solid var(--color-rule); }
 
   .comments__outcome { display: none; padding: 0.7rem 0.9rem; margin: 0 0 1rem; background: var(--color-paper); border-left: 3px solid var(--color-rime-on-light); }
-  .comments__outcome:target { display: block; }
+  .comments__outcome:target, .comments__note { display: block; }
+  .comments__note { margin: 0.8rem 0 0; }
+  .comments__note[hidden] { display: none; }
   #comment-later:target, #comment-invalid:target { border-left-color: var(--color-ember); }
 
   .comments__form { display: grid; gap: 0.8rem; padding: 1.1rem 1.2rem; background: var(--color-paper); border: 1px solid var(--color-rule); }
-  .comments__formh { font-family: var(--font-display); font-size: 1.05rem; margin: 0; }
+  /* Under the comment it answers. */
+  .comments__form.is-reply { margin-top: 0.9rem; }
+  .comments__top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+  .comments__formh { min-width: 0; font-family: var(--font-display); font-size: 1.05rem; margin: 0; overflow-wrap: anywhere; }
+  .comments__cancel {
+    min-height: 2.5rem; margin: -0.7rem -0.6rem; padding: 0 0.6rem; font-size: var(--text-step--1); color: var(--color-stone);
+    background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 0.2em;
+  }
+  .comments__cancel:hover { color: var(--color-ink); }
+  .comments__form [hidden] { display: none; }
   .comments__field { display: grid; gap: 0.3rem; }
   .comments__field span { font-size: 0.875rem; color: var(--color-stone); }
   .comments__field input, .comments__field textarea {
@@ -155,12 +249,12 @@ const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '';
   .comments__field textarea { resize: vertical; line-height: 1.5; }
   .comments__hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   .comments__fine { margin: 0; font-size: 0.8125rem; color: var(--color-stone); }
-  .comments__form button {
+  .comments__send {
     justify-self: start; padding: 0.6rem 1.1rem; font-size: var(--text-step--1); border: 0; cursor: pointer;
     background: var(--color-ink); color: var(--color-snow);
   }
-  .comments__form button:hover:not(:disabled) { background: var(--color-rime-on-light); }
-  .comments__form button:disabled { opacity: 0.5; cursor: default; }
+  .comments__send:hover:not(:disabled) { background: var(--color-rime-on-light); }
+  .comments__send:disabled { opacity: 0.5; cursor: default; }
   .comments__status { margin: 0; font-size: 0.875rem; min-height: 1.2em; }
   .comments__status.is-ok { color: var(--color-rime-on-light); }
   .comments__status.is-bad { color: var(--color-ember); }

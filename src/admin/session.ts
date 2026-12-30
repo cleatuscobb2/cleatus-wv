@@ -91,6 +91,8 @@ export interface User {
   email: string;
   /** First name, for the admin bar. */
   name: string;
+  /** Which of the two of you it is. Missing when the address is neither's. */
+  who?: 'andy' | 'beth';
   /** Who the commit says wrote the change. */
   author: Author;
 }
@@ -123,9 +125,9 @@ export function mailbox(email: string): string {
 export function userFor(email: string): User {
   const e = normalise(email);
   const box = mailbox(e);
-  if (box === mailbox(ANDY.email)) return { email: e, name: 'Andy', author: ANDY };
+  if (box === mailbox(ANDY.email)) return { email: e, name: 'Andy', who: 'andy', author: ANDY };
   const beth = env('BETH_EMAIL');
-  if (beth && box === mailbox(beth)) return { email: e, name: 'Beth', author: BETH };
+  if (beth && box === mailbox(beth)) return { email: e, name: 'Beth', who: 'beth', author: BETH };
   return { email: e, name: e, author: SITE };
 }
 

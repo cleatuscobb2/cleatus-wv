@@ -49,25 +49,28 @@ export function setWords(text: string, room: { width: number; lines: number; ide
   return best;
 }
 
-/** The room round the edge that a phone's own bars and a page's buttons may cover, and the sizes of the letters. */
+/**
+ * The sizes of the letters, and the room kept round them. The page has a Pause button at the bottom
+ * right, about 100 by 44 of its own dots. On a phone that is a quarter of the width, so the words
+ * stand above it. On the wide cut they stop short of it.
+ */
 const EDGES = {
-  wide: { left: 64, title: { bottom: 64, ideal: 104, lines: 3 }, place: { bottom: 56, ideal: 64, lines: 2 } },
-  tall: { left: 46, title: { bottom: 149, ideal: 80, lines: 4 }, place: { bottom: 150, ideal: 64, lines: 3 } },
+  wide: { left: 64, right: 224, small: 24, title: { bottom: 64, ideal: 104, lines: 3 }, place: { bottom: 56, ideal: 64, lines: 2 } },
+  tall: { left: 52, right: 52, small: 27, title: { bottom: 156, ideal: 90, lines: 4 }, place: { bottom: 156, ideal: 72, lines: 3 } },
 } as const;
-const SMALL = 24;
 
 export interface Row { text: string; size: number; small: boolean; x: number; /** The line the letters stand on. */ y: number }
 
 /** Where each line of the words goes, in the screen's dots. */
 export function rowsOf(words: Pick<Words, 'text' | 'small' | 'big'>, screen: Size, measure: (s: string) => number): Row[] {
-  const { left, title, place } = EDGES[screen.w > screen.h ? 'wide' : 'tall'];
+  const { left, right, small, title, place } = EDGES[screen.w > screen.h ? 'wide' : 'tall'];
   const set = words.big ? title : place;
-  const { size, lines } = setWords(words.text.normalize('NFC'), { width: screen.w - left * 2, lines: set.lines, ideal: set.ideal }, measure);
+  const { size, lines } = setWords(words.text.normalize('NFC'), { width: screen.w - left - right, lines: set.lines, ideal: set.ideal }, measure);
   const rows: Row[] = [];
   let y = screen.h - set.bottom;
   if (words.small) {
-    rows.push({ text: words.small, size: SMALL, small: true, x: left, y: y - 7 });
-    y -= SMALL * 1.32 + 12;
+    rows.push({ text: words.small, size: small, small: true, x: left, y: y - small * 0.3 });
+    y -= small * 1.82;
   }
   // From the last line up: letters stand about a sixth of their height above the foot of their line.
   [...lines].reverse().forEach((text, i) => rows.unshift({ text, size, small: false, x: left, y: y - size * 0.16 - i * size * 0.99 }));

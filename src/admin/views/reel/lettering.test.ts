@@ -41,6 +41,21 @@ test('whatever the words, they stay inside the edges of both shapes, one line un
   }
 });
 
+test('the words stay clear of the Pause button, on every screen a cut is shown on', () => {
+  const wordy = 'Wadi Rum and '.repeat(9);
+  for (const [screen, pages] of [[SHAPES.tall, [320, 360, 390, 430, 699]], [SHAPES.wide, [667, 768, 844, 1024, 1440]]] as const) for (const page of pages) {
+    const dot = screen.w / page; // the button's size is in the page's dots, and the words are in the film's
+    const button = { left: screen.w - 116 * dot, top: screen.h - 60 * dot };
+    for (const text of ['Hanoi', 'Hanoi by the sea and back', wordy.slice(0, LIMITS.words), wordy.slice(0, LIMITS.title)]) for (const big of [true, false]) for (const small of ['', '25 December 2026']) {
+      for (const r of rowsOf({ text, small, big }, screen, measure)) {
+        const right = r.x + (r.small ? r.text.length * 0.62 : measure(r.text)) * r.size;
+        const foot = r.y + r.size * 0.1;
+        assert.ok(right <= button.left || foot <= button.top, `${page}: ${JSON.stringify(r)}`);
+      }
+    }
+  }
+});
+
 test('the further letters are only fetched for words that have them', () => {
   for (const plain of ['Hanoi', 'Hà Nam', 'São Paulo, Zürich – “café” €5 & 10°', '25 Dec']) assert.equal(needsMore(plain), false, plain);
   for (const more of ['Hà Nội', 'Phở', 'Đà Nẵng', 'Łódź', 'İstanbul']) assert.equal(needsMore(more), true, more);

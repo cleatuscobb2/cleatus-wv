@@ -51,9 +51,11 @@ export function wholeAt(pic: Size, screen: Size, close: number, closest: number)
   const scale = Math.min(screen.w / pic.w, screen.h / pic.h) * WHOLE_FILLS * (close / closest);
   const w = pic.w * scale;
   const h = pic.h * scale;
+  const x = (screen.w - w) / 2;
   const room = screen.h - h;
-  const y = screen.h > screen.w ? clamp(screen.h * 0.44 - h / 2, 0, room) : room / 2;
-  return { x: (screen.w - w) / 2, y, w, h };
+  // Never nearer the top than the sides, so one that fills the height is in the middle and not against the top.
+  const y = screen.h > screen.w ? Math.max(screen.h * 0.44 - h / 2, Math.min(room / 2, x)) : room / 2;
+  return { x, y, w, h };
 }
 
 /** `part` of a picture as it is within `kept`, the piece of that picture there is. Both, and the answer, in shares. */

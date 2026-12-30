@@ -65,5 +65,9 @@ test('a picture shown whole is never cut, keeps its shape, and sits above the wo
   const b = wholeAt(land, tall, 1.06, 1.06);
   near(b.w, tall.w * WHOLE_FILLS); assert.ok(b.y + b.h / 2 < tall.h / 2);
   near(wholeAt(upright, wide, 1.06, 1.06).h, wide.h * WHOLE_FILLS);
+  // A phone's own upright video is narrower than the tall cut. It fills the height, with the same edge above and below.
+  const film = wholeAt({ w: 720, h: 1280 }, tall, 1.06, 1.06);
+  near(film.h, tall.h * WHOLE_FILLS); near(film.y, tall.h - film.y - film.h);
+  assert.ok(sameShape({ w: 3000, h: 4000 }, tall) && !sameShape({ w: 720, h: 1280 }, tall));
   assert.ok(sameShape({ w: 1280, h: 720 }, wide) && sameShape({ w: 2500, h: 1406 }, wide) && !sameShape(upright, wide) && !sameShape({ w: 1500, h: 1000 }, wide));
 });

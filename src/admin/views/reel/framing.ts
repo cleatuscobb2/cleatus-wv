@@ -1,0 +1,77 @@
+/**
+ * Where a picture lies on the screen: how a shot moves, what part of a picture is in view, and how
+ * a picture is shown whole. Sums only, so they can be tested without a screen (framing.test.ts).
+ *
+ * A `Box` is either in shares of the picture (0 to 1) or in the screen's own dots; each function says which.
+ */
+
+export interface Size { w: number; h: number }
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** The closest any shot ever comes. Pictures are kept just big enough to be sharp at this. */
+export const CLOSEST = 1.2;
+
+const clamp = (n: number, least: number, most: number) => Math.min(most, Math.max(least, n));
+
+/**
+ * The slow movement of a shot, as how close it is when it is first and last seen. In, then out,
+ * turn and turn about, and at about the same pace however long the shot is. A video moves by
+ * itself and a picture shown whole has little room, so those move less.
+ */
+export function drift(nth: number, secs: number, gentle: 'video' | 'whole' | null = null): [number, number] {
+  const far = Math.min(CLOSEST - 1, 0.05 + 0.055 * secs) * (gentle === 'whole' ? 0.35 : gentle === 'video' ? 0.5 : 1);
+  return nth % 2 ? [1 + far, 1] : [1, 1 + far];
+}
+
+/** How close it is part of the way along. By equal shares and not equal steps, which looks steady to the eye. */
+export const closeAt = ([from, to]: [number, number], along: number) => from * (to / from) ** along;
+
+/**
+ * The part of the picture that fills the screen, in shares of the picture. The point to keep in
+ * view is put in the middle, as near as the picture's edges allow.
+ */
+export function inView(pic: Size, screen: Size, focus: readonly [number, number], close: number): Box {
+  const scale = Math.max(screen.w / pic.w, screen.h / pic.h) * close;
+  const w = Math.min(1, screen.w / scale / pic.w);
+  const h = Math.min(1, screen.h / scale / pic.h);
+  return { x: clamp(focus[0] - w / 2, 0, 1 - w), y: clamp(focus[1] - h / 2, 0, 1 - h), w, h };
+}
+
+/** Whether a picture is near enough the screen's shape that filling the screen shows all of it. */
+export const sameShape = (pic: Size, screen: Size) => Math.abs(Math.log((pic.w / pic.h) / (screen.w / screen.h))) < 0.04;
+
+/** How much of the screen a picture shown whole takes at its closest. A clear edge all round looks meant; a hair's breadth looks like a mistake. */
+export const WHOLE_FILLS = 0.95;
+
+/**
+ * Where a picture shown whole lies, in the screen's dots: none of it is ever cut off. One with
+ * room under it sits a little high, clear of the words.
+ */
+export function wholeAt(pic: Size, screen: Size, close: number, closest: number): Box {
+  const scale = Math.min(screen.w / pic.w, screen.h / pic.h) * WHOLE_FILLS * (close / closest);
+  const w = pic.w * scale;
+  const h = pic.h * scale;
+  const room = screen.h - h;
+  const y = screen.h > screen.w ? clamp(screen.h * 0.44 - h / 2, 0, room) : room / 2;
+  return { x: (screen.w - w) / 2, y, w, h };
+}
+
+/** `part` of a picture as it is within `kept`, the piece of that picture there is. Both, and the answer, in shares. */
+export const within = (part: Box, kept: Box): Box => ({
+  x: (part.x - kept.x) / kept.w, y: (part.y - kept.y) / kept.h, w: part.w / kept.w, h: part.h / kept.h,
+});
+
+/**
+ * The piece of a picture a shot can ever show, in shares, and how many dots it needs. A phone hasn't
+ * the memory for a dozen whole photographs, and what is never on the screen needn't be there.
+ */
+export function pieceNeeded(pic: Size, screen: Size, focus: readonly [number, number]): { piece: Box; size: Size } {
+  const piece = inView(pic, screen, focus, 1);
+  return { piece, size: sizeFor({ w: piece.w * pic.w, h: piece.h * pic.h }, { w: screen.w * CLOSEST, h: screen.h * CLOSEST }) };
+}
+
+/** `size` brought down, never up, until it is no bigger than `most` needs. In whole dots. */
+export function sizeFor(size: Size, most: Size): Size {
+  const scale = Math.min(1, Math.max(most.w / size.w, most.h / size.h));
+  return { w: Math.max(1, Math.round(size.w * scale)), h: Math.max(1, Math.round(size.h * scale)) };
+}

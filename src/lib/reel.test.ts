@@ -66,7 +66,7 @@ test('a photo hidden since the reel was made takes the reel off the page, and pu
     said = [];
     put(DAY, hidden);
     assert.equal(await shownReel('some-trip', reel(), root), null);
-    assert.match(said.join('\n'), new RegExp(`shot ${shot} isn’t on the site any more`));
+    assert.match(said.join('\n'), new RegExp(`shot ${shot} isn’t among the trip’s photos any more`));
     put(DAY, entry(['02-b', '01-a']));
     assert.ok(await shownReel('some-trip', reel(), root));
   }

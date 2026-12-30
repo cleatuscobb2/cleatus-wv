@@ -69,7 +69,7 @@ export async function shownReel(trip: string, reel: SavedReel | undefined, root 
     };
     const shown = { tall: cut('tall'), wide: cut('wide') };
     const gone = goneShot(reel.shots, await tripMedia(new FsStore(root), trip));
-    if (gone) throw new Error(`the photo of shot ${gone} isn’t on the site any more`);
+    if (gone) throw new Error(`the photo of shot ${gone} isn’t among the trip’s photos any more`);
     return shown;
   } catch (e) {
     console.warn(`reel: ${trip} keeps its photo, because ${(e as Error).message}`);

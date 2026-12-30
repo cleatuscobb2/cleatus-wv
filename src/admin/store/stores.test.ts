@@ -152,6 +152,10 @@ function github(files: string[]) {
     const body = init?.body ? JSON.parse(String(init.body)) : null;
     const say = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
     if (path === '/graphql') {
+      const none = { data: { repository: { ref: { target: { oid: 'tip', file: null } } } } };
+      // Both as GitHub said them on 2026-12-30: a folder that isn't there, and a question it couldn't answer.
+      if (body.variables.path === 'src/content/none') return say({ ...none, errors: [{ type: 'NOT_FOUND', path: ['repository', 'ref', 'target', 'file'], message: "Could not resolve file for path 'src/content/none'." }] });
+      if (body.variables.path === 'src/content/down') return say({ data: null, errors: [{ message: 'Something went wrong while executing your query.' }] });
       return say({ data: { repository: { ref: { target: { oid: 'tip', file: { object: { entries: [{ path: PAGE, object: { text: 'old' } }] } } } } } } });
     }
     if (path.includes('/contents/')) {
@@ -193,5 +197,15 @@ test('hosted: a video’s files are removed when they are there, and left alone 
     ]);
     await assert.rejects(hosted().write([gone(PART2)], 'nothing'), /nothing to write/);
     assert.equal(gh.trees.length, 1);
+  } finally { gh.done(); }
+});
+
+test('hosted: a folder that isn’t there is said as the laptop says it, and GitHub being down is not taken for one', async () => {
+  const gh = github([]);
+  const code = (e: unknown) => (e as NodeJS.ErrnoException).code;
+  try {
+    await assert.rejects(hosted().list('src/content/none', '.json'), (e) => code(e) === 'ENOENT');
+    await assert.rejects(new FsStore(root).list('src/content/none', '.json'), (e) => code(e) === 'ENOENT');
+    await assert.rejects(hosted().list('src/content/down', '.json'), (e) => code(e) !== 'ENOENT' && /GraphQL/.test(String(e)));
   } finally { gh.done(); }
 });

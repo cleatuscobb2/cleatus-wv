@@ -373,7 +373,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     <div className="re-page">
       <Page
         {...heading(trip)}
-        lede={!isNew ? (resting ? 'The trip’s page has its photo back for now, because something in this reel isn’t on the site any more. Change the marked shot, then publish.' : 'This is the reel on the trip’s page. Tap a shot to change it.')
+        lede={!isNew ? (resting ? 'The trip’s page has its photo back for now, because something in this reel isn’t among the trip’s photos any more. Change the marked shot, then publish.' : 'This is the reel on the trip’s page. Tap a shot to change it.')
           : firstVersion && !saved && version.current === firstVersion ? 'The reel on the site can’t be opened here, so this is a new start. Saving it puts it in that one’s place.'
           : 'Here’s a start, made from the trip’s photos. Tap a shot to change it.'}
       >

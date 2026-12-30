@@ -45,10 +45,6 @@ export const POST: APIRoute = async ({ request }) => {
   if (blocked) return blocked;
 
   const user = HOSTED ? userOf(request) : null;
-  if (user && (await countHit(`rl:save:${user.email}`, 3600)) > SAVES_PER_HOUR) {
-    return json({ error: 'too many saves in the last hour — try again shortly' }, 429);
-  }
-
   let input: Record<string, unknown> | null;
   try { input = (await request.json()) as Record<string, unknown> | null; } catch { input = null; }
   if (!input || typeof input !== 'object') return json({ error: 'expected a reel' }, 400);
@@ -66,6 +62,12 @@ export const POST: APIRoute = async ({ request }) => {
     name = shortName((await store.read(at)).text) || trip;
     current = await storedReel(store, trip);
   } catch { return json({ error: 'the site couldn’t look at this trip just now — try again' }, 500); }
+
+  // Counted once the site has been read: the page asks again by itself while that fails, and one press
+  // of a button must not use up an hour's saves.
+  if (user && (await countHit(`rl:save:${user.email}`, 3600)) > SAVES_PER_HOUR) {
+    return json({ error: 'too many saves in the last hour — try again shortly' }, 429);
+  }
 
   const conflict = (paths = [path]) => json({ error: 'conflict', paths }, 409);
   const changed = (current?.version ?? null) !== (input.version ?? null);

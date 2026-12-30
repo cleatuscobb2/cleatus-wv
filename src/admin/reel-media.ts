@@ -24,7 +24,7 @@ export function nextCut(names: string[]): number {
   return Math.max(0, ...names.map((n) => Number(n.match(/^(\d{2,3})-/)?.[1] ?? 0))) + 1;
 }
 
-/** Files under a folder of content; none when the folder isn't there (the laptop's store throws for that). */
+/** Files under a folder of content; none when the folder isn't there, which both stores throw for. */
 export async function under(store: ContentStore, dir: string, ext: string): Promise<string[]> {
   try { return await store.list(dir, ext); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextCut, tripMedia } from './reel-media.ts';
+import { readMeta } from './frontmatter.ts';
 import type { ContentStore } from './store/types.ts';
 
 const entry = (over: { day?: number | null; date: string; title: string; draft?: boolean; place?: string }, body: string, trip = 'some-trip') => [
@@ -116,4 +117,10 @@ test('each save takes the number after the highest there has been', () => {
   assert.equal(nextCut(['01-tall.jpg', '01-wide.jpg', '03-tall.jpg']), 4);
   assert.equal(nextCut(['09-tall.mp4.p01', '10-wide.mp4.p02', 'notes.txt', '99999-x']), 11);
   assert.equal(nextCut(['99-tall.jpg']), 100);
+});
+
+test('a draft is one however it was written by hand, as the site’s build reads it', () => {
+  const says = (line: string) => readMeta(entry({ date: '2026-12-27', title: 'One' }, 'Words.').replace('draft: false', line)).draft;
+  for (const yes of ['draft: true', 'draft: True', 'draft: TRUE', 'draft: true # not yet']) assert.equal(says(yes), true, yes);
+  for (const no of ['draft: false', 'draft: false # was true', '']) assert.equal(says(no), false, no);
 });

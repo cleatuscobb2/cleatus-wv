@@ -60,7 +60,7 @@ const countries = Object.entries(COUNTRY_NAMES)
     version={trip.version}
     countries={countries}
     suspiciousDays={SUSPICIOUS_DAYS}
-    todo={[...outstanding(trip), ...(resting ? [`The reel is off the trip’s page: the photo in shot ${resting} isn’t on the site any more. Open the trip reel to change it`] : [])]}
+    todo={[...outstanding(trip), ...(resting ? [`The reel is off the trip’s page: the photo in shot ${resting} isn’t among the trip’s photos any more. Open the trip reel to change it`] : [])]}
     initial={{
       title: m.title, shortTitle: m.shortTitle, dateStart: m.dateStart, dateEnd: m.dateEnd,
       countries: m.countries, regions: m.regions, summary: m.summary,

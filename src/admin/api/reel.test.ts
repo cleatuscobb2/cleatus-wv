@@ -54,7 +54,10 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
   if (down && url.pathname.includes(down)) return say({ message: 'down' }, 503);
   if (url.pathname === '/graphql') {
     const entries = Object.entries(texts).filter(([path]) => path.startsWith(`${body.variables.path}/`)).map(([path, text]) => ({ path, object: { text } }));
-    return say({ data: { repository: { ref: { target: { oid: 'tip', file: entries.length ? { object: { entries } } : null } } } } });
+    const data = (file: unknown) => ({ data: { repository: { ref: { target: { oid: 'tip', file } } } } });
+    if (entries.length) return say(data({ object: { entries } }));
+    // What GitHub really says of a folder that isn't there: 200, and an error (asked 2026-12-30).
+    return say({ ...data(null), errors: [{ type: 'NOT_FOUND', path: ['repository', 'ref', 'target', 'file'], message: `Could not resolve file for path '${body.variables.path}'.` }] });
   }
   if (url.pathname.includes('/contents/')) {
     const dir = url.pathname.split('/contents/')[1];
@@ -271,6 +274,10 @@ test('a shot of something the trip doesn’t have is refused, in words', async (
 
 test('a site that can’t be read is not taken for one with nothing in it', async () => {
   const text = await saved();
+  hits = 61; // nor is asking again while it can't be read counted against an hour's saves
+  down = '/graphql';
+  assert.equal((await ask(sent({ version: versionOf(text) }))).status, 500);
+  hits = 1;
   for (down of ['/contents/', '/graphql']) {
     for (const what of [sent({ version: versionOf(text) }), { trip: 'some-trip', version: versionOf(text), remove: true }]) {
       const out = await ask(what);

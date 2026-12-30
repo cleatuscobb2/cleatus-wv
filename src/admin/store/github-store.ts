@@ -113,7 +113,12 @@ export class GitHubStore implements ContentStore {
         variables: { owner: this.owner, name: this.name, ref: `refs/heads/${this.o.branch}`, path: dir },
       },
     });
-    if (out.errors?.length) throw new Error(`GitHub GraphQL: ${out.errors[0].message}`);
+    if (out.errors?.length) {
+      // A folder that isn't there comes as an error too, with the branch found and all else well. It is
+      // said as the laptop's store says it, so nobody has to take GitHub being down for an empty folder.
+      const gone = out.errors.every((e: { type?: string; path?: unknown[] }) => e.type === 'NOT_FOUND' && e.path?.at(-1) === 'file');
+      throw Object.assign(new Error(`GitHub GraphQL: ${out.errors[0].message}`), gone ? { code: 'ENOENT' } : {});
+    }
     const commit = out.data?.repository?.ref?.target;
     if (!commit?.oid) throw new Error(`branch not found: ${this.o.branch}`);
 

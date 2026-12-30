@@ -35,7 +35,7 @@ globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) =>
 }) as typeof fetch;
 
 const comment = (n: number, ip = '203.0.113.7') => submit({
-  entry: `a-trip/day-${n}`, name: 'A reader', body: `Comment ${n}`, website: '', t: '', turnstile: '', ip,
+  entry: `a-trip/day-${n}`, name: 'A reader', body: `Comment ${n}`, website: '', took: '', turnstile: '', ip,
 });
 
 test('a reader going through a whole trip can comment on every entry', async () => {

@@ -33,9 +33,9 @@ import {
   type Change, type DiffBlock, type Place, type PreviewHandle, type Problem, type UploadFact,
 } from './editor/index.ts';
 import {
-  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, conflictNote, flashFor, followSpot, keptNote, metersOf, newTripId, newTripProblem, nextNumber,
-  photoLine, photosIn, putIn, readFlash, resize, retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, spotAt, titleOf, uniqueSlug, videosTakenOut,
-  type NewTrip, type PhotoSize, type Saved, type Spot,
+  FLASH, NEW_TRIP, PHOTO_SIZES, PICTURE, arrive, conflictNote, flashFor, followSpot, holdAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber,
+  photoLine, photosIn, readFlash, resize, retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, titleOf, uniqueSlug, videosTakenOut,
+  type Held, type NewTrip, type PhotoSize, type Saved,
 } from './entry-logic.ts';
 import { PhotoSizes, type ListedPhoto } from './entry/PhotoSizes.tsx';
 
@@ -177,11 +177,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   const copies = useRef(new Map<string, string>());
   const problems = useRef<Problem[]>([]);
   const pending = useRef(0);
-  /**
-   * Where in the text each photo and video on its way will go. Files chosen together share a place, and follow one
-   * another there. `text` is how the text stood when it was chosen, or last had one put in.
-   */
-  const places = useRef(new Map<File, { spot: Spot; text: string }>());
+  /** Where in the text each photo and video on its way will go. */
+  const places = useRef(new Map<File, Held>());
   const leaving = useRef(false);
   const committing = useRef(false);
   const timer = useRef(0);
@@ -392,16 +389,12 @@ export default function EntryEditor(props: EntryEditorProps) {
     const v = bodyEl.value;
     const place = places.current.get(file);
     const active = document.activeElement;
-    const next = putIn(
-      place?.spot ?? spotAt(v, v.length), line, { start: bodyEl.selectionStart, end: bodyEl.selectionEnd },
-      active === bodyEl && !!place && place.text !== v,
-    );
+    const box = { text: v, start: bodyEl.selectionStart, end: bodyEl.selectionEnd, focused: active === bodyEl };
+    const next = arrive([...new Set(places.current.values())], place, line, box);
     bodyEl.setRangeText(next.put, next.from, next.to);
     bodyEl.setSelectionRange(next.start, next.end);
     // Safari gives a box the keyboard when its cursor is set. Whoever is typing in another box keeps it.
     if (active !== bodyEl && active instanceof HTMLElement && document.activeElement === bodyEl) active.focus();
-    if (place) { place.text = bodyEl.value; place.spot = next.spot; }
-    movePlaces();
     schedulePreview();
   }
 
@@ -446,7 +439,7 @@ export default function EntryEditor(props: EntryEditorProps) {
     if (!files.length || !bodyEl) return;
     // The place is chosen now, not when a video is ready minutes later.
     const at = document.activeElement === bodyEl || bodyEl.selectionStart ? bodyEl.selectionEnd : bodyEl.value.length;
-    const place = { spot: spotAt(bodyEl.value, at), text: bodyEl.value };
+    const place = holdAt(bodyEl.value, at);
     for (const file of files) places.current.set(file, place);
     void adding.add(files);
   }

@@ -317,8 +317,8 @@ export interface ReviewFacts {
 }
 
 /** What a stop on the way still needs before it can be drawn, or null. One with nothing in it yet is no stop. */
-export function stopTrouble(stops: readonly { name: string; placed: boolean }[]): string | null {
-  const i = stops.findIndex((s) => s.placed !== !!s.name);
+export function stopTrouble(stops: readonly { name: string; placed: boolean; by: string }[]): string | null {
+  const i = stops.findIndex((s) => (s.name ? !s.placed : s.placed || s.by));
   if (i < 0) return null;
   return stops[i].name ? `Find ${stops[i].name} on the map, or remove that stop` : `Give stop ${i + 1} a name, or remove it`;
 }

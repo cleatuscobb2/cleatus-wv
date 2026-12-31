@@ -99,13 +99,15 @@ export function useWhere(options: UseWhereOptions): WhereApi {
 const same = (a: WhereView, b: WhereView) =>
   a.at === b.at && a.text === b.text && a.bad === b.bad && a.canClear === b.canClear && a.mapHref === b.mapHref;
 
-export function Where({ where, legend = 'Where', placeholder, mapLink, hint, children }: {
+export function Where({ where, legend = 'Where', placeholder, mapLink, fresh, hint, children }: {
   where: WhereApi;
   legend?: ReactNode;
   /** The name box's example: "Place — e.g. Concordia, Kyoto". */
   placeholder: string;
   /** Offer "check it on a map" beside the position (entries). */
   mapLink?: boolean;
+  /** One of a list that can grow and shrink: a browser bringing the page back must not put one's old name into another. */
+  fresh?: boolean;
   /** The paragraph under the field. */
   hint?: ReactNode;
   /** More offers under the position line: the picture editor's "Use where this was taken". */
@@ -156,6 +158,7 @@ export function Where({ where, legend = 'Where', placeholder, mapLink, hint, chi
       <div className="ed-where__row">
         <TextInput
           ref={name} defaultValue={o.initial?.name ?? ''} maxLength={80} placeholder={placeholder} aria-label="Place name"
+          autoComplete={fresh ? 'off' : undefined}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void where.find(); } }}
         />
         <Button onClick={() => void where.find()}>Find on map</Button>

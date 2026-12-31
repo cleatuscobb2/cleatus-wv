@@ -75,7 +75,7 @@ export function useStops(options: Options & { initial: readonly Via[] }): StopsA
     now: () => sent().map(({ source: _, ...stop }) => stop),
     sent,
     busy: () => read().some((s) => s.busy),
-    trouble: () => stopTrouble(read().map((s) => ({ name: s.name, placed: s.pos != null }))),
+    trouble: () => stopTrouble(read().map((s) => ({ name: s.name, placed: s.pos != null, by: s.by }))),
     field: {
       hold: (id, h) => { held.current.set(id, h); return () => { held.current.delete(id); }; },
       remove: (id) => put(live.current.filter((r) => r.id !== id)),
@@ -87,16 +87,18 @@ export function useStops(options: Options & { initial: readonly Via[] }): StopsA
 export function Stops({ stops, wayList }: { stops: StopsApi; wayList: readonly WayChoice[] }) {
   const more = useRef<HTMLButtonElement>(null);
   const { rows } = stops;
+  // Once the row is gone, and the button can be pressed again, the keyboard goes to it.
+  const removed = useRef(false);
+  useEffect(() => { if (removed.current) { removed.current = false; more.current?.focus(); } }, [rows]);
   return (
     <>
       {rows.length ? (
         <ol className="ee-stops">
           {rows.map((row, i) => (
-            <Stop key={row.id} n={i + 1} row={row} field={stops.field} wayList={wayList} onRemove={() => { stops.field.remove(row.id); more.current?.focus(); }} />
+            <Stop key={row.id} n={i + 1} row={row} field={stops.field} wayList={wayList} onRemove={() => { removed.current = true; stops.field.remove(row.id); }} />
           ))}
         </ol>
       ) : null}
-      {/* Left in place when there is no room for more: the keyboard may be on it. */}
       <Button ref={more} onClick={stops.add} disabled={rows.length >= VIA_MAX}>{rows.length ? 'Add another stop' : 'Add a stop on the way'}</Button>
     </>
   );
@@ -119,9 +121,9 @@ function Stop({ n, row, field, wayList, onRemove }: {
   }, []);
   return (
     <li>
-      <Where where={where} legend={`Stop ${n} on the way`} placeholder="Place — e.g. Doha, Kunming" mapLink>
+      <Where where={where} legend={`Stop ${n} on the way`} placeholder="Place — e.g. Doha, Kunming" mapLink fresh>
         <Field label="How you got there" optional>
-          <Select ref={by} defaultValue={row.initial?.by ?? ''} onChange={() => field.options().onChange()}><WayOptions wayList={wayList} /></Select>
+          <Select ref={by} autoComplete="off" defaultValue={row.initial?.by ?? ''} onChange={() => field.options().onChange()}><WayOptions wayList={wayList} /></Select>
         </Field>
         <TextButton onClick={onRemove}>Remove stop {n}</TextButton>
       </Where>

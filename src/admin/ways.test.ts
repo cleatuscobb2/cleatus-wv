@@ -1,7 +1,7 @@
 /** How they got to an entry's place: one line of its frontmatter, written and read back. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineBefore, readMeta, splitFrontmatter, upsertLine, viaLine, wayLine } from './frontmatter.ts';
+import { lineBefore, readMeta, replaceLine, splitFrontmatter, upsertLine, viaLine, viaUnread, wayLine } from './frontmatter.ts';
 
 const head = `---\ntitle: "Hanoi"\nslug: "hanoi"\ndate: 2026-12-24\ntrip: "vietnam"\nauthor: ["andy"]\ntags: []\nbethCried: false`;
 const file = (h: string) => `${h}\ndraft: false\n---\n\nWords.\n`;
@@ -47,6 +47,24 @@ test('a stop on the way has a name, a position and one of the seven choices, or 
   for (const bad of ['Phu Quoc', [{ name: 'Phu Quoc' }], [{ lat: 1, lng: 2 }], [null], [{ ...PHU_QUOC, by: 'camel' }], [{ ...PHU_QUOC, lat: 99 }], Array(7).fill(PHU_QUOC)]) {
     assert.throws(() => viaLine(bad), Error, JSON.stringify(bad));
   }
+});
+
+test('a line written by hand that this can’t read is known for one', () => {
+  assert.equal(viaUnread(head), false);
+  assert.equal(viaUnread(`${head}\nvia: ${viaLine([PHU_QUOC])}`), false);
+  for (const by of ['via: [{ name: Doha, lat: 25.29, lng: 51.53, by: plane }]', `via: ${viaLine([PHU_QUOC])} # layover`, 'via:\n  - name: Doha\n    lat: 25.29', 'via: [null]']) {
+    assert.equal(viaUnread(`${head}\n${by}`), true, by);
+    assert.deepEqual(readMeta(file(`${head}\n${by}`)).via, []);
+  }
+});
+
+test('a dollar sign in a name is only a dollar sign', () => {
+  for (const name of ['Cafe $$', "A$'B", '$& Sons']) {
+    const via = viaLine([{ ...PHU_QUOC, name }])!;
+    const twice = upsertLine(upsertLine(head, 'via', viaLine([DA_NANG])), 'via', via);
+    assert.equal(readMeta(file(twice)).via[0].name, name);
+  }
+  assert.ok(replaceLine('title: "x"', 'title', '"$1 a night"').endsWith('"$1 a night"'));
 });
 
 test('nothing but the seven choices is ever written', () => {

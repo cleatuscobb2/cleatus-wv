@@ -63,6 +63,15 @@ test('a trip can open on the way in: from the first stop it names, never from ho
   assert.deepEqual(legsOf([{ from: 0, at: [1, 1] }], [{ by: 'plane' }]), []);
 });
 
+test('a day out from where they were staying goes there and back', () => {
+  const [hanoi, hue]: LngLat[] = [[105.85, 21.03], [107.59, 16.46]];
+  const via = [{ lat: 20.25, lng: 105.97, by: 'bus' as const }];
+  const legs = legsOf([{ from: 0, at: hanoi }, { from: 3, at: hue }], [{}, { by: 'car', via }, { by: 'boat' }, { by: 'train' }]);
+  assert.deepEqual(legs.map((l) => [l.i, l.by, l.coords[0], l.coords.at(-1)]), [
+    [1, 'bus', hanoi, [105.97, 20.25]], [1, 'car', [105.97, 20.25], hanoi], [3, 'train', hanoi, hue],
+  ]);
+});
+
 test('a journey over the date line by way of a layover stays in one piece', () => {
   const legs = legsOf([{ from: 0, at: [170, 10] }, { from: 1, at: [175, 0] }], [{}, { by: 'boat', via: [{ lat: 10, lng: -175, by: 'boat' }] }]);
   assert.deepEqual(legs.map((l) => l.coords), [[[170, 10], [185, 10]], [[185, 10], [175, 0]]]);

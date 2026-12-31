@@ -67,13 +67,21 @@ export function legsOf(
       { at: s.at, by: p.by ?? null, path: p.path },
     ];
     let a = k > 0 ? stops[k - 1].at : calls.shift()!.at;
-    return calls.map(({ at, by, path }) => {
+    const into = calls.map((c) => ({ i: s.from, ...c }));
+    // Out and back again while they stayed put: a later entry here with stops of its own.
+    const end = stops[k + 1]?.from ?? pts.length;
+    for (let i = s.from + 1; i < end; i++) {
+      const { via, by } = pts[i];
+      if (!via?.length) continue;
+      into.push(...via.map((v) => ({ i, at: [v.lng, v.lat] as LngLat, by: v.by ?? null })), { i, at: s.at, by: by ?? null });
+    }
+    return into.map(({ i, at, by, path }) => {
       // Across the date line it goes the short way round.
       const turn = at[0] - a[0];
       const b: LngLat = [at[0] - (Math.abs(turn) > 180 ? 360 * Math.sign(turn) : 0), at[1]];
       const coords = by === 'plane' && !path?.length ? flight(a, b) : [a, ...(path ?? []), b];
       a = b;
-      return { i: s.from, by, coords, mid: halfway(coords) };
+      return { i, by, coords, mid: halfway(coords) };
     });
   });
 }

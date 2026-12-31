@@ -59,6 +59,9 @@ test('the trail remembers what they came through, and only on the way in', () =>
   ]);
   assert.deepEqual([hanoi.via, hoiAn.via, rest.length], [[], [[103.99, 10.17], [108.2, 16.04]], 0]);
   assert.equal(hoiAn.entry.id, 'hoi-an-2');
+  // A day out and back is still the one place, by way of it.
+  const [stay, ...more] = trail([entry('a', '2026-12-30', { location: at, via: [via[1]] }), entry('b', '2026-12-31', { location: at, via: [via[0]] })]);
+  assert.deepEqual([stay.via, more.length], [[[108.2, 16.04], [108.32, 15.88], [103.99, 10.17]], 0]);
 });
 
 test('where they are now is the latest place an entry names, pinned or not', () => {

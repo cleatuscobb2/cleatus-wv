@@ -756,7 +756,7 @@ export default function EntryEditor(props: EntryEditorProps) {
             <Stops stops={stops} wayList={props.wayList} />
             <Field
               label={stops.rows.length ? 'How you got here from the last stop' : 'How you got here'} optional
-              hint={stops.rows.length ? 'Each stop is drawn on the trip’s map as a leg of its own, in this order.'
+              hint={stops.rows.length ? 'Each stop is drawn on the trip’s map as a leg of its own, in this order, as long as the entry itself is on the map.'
                 : 'From the last place. It draws that leg on the trip’s map. If you had a layover or changed on the way, add a stop first.'}
             >
               <Select ref={wayBox} value={facts.way} onChange={(e) => { patch({ way: e.currentTarget.value }); refresh(); }}>

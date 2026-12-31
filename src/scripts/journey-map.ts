@@ -125,11 +125,11 @@ async function start(root: HTMLElement, box: HTMLElement) {
   const pts = cfg.points;
   const ml = await loadMaplibre();
   const coords = pts.map((p) => [p.lng, p.lat] as [number, number]);
-  /** What they came through, drawn on the way into the first entry of a stop. */
-  const through = (s: { from: number }) => pts[s.from].via ?? [];
+  /** What they came through between the stops. */
+  const through = pts.flatMap((p) => p.via ?? []);
 
   const { stops, stopOf } = stopsOf(pts, coords);
-  const bounds = [...coords, ...stops.flatMap(through).map((v) => [v.lng, v.lat] as [number, number])]
+  const bounds = [...coords, ...through.map((v) => [v.lng, v.lat] as [number, number])]
     .reduce((b, c) => b.extend(c), new ml.LngLatBounds(coords[0], coords[0]));
 
   // Live first, so the container has a size when the map measures it.
@@ -217,7 +217,7 @@ async function start(root: HTMLElement, box: HTMLElement) {
     type: 'geojson',
     data: {
       type: 'FeatureCollection',
-      features: stops.flatMap(through).map((v) => ({
+      features: through.map((v) => ({
         type: 'Feature' as const, properties: { place: v.name }, geometry: { type: 'Point' as const, coordinates: [v.lng, v.lat] },
       })),
     },
@@ -397,7 +397,7 @@ async function start(root: HTMLElement, box: HTMLElement) {
     else map.jumpTo(cam);
     // One fact a span: the readout draws the separators (DESIGN.md §7).
     const by = s.from === i && i > 0 ? p.by : null;
-    const via = s.from === i ? through(s) : [];
+    const via = p.via ?? [];
     /** "✈️ Plane to Phu Quoc", a leg at a time. */
     const leg = (w: Way | null | undefined, to: string) => (w ? `${WAY_ICONS[w]} ${WAY_LABELS[w]} to ${to}` : `To ${to}`);
     const meta = [

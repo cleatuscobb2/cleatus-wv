@@ -68,8 +68,13 @@ export function trail<E extends EntryLike>(entries: E[]): Stop<E>[] {
     const at = e.data.location;
     if (at?.lat == null || at.lng == null) continue;
     const prev = out[out.length - 1];
-    if (prev && prev.lat === at.lat && prev.lng === at.lng) { out[out.length - 1] = { ...prev, name: at.name, entry: e }; continue; }
-    out.push({ name: at.name, lat: at.lat, lng: at.lng, entry: e, via: (e.data.via ?? []).map((v) => [v.lng, v.lat]) });
+    const via = (e.data.via ?? []).map((v) => [v.lng, v.lat] as [number, number]);
+    if (prev && prev.lat === at.lat && prev.lng === at.lng) {
+      // Out and back again from the same place: by way of it, then on round.
+      out[out.length - 1] = { ...prev, name: at.name, entry: e, via: via.length ? [...prev.via, [at.lng, at.lat], ...via] : prev.via };
+      continue;
+    }
+    out.push({ name: at.name, lat: at.lat, lng: at.lng, entry: e, via });
   }
   return out;
 }

@@ -478,11 +478,12 @@ test('a layover is spelt out a leg at a time', () => {
 });
 
 test('a stop on the way wants a name and a place; an empty one is no stop', () => {
-  const done = { name: 'Doha', placed: true };
+  const done = { name: 'Doha', placed: true, by: '' };
   assert.equal(stopTrouble([]), null);
-  assert.equal(stopTrouble([done, { name: '', placed: false }]), null);
-  assert.equal(stopTrouble([done, { name: 'Hue', placed: false }]), 'Find Hue on the map, or remove that stop');
-  assert.equal(stopTrouble([done, { name: '', placed: true }]), 'Give stop 2 a name, or remove it');
+  assert.equal(stopTrouble([done, { name: '', placed: false, by: '' }]), null);
+  assert.equal(stopTrouble([done, { name: 'Hue', placed: false, by: 'bus' }]), 'Find Hue on the map, or remove that stop');
+  assert.equal(stopTrouble([done, { name: '', placed: true, by: '' }]), 'Give stop 2 a name, or remove it');
+  assert.equal(stopTrouble([{ name: '', placed: false, by: 'plane' }]), 'Give stop 1 a name, or remove it');
 });
 
 test('photos with no positions say only how many', () => {

@@ -64,9 +64,14 @@ const wayOr = (raw: string | null): Way | null => {
 
 /** `via: [{"name":…,"lat":…,"lng":…,"by":"plane"}]`, each stop in one shape, so two can be held against each other. */
 const viaOr = (raw: string | null): Via[] => {
-  const v = jsonOr<unknown>(raw, []);
-  return Array.isArray(v) ? v.map(({ name, lat, lng, by }: Via) => ({ name, lat, lng, ...(isWay(by) ? { by } : {}) })) : [];
+  try { return JSON.parse(viaLine(JSON.parse(raw ?? '[]')) ?? '[]') as Via[]; } catch { return []; }
 };
+/** True where a file has a `via:` this can't read (written by hand, over several lines, say): to write one over it would lose it. */
+export function viaUnread(head: string): boolean {
+  const raw = line(head, 'via');
+  if (raw == null) return false;
+  try { viaLine(JSON.parse(raw)); return false; } catch { return true; }
+}
 
 export function readMeta(text: string): EntryMeta {
   const { head } = splitFrontmatter(text);
@@ -95,7 +100,8 @@ export const list = (xs: string[]) => `[${xs.map((x) => JSON.stringify(x)).join(
 export function replaceLine(head: string, key: string, value: string) {
   const re = new RegExp(`^${key}:.*$`, 'm');
   if (!re.test(head)) throw new Error(`no \`${key}:\` line to edit`);
-  return head.replace(re, `${key}: ${value}`);
+  // As a function: in a replacement string, a `$` somebody typed means something else.
+  return head.replace(re, () => `${key}: ${value}`);
 }
 
 /**

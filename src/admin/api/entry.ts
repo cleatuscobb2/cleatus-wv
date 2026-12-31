@@ -25,7 +25,7 @@ import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type Author, type Edit } from '../store/index.ts';
 import { checkBody, joinEntry, renderPreview, splitEntry, type Mark } from '../mdx.ts';
 import { KINDS, type Kind } from '../grammar-core.ts';
-import { jsonOr, line, lineBefore, list, locationLine, metersLine, replaceLine, readMeta, splitFrontmatter, upsertLine, viaLine, wayLine } from '../frontmatter.ts';
+import { jsonOr, line, lineBefore, list, locationLine, metersLine, replaceLine, readMeta, splitFrontmatter, upsertLine, viaLine, viaUnread, wayLine } from '../frontmatter.ts';
 import { newTripFile, validateNewTrip } from '../trip-new.ts';
 import { readTrip } from '../trip-edit.ts';
 import { checkPosition, homeSafe, homeZones, stopsSafe } from '../home-guard.ts';
@@ -125,6 +125,9 @@ export const save: APIRoute = async ({ request }) => {
     // Home never goes on the map: said plainly, before anything is written. A position the file already
     // holds is not this save's doing; a new one is checked whatever the page says about it.
     if (input && 'location' in input) homeSafe(input.location, { was: jsonOr(line(fm, 'location'), null), countries });
+    if (input && 'via' in input && viaUnread(fm)) {
+      throw new Error('This entry’s stops on the way were written by hand, in a form this page can’t read, and saving would lose them. In its file, put `via:` on one line, as AUTHORING.md shows.');
+    }
     if (input && 'via' in input) stopsSafe(input.via, { was: readMeta(current.text).via, countries });
     photos = await mediaEdits(input?.photos, { trip, slug, body: newBody, was: oldBody, countries });
   } catch (e) { return json({ error: (e as Error).message }, 400); }

@@ -93,6 +93,14 @@ test('a page that doesn’t send them leaves them be; one that sends none takes 
   assert.equal(trees[1][0].content, textWith(PLACE, 'arrivedBy: "car"'));
 });
 
+test('stops written by hand in a form the page can’t read are never lost to a save', async () => {
+  entry = textWith(PLACE, 'via:', '  - name: Phu Quoc', '    lat: 10.17', '    lng: 103.99');
+  const out = await put({ title: 'A long day', via: [] });
+  assert.equal(out.status, 400, JSON.stringify(out.body));
+  assert.match(String(out.body.error), /written by hand/);
+  assert.deepEqual(trees, []);
+});
+
 test('a stop near home is refused, and nothing is saved', async () => {
   for (const stop of [
     { name: 'The airport', lat: 38.6, lng: -98.4, by: 'plane', source: 'found' },

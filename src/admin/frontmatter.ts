@@ -7,7 +7,7 @@
  * line isn't where it's expected, the edit refuses rather than guessing.
  */
 import { TAGS, METERS, type Meter } from '../data/tags.ts';
-import { isWay, type Way } from '../data/ways.ts';
+import { VIA_MAX, isWay, type Via, type Way } from '../data/ways.ts';
 
 export type AuthorId = 'andy' | 'beth';
 
@@ -24,6 +24,8 @@ export interface EntryMeta {
   location: Place | null;
   /** How they got here from the last place. */
   arrivedBy: Way | null;
+  /** The stops on the way: `arrivedBy` is then the last leg. */
+  via: Via[];
 }
 
 /** 0–3 per meter; a missing key is "not rated". */
@@ -60,6 +62,12 @@ const wayOr = (raw: string | null): Way | null => {
   return isWay(w) ? w : null;
 };
 
+/** `via: [{"name":…,"lat":…,"lng":…,"by":"plane"}]`, each stop in one shape, so two can be held against each other. */
+const viaOr = (raw: string | null): Via[] => {
+  const v = jsonOr<unknown>(raw, []);
+  return Array.isArray(v) ? v.map(({ name, lat, lng, by }: Via) => ({ name, lat, lng, ...(isWay(by) ? { by } : {}) })) : [];
+};
+
 export function readMeta(text: string): EntryMeta {
   const { head } = splitFrontmatter(text);
   const titleRaw = line(head, 'title') ?? '';
@@ -78,6 +86,7 @@ export function readMeta(text: string): EntryMeta {
     meters: jsonOr<Meters>(line(head, 'meters'), {}),
     location: jsonOr<Place | null>(line(head, 'location'), null),
     arrivedBy: wayOr(line(head, 'arrivedBy')),
+    via: viaOr(line(head, 'via')),
   };
 }
 
@@ -124,9 +133,9 @@ export function wayLine(raw: unknown): string | null {
   return JSON.stringify(raw);
 }
 
-/** The newest facts sit in one order: meters, then the place, then how they got to it. */
-export const lineBefore = (head: string, key: 'location' | 'arrivedBy') =>
-  (key === 'arrivedBy' ? ['location', 'meters'] : ['meters']).find((k) => line(head, k) != null) ?? 'bethCried';
+/** The newest facts sit in one order: meters, then the place, then the stops on the way to it, then how they got here. */
+export const lineBefore = (head: string, key: 'location' | 'via' | 'arrivedBy') =>
+  ({ location: ['meters'], via: ['location', 'meters'], arrivedBy: ['via', 'location', 'meters'] })[key].find((k) => line(head, k) != null) ?? 'bethCried';
 
 /** A location as one JSON line; null to clear. */
 export function locationLine(raw: unknown): string | null {
@@ -147,6 +156,21 @@ export function locationLine(raw: unknown): string | null {
     out.lng = Math.round(lng * 1e4) / 1e4;
   }
   return JSON.stringify(out);
+}
+
+/** The stops on the way, as one JSON line; null when there are none. Each is drawn, so each has a name and a position. */
+export function viaLine(raw: unknown): string | null {
+  if (raw == null) return null;
+  if (!Array.isArray(raw)) throw new Error('the stops on the way must be a list');
+  if (raw.length > VIA_MAX) throw new Error(`no more than ${VIA_MAX} stops on the way`);
+  const out = raw.map((v: unknown): Via => {
+    const at = jsonOr<Place | null>(locationLine(v), null);
+    if (at?.lat == null || at.lng == null) throw new Error('every stop on the way needs a name and a position on the map');
+    const by = (v as { by?: unknown }).by;
+    if (by != null && by !== '' && !isWay(by)) throw new Error('how you got to each stop must be one of the choices');
+    return { name: at.name, lat: at.lat, lng: at.lng, ...(isWay(by) ? { by } : {}) };
+  });
+  return out.length ? JSON.stringify(out) : null;
 }
 
 /** Validate a curation against the schema's own rules before it can be written. */

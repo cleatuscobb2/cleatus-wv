@@ -49,7 +49,7 @@ const focusEntries = focus ? entriesOf(focus.trip.id) : [];
 const stops = trail(focusEntries);
 /** Where they are: the latest place an entry names. Only while they're away is that "now". */
 const place = lastPlace(focusEntries);
-const chart = focus ? locator(focus.trip.data.countries, stops.map((s) => [s.lng, s.lat] as [number, number])) : null;
+const chart = focus ? locator(focus.trip.data.countries, stops.map((s) => [s.lng, s.lat] as [number, number]), stops.map((s) => s.via)) : null;
 /** The one lit mark: where they are, when the latest place is pinned and they are still out there. */
 const here = focus?.away && place?.lat != null && place.lng != null ? chart?.dots[chart.dots.length - 1] : undefined;
 /** On the road the newest entry is the one wanted; afterwards, the way in. */
@@ -271,6 +271,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
                 <path class="now__land" d={chart.land} />
                 <path class="now__trip" d={chart.trip} />
                 {chart.route && <path class="now__route" d={chart.route} />}
+                {chart.via.map(([x, y]) => <circle class="now__via" cx={x} cy={y} r="2.5" />)}
                 {(here ? chart.dots.slice(0, -1) : chart.dots).map(([x, y]) => <circle class="now__stop" cx={x} cy={y} r="4" />)}
                 {here && (
                   <>
@@ -948,6 +949,12 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     fill: var(--color-snow);
     stroke: var(--color-ink);
     stroke-width: 1.5;
+  }
+  /* Somewhere they only changed planes. */
+  .now__via {
+    fill: var(--color-ink);
+    stroke: var(--color-snow);
+    stroke-width: 1.25;
   }
   .now__dot {
     fill: var(--color-headlamp);

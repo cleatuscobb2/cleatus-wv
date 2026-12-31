@@ -1,7 +1,7 @@
 import { defineCollection, reference, z } from 'astro:content';
 import { file, glob } from 'astro/loaders';
 import { TAGS, METERS, type Meter } from './data/tags.ts';
-import { WAYS } from './data/ways.ts';
+import { VIA_MAX, WAYS } from './data/ways.ts';
 import { reelsLoader } from './lib/reel.ts';
 
 const tag = z.enum(TAGS);
@@ -67,6 +67,8 @@ const entries = defineCollection({
       .optional(),
     /** How they got here from the last place (src/data/ways.ts): draws that leg's line on the trip's map. */
     arrivedBy: z.enum(WAYS).optional(),
+    /** The stops on the way, in order: a layover, a change. Each is a leg of its own on the map; `arrivedBy` is the last one. */
+    via: z.array(z.object({ name: z.string(), lat: z.number(), lng: z.number(), by: z.enum(WAYS).optional() })).max(VIA_MAX).optional(),
     leg: z
       .object({
         from: z.string().nullable(),

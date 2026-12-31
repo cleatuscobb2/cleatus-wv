@@ -8,7 +8,7 @@
  * story-worthy first.
  */
 import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, type Tag, type Meter } from '../data/tags.ts';
-import type { Way } from '../data/ways.ts';
+import type { Via, Way } from '../data/ways.ts';
 import { entrySlug, fmtDateShort, tripIdOf, type Entry } from './entries.ts';
 import { firstStill } from './entry-media.ts';
 
@@ -51,6 +51,8 @@ export interface JourneyPoint {
   pathLabel: string | null;
   /** How they got here from the previous point; null where nobody wrote it down. */
   by: Way | null;
+  /** The stops on the way here from the previous point; `by` is then the last leg. */
+  via: Via[];
 }
 
 export const firstPhoto = (e: Entry) => firstStill(e.body);
@@ -78,6 +80,7 @@ export function journeyPoints(entries: Entry[]): JourneyPoint[] {
       pathLabel: e.data.pathIn?.label ?? null,
       // A day with trek miles logged was walked, unless it says otherwise.
       by: e.data.arrivedBy ?? (e.data.leg?.distanceMi != null ? 'foot' : null),
+      via: e.data.via ?? [],
     }));
 }
 

@@ -1,8 +1,9 @@
 /**
- * The lines of a trip's map: one leg from each stop to the next, and how it was travelled.
+ * The lines of a trip's map: a leg from each stop to the next, and how it was travelled. Where
+ * the journey was broken on the way (an entry's `via`), a leg to each of those stops too.
  * No map in it: src/scripts/journey-map.ts draws what this says.
  */
-import type { Way } from '../data/ways.ts';
+import type { Via, Way } from '../data/ways.ts';
 
 export type LngLat = [number, number];
 export interface Leg {
@@ -50,19 +51,29 @@ export function halfway(coords: LngLat[]): LngLat {
   return coords[0];
 }
 
-/** One leg into every stop but the first. `from` is the first entry written there. */
+/**
+ * The legs into every stop, in order. `from` is the first entry written there. Nothing leads to the
+ * first stop of all, unless its entry says what they came through.
+ */
 export function legsOf(
   stops: readonly { from: number; at: LngLat }[],
-  pts: readonly { by?: Way | null; path?: LngLat[] | null }[],
+  pts: readonly { by?: Way | null; path?: LngLat[] | null; via?: readonly Pick<Via, 'lat' | 'lng' | 'by'>[] | null }[],
 ): Leg[] {
-  return stops.slice(1).map((s, k) => {
-    const a = stops[k].at;
-    // Across the date line it goes the short way round.
-    const turn = s.at[0] - a[0];
-    const b: LngLat = [s.at[0] - (Math.abs(turn) > 180 ? 360 * Math.sign(turn) : 0), s.at[1]];
+  return stops.flatMap((s, k) => {
     const p = pts[s.from];
-    const by = p.by ?? null;
-    const coords = by === 'plane' && !p.path?.length ? flight(a, b) : [a, ...(p.path ?? []), b];
-    return { i: s.from, by, coords, mid: halfway(coords) };
+    const calls: { at: LngLat; by: Way | null; path?: LngLat[] | null }[] = [
+      ...(p.via ?? []).map((v) => ({ at: [v.lng, v.lat] as LngLat, by: v.by ?? null })),
+      // A road that was drawn is the road in: it belongs to the last leg.
+      { at: s.at, by: p.by ?? null, path: p.path },
+    ];
+    let a = k > 0 ? stops[k - 1].at : calls.shift()!.at;
+    return calls.map(({ at, by, path }) => {
+      // Across the date line it goes the short way round.
+      const turn = at[0] - a[0];
+      const b: LngLat = [at[0] - (Math.abs(turn) > 180 ? 360 * Math.sign(turn) : 0), at[1]];
+      const coords = by === 'plane' && !path?.length ? flight(a, b) : [a, ...(path ?? []), b];
+      a = b;
+      return { i: s.from, by, coords, mid: halfway(coords) };
+    });
   });
 }

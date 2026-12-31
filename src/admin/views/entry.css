@@ -89,5 +89,10 @@
 .ee-chips button:hover { color: var(--an-down); }
 .ee-nt__addr { margin: 0; font-size: 0.8125rem; color: var(--an-muted); }
 .ee-nt__addr span { color: var(--an-text); overflow-wrap: anywhere; }
-/* A question of its own, under the place it is about. */
-.ee-way { margin-top: 1rem; }
+/* A question of its own, under the place it is about: the stops on the way, then the last leg. */
+.ee-way { display: grid; gap: 1rem; justify-items: start; margin-top: 1rem; }
+.ee-way > .ad-field, .ee-stops { width: 100%; }
+.ee-stops { display: grid; gap: 1.2rem; list-style: none; margin: 0; padding: 0; }
+.ee-stops > li { padding-left: 0.9rem; border-left: 1px solid var(--an-axis); }
+.ee-stops .ad-field { margin-top: 0.6rem; }
+.ee-stops fieldset > .ad-linkbtn { min-height: 2.5rem; }

@@ -1,7 +1,7 @@
 /** How they got to an entry's place: one line of its frontmatter, written and read back. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineBefore, readMeta, splitFrontmatter, upsertLine, wayLine } from './frontmatter.ts';
+import { lineBefore, readMeta, splitFrontmatter, upsertLine, viaLine, wayLine } from './frontmatter.ts';
 
 const head = `---\ntitle: "Hanoi"\nslug: "hanoi"\ndate: 2026-12-24\ntrip: "vietnam"\nauthor: ["andy"]\ntags: []\nbethCried: false`;
 const file = (h: string) => `${h}\ndraft: false\n---\n\nWords.\n`;
@@ -23,6 +23,30 @@ test('what is written is read back, by hand or by the editor, and can be changed
   assert.equal(readMeta(file(changed)).arrivedBy, 'train');
   assert.equal(upsertLine(h, 'arrivedBy', wayLine('')), `${head}\n${place}\n`);
   assert.equal(splitFrontmatter(file(changed)).rest, '\n---\n\nWords.\n');
+});
+
+const PHU_QUOC = { name: 'Phu Quoc', lat: 10.17, lng: 103.99, by: 'plane' };
+const DA_NANG = { name: 'Da Nang', lat: 16.04, lng: 108.2, by: 'plane' };
+
+test('the stops on the way sit between the place and how they got here, and are read back', () => {
+  const add = (h: string, key: 'via' | 'arrivedBy', v: string | null) => upsertLine(h, key, v, lineBefore(h, key));
+  const via = viaLine([PHU_QUOC, DA_NANG])!;
+  const both = add(add(`${head}\n${place}`, 'arrivedBy', wayLine('car')), 'via', via);
+  assert.deepEqual(both.split('\n').slice(-3), [place, `via: ${via}`, 'arrivedBy: "car"']);
+  assert.equal(add(add(`${head}\n${place}`, 'via', via), 'arrivedBy', wayLine('car')), both);
+  assert.deepEqual(readMeta(file(both)).via, [PHU_QUOC, DA_NANG]);
+  assert.deepEqual(readMeta(file(head)).via, []);
+  assert.equal(add(both, 'via', viaLine([])), `${head}\n${place}\narrivedBy: "car"`);
+});
+
+test('a stop on the way has a name, a position and one of the seven choices, or it is not written', () => {
+  assert.equal(viaLine(null), null);
+  assert.equal(viaLine([]), null);
+  // How they got to it can be left unsaid; whatever else the page sends is not kept.
+  assert.equal(viaLine([{ ...PHU_QUOC, name: ' Phu Quoc ', by: '', source: 'found', draft: true }]), '[{"name":"Phu Quoc","lat":10.17,"lng":103.99}]');
+  for (const bad of ['Phu Quoc', [{ name: 'Phu Quoc' }], [{ lat: 1, lng: 2 }], [null], [{ ...PHU_QUOC, by: 'camel' }], [{ ...PHU_QUOC, lat: 99 }], Array(7).fill(PHU_QUOC)]) {
+    assert.throws(() => viaLine(bad), Error, JSON.stringify(bad));
+  }
 });
 
 test('nothing but the seven choices is ever written', () => {

@@ -37,22 +37,28 @@ export interface Locator {
   route: string;
   /** Each stop, where it falls on the drawing. The last is where they are. */
   dots: [number, number][];
+  /** What they came through between them: a layover, a change. */
+  via: [number, number][];
 }
 
 /**
  * @param countries ISO alpha-2 codes of the trip's countries
  * @param stops     [lng, lat] of each stop so far, oldest first
+ * @param through   for each of those stops, the ones on the way to it
  */
-export function locator(countries: string[], stops: [number, number][], w = 640, h = 420): Locator {
+export function locator(countries: string[], stops: [number, number][], through: [number, number][][] = [], w = 640, h = 420): Locator {
   const ids = new Set(countries.map((c) => COUNTRY_NUMERIC[c]).filter(Boolean));
   const ours = shapes('50m').filter((f) => ids.has(String(f.id)));
+
+  /** The whole way, in order. */
+  const way = stops.flatMap((s, i) => [...(through[i] ?? []), s]);
 
   // What must be in view: the trip's countries and every stop (a layover may be outside them).
   const frame = {
     type: 'FeatureCollection',
     features: [
       ...ours,
-      ...(stops.length ? [{ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: stops }, properties: {} }] : []),
+      ...(way.length ? [{ type: 'Feature', geometry: { type: 'MultiPoint', coordinates: way }, properties: {} }] : []),
     ],
   };
   const pad = Math.round(Math.min(w, h) * 0.09);
@@ -86,12 +92,14 @@ export function locator(countries: string[], stops: [number, number][], w = 640,
     : ours;
   const rest = (scale > 2500 ? shapes('50m') : coarse).filter((f) => !ids.has(String(f.id)));
 
-  const dots = stops.map((s) => projection(s)).filter((p): p is [number, number] => !!p).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]);
+  const drawn = (at: [number, number][]) =>
+    at.map((s) => projection(s)).filter((p): p is [number, number] => !!p).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10] as [number, number]);
   return {
     w, h,
     land: draw(rest, 0),
     trip: draw(tripShapes, 1),
-    route: dots.length > 1 ? `M${dots.map((d) => d.join(',')).join('L')}` : '',
-    dots,
+    route: way.length > 1 ? `M${drawn(way).map((d) => d.join(',')).join('L')}` : '',
+    dots: drawn(stops),
+    via: drawn(through.flat()),
   };
 }

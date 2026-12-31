@@ -5,6 +5,7 @@
  */
 import type { Change } from './editor/diff.ts';
 import type { Place } from './editor/where.ts';
+import type { Via } from '../../data/ways.ts';
 import { ATTR, mediaIn, type MediaLine } from '../../lib/entry-media.ts';
 
 /** The two choices in the trip list that are not trips. */
@@ -301,6 +302,9 @@ export interface ReviewFacts {
   /** How they got there; '' where it isn't said. */
   way: string;
   origWay: string;
+  /** The stops on the way there, in order. */
+  via: readonly Via[];
+  origVia: readonly Via[];
   wayLabel(way: string): string;
   draft: boolean;
   origDraft: boolean;
@@ -310,6 +314,13 @@ export interface ReviewFacts {
   videosOut: number;
   /** How many videos are prepared but didn't upload, and wait for "Try again". */
   videosWaiting: number;
+}
+
+/** What a stop on the way still needs before it can be drawn, or null. One with nothing in it yet is no stop. */
+export function stopTrouble(stops: readonly { name: string; placed: boolean }[]): string | null {
+  const i = stops.findIndex((s) => s.placed !== !!s.name);
+  if (i < 0) return null;
+  return stops[i].name ? `Find ${stops[i].name} on the map, or remove that stop` : `Give stop ${i + 1} a name, or remove it`;
 }
 
 /** The review's lines, in the order the old page gave them. */
@@ -348,9 +359,14 @@ export function reviewChanges(f: ReviewFacts): Change[] {
     out.push({ label: 'Where', ...(f.isNew ? {} : { was: where(f.origPlace) }), now: where(f.place) });
   }
 
-  if (f.way !== f.origWay) {
-    const by = (w: string) => (w ? f.wayLabel(w) : 'not said');
-    out.push({ label: 'How you got here', ...(f.isNew ? {} : { was: by(f.origWay) }), now: by(f.way) });
+  if (f.way !== f.origWay || JSON.stringify(f.via) !== JSON.stringify(f.origVia)) {
+    // A leg at a time: "✈️ Plane to Doha, 🚗 Car to here".
+    const leg = (w: string, to: string) => (w ? `${f.wayLabel(w)} to ${to}` : `to ${to}`);
+    const by = (w: string, via: readonly Via[]) =>
+      (via.length ? [...via.map((v) => leg(v.by ?? '', v.name)), leg(w, 'here')].join(', ') : w ? f.wayLabel(w) : 'not said');
+    const [was, now] = [by(f.origWay, f.origVia), by(f.way, f.via)];
+    out.push(was === now ? { label: 'How you got here', plain: `${now} (a stop moved on the map)` }
+      : { label: 'How you got here', ...(f.isNew ? {} : { was }), now });
   }
 
   if (f.draft !== f.origDraft || f.isNew) {

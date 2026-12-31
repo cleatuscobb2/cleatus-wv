@@ -93,3 +93,13 @@ export function homeSafe<T>(location: T, o: CheckOptions & { was?: Loc } = {}): 
   if (!verdict.ok) throw new HomeRefusal(WHY[verdict.why]);
   return location;
 }
+
+/** The same for the stops on the way to an entry's place, each on its own. `was` is the list already in the file. */
+export function stopsSafe<T>(stops: T, o: Omit<CheckOptions, 'source'> & { was?: readonly { name: string; lat: number; lng: number }[] } = {}): T {
+  if (!Array.isArray(stops)) return stops;
+  for (const s of stops as Loc[]) {
+    const was = o.was?.find((w) => s != null && !blank(s.lat) && !blank(s.lng) && r4(w.lat) === r4(s.lat) && r4(w.lng) === r4(s.lng));
+    homeSafe(s, { countries: o.countries, was });
+  }
+  return stops;
+}

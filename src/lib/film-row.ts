@@ -12,8 +12,10 @@
 const HOLD = 4200;
 /** Two cards never change closer together than this. */
 const APART = 700;
-/** Longer than any photograph is shown, so the drift never comes to a stop while it is looked at. */
-const DRIFT = 14_000;
+/** Twice as long as a photograph is shown, so that the drift doesn't come to a stop while it is looked at. */
+const DRIFT = 9000;
+/** How far in it goes: about 8% while a photograph is up. */
+const CLOSE = '1.16';
 
 /** The time from one card's turn to the next card's. */
 export const beat = (showing: number): number => Math.max(APART, HOLD / Math.max(1, showing));
@@ -45,7 +47,7 @@ interface Card {
 const drift = (img: HTMLImageElement, turn: number): Animation => {
   img.style.transformOrigin = ['50% 40%', '25% 55%', '75% 45%'][turn % 3];
   // In, then out. Its own property, so that a join can move the same photograph at the same time.
-  return img.animate({ scale: turn % 2 ? ['1.14', '1'] : ['1', '1.14'] }, { duration: DRIFT, easing: 'linear', fill: 'forwards' });
+  return img.animate({ scale: turn % 2 ? [CLOSE, '1'] : ['1', CLOSE] }, { duration: DRIFT, easing: 'linear', fill: 'forwards' });
 };
 
 function turnOver(c: Card) {

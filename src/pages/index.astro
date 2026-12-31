@@ -474,7 +474,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
       </ul>
       {figures.length > 0 && (
         <>
-          <h3 class="ui themes__sub">By the numbers</h3>
+          <h2 class="display band__title themes__sub">By the numbers</h2>
           <ul class="figures">
             {figures.map((f) => (
               <li>
@@ -1459,8 +1459,7 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   }
   /* The figures are lines in a logbook, each one saying what it counts: not a row of big numbers. */
   .themes__sub {
-    margin: clamp(1.75rem, 4vw, 2.5rem) 0 0.75rem;
-    font-size: var(--text-step-1);
+    margin: clamp(2.5rem, 6vw, 4rem) 0 clamp(1.25rem, 3vw, 2rem);
   }
   .figures {
     display: grid;

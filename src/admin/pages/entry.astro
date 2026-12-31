@@ -32,7 +32,7 @@ import '../grammar.css';
 import '../views/editor/editor.css';
 import '../views/entry.css';
 import { TAGS, TAG_LABELS, TAG_ICONS, METERS, METER_LABELS, METER_ICONS, METER_LEVELS } from '../../data/tags.ts';
-import { WAYS, WAY_HINTS, WAY_ICONS, WAY_LABELS, type Way } from '../../data/ways.ts';
+import { WAYS, WAY_HINTS, WAY_ICONS, WAY_LABELS, type Via, type Way } from '../../data/ways.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 
 export const prerender = false;
@@ -57,7 +57,7 @@ let version = '';
 let meta = {
   title: '', date: new Date().toISOString().slice(0, 10), day: null as number | null, draft: false,
   authors: ['beth'] as string[], tags: [] as string[], bethCried: false,
-  meters: {} as Meters, location: null as Place | null, arrivedBy: null as Way | null,
+  meters: {} as Meters, location: null as Place | null, arrivedBy: null as Way | null, via: [] as Via[],
 };
 let body = '';
 let existingPhotos: string[] = [];
@@ -77,7 +77,7 @@ if (isNew) {
   const m = readMeta(file.text);
   meta = {
     title: m.title, date: m.date, day: m.day, draft: m.draft, authors: m.authors, tags: m.tags, bethCried: m.bethCried,
-    meters: m.meters, location: m.location, arrivedBy: m.arrivedBy,
+    meters: m.meters, location: m.location, arrivedBy: m.arrivedBy, via: m.via,
   };
   body = splitEntry(file.text).body;
   existingPhotos = await store.listDir(`assets/photos/${tripParam}/${slugParam}`);
@@ -103,6 +103,7 @@ const countries = Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompar
     meters={meta.meters}
     location={meta.location}
     arrivedBy={meta.arrivedBy ?? ''}
+    via={meta.via}
     trip={tripParam ?? trips[0]?.id ?? ''}
     slug={slugParam ?? ''}
     date={meta.date}

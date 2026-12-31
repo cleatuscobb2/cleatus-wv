@@ -4,7 +4,7 @@ import { checkBody, renderPreview } from '../mdx.ts';
 import { tripSlugOf as serverTripSlugOf, validateNewTrip } from '../trip-new.ts';
 import {
   PHOTO_SIZES, arrive, conflictNote, flashFor, followSpot, holdAt, keptNote, metersOf, newTripId, newTripProblem, nextNumber, photoLine, photosIn, putIn, readFlash, resize,
-  retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
+  retarget, retargetSpot, reviewChanges, savedNote, slugProblem, slugify, stopTrouble, titleOf, tripSlugOf, uniqueSlug, videosTakenOut,
   type NewTrip, type ReviewFacts, type Held,
 } from './entry-logic.ts';
 
@@ -424,7 +424,7 @@ const base: ReviewFacts = {
   tags: ['food'], cried: false, origTags: ['food'], origCried: false, tagLabel,
   meters: { fun: 2 }, origMeters: { fun: 2 }, meterOrder: ['stress', 'fun'], meterLabel,
   place: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 }, origPlace: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 },
-  way: '', origWay: '', wayLabel: (w) => ({ plane: '✈️ Plane', bus: '🚌 Bus' })[w] ?? w,
+  way: '', origWay: '', via: [], origVia: [], wayLabel: (w) => ({ plane: '✈️ Plane', bus: '🚌 Bus' })[w] ?? w,
   draft: false, origDraft: false, photos: [], videosOut: 0, videosWaiting: 0,
 };
 
@@ -463,6 +463,27 @@ test('how they got there is a line of its own: chosen, changed or taken off', ()
   assert.deepEqual(reviewChanges({ ...base, way: 'plane' }), [{ label: 'How you got here', was: 'not said', now: '✈️ Plane' }]);
   assert.deepEqual(reviewChanges({ ...base, origWay: 'plane', way: 'bus' }), [{ label: 'How you got here', was: '✈️ Plane', now: '🚌 Bus' }]);
   assert.deepEqual(reviewChanges({ ...base, origWay: 'plane' }), [{ label: 'How you got here', was: '✈️ Plane', now: 'not said' }]);
+});
+
+test('a layover is spelt out a leg at a time', () => {
+  const [doha, hue] = [{ name: 'Doha', lat: 25.29, lng: 51.53, by: 'plane' as const }, { name: 'Hue', lat: 16.46, lng: 107.59 }];
+  const said = '✈️ Plane to Doha, to Hue, 🚌 Bus to here';
+  const line = (over: Partial<ReviewFacts>) => reviewChanges({ ...base, ...over });
+  assert.deepEqual(line({ way: 'bus', via: [doha, hue] }), [{ label: 'How you got here', was: 'not said', now: said }]);
+  assert.deepEqual(line({ origWay: 'bus', origVia: [doha, hue], way: 'bus' }), [{ label: 'How you got here', was: said, now: '🚌 Bus' }]);
+  assert.deepEqual(line({ via: [doha] })[0].now, '✈️ Plane to Doha, to here');
+  // The same words for a different spot would read as no change at all.
+  assert.deepEqual(line({ via: [{ ...doha, lat: 25 }], origVia: [doha] }), [{ label: 'How you got here', plain: '✈️ Plane to Doha, to here (a stop moved on the map)' }]);
+  assert.deepEqual(line({ way: 'bus', origWay: 'bus', via: [doha], origVia: [{ ...doha }] }), []);
+});
+
+test('a stop on the way wants a name and a place; an empty one is no stop', () => {
+  const done = { name: 'Doha', placed: true, by: '' };
+  assert.equal(stopTrouble([]), null);
+  assert.equal(stopTrouble([done, { name: '', placed: false, by: '' }]), null);
+  assert.equal(stopTrouble([done, { name: 'Hue', placed: false, by: 'bus' }]), 'Find Hue on the map, or remove that stop');
+  assert.equal(stopTrouble([done, { name: '', placed: true, by: '' }]), 'Give stop 2 a name, or remove it');
+  assert.equal(stopTrouble([{ name: '', placed: false, by: 'plane' }]), 'Give stop 1 a name, or remove it');
 });
 
 test('photos with no positions say only how many', () => {

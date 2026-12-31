@@ -40,6 +40,43 @@ test('across the date line it goes the short way round', () => {
   assert.deepEqual(leg.coords, [[170, 10], [190, 10]]);
 });
 
+test('a layover is a leg of its own, and the last leg is the way they got here', () => {
+  const hanoi: LngLat = [105.85, 21.03], hoiAn: LngLat = [108.32, 15.88];
+  const via = [{ lat: 10.17, lng: 103.99, by: 'plane' as const }, { lat: 16.04, lng: 108.2, by: 'plane' as const }];
+  const legs = legsOf([{ from: 0, at: hanoi }, { from: 1, at: hoiAn }], [{}, { by: 'car', via }]);
+  assert.deepEqual(legs.map((l) => [l.i, l.by]), [[1, 'plane'], [1, 'plane'], [1, 'car']]);
+  // Each starts where the one before it ended.
+  assert.deepEqual([legs[0].coords[0], legs[0].coords.at(-1)], [hanoi, [103.99, 10.17]]);
+  assert.deepEqual([legs[1].coords[0], legs[1].coords.at(-1)], [[103.99, 10.17], [108.2, 16.04]]);
+  assert.deepEqual(legs[2].coords, [[108.2, 16.04], hoiAn]);
+});
+
+test('a drawn road goes with the last leg, and a stop nobody said how they reached is unsaid', () => {
+  const path: LngLat[] = [[2.5, 0]];
+  const legs = legsOf([{ from: 0, at: [0, 0] }, { from: 1, at: [3, 0] }], [{}, { by: 'bus', path, via: [{ lat: 0, lng: 2 }] }]);
+  assert.deepEqual(legs.map((l) => [l.by, l.coords]), [[null, [[0, 0], [2, 0]]], ['bus', [[2, 0], [2.5, 0], [3, 0]]]]);
+});
+
+test('a trip can open on the way in: from the first stop it names, never from home', () => {
+  const legs = legsOf([{ from: 0, at: [121.56, 25.04] }], [{ by: 'plane', via: [{ lat: 35.55, lng: 139.78, by: 'plane' }] }]);
+  assert.deepEqual(legs.map((l) => [l.i, l.by, l.coords[0]]), [[0, 'plane', [139.78, 35.55]]]);
+  assert.deepEqual(legsOf([{ from: 0, at: [1, 1] }], [{ by: 'plane' }]), []);
+});
+
+test('a day out from where they were staying goes there and back', () => {
+  const [hanoi, hue]: LngLat[] = [[105.85, 21.03], [107.59, 16.46]];
+  const via = [{ lat: 20.25, lng: 105.97, by: 'bus' as const }];
+  const legs = legsOf([{ from: 0, at: hanoi }, { from: 3, at: hue }], [{}, { by: 'car', via }, { by: 'boat' }, { by: 'train' }]);
+  assert.deepEqual(legs.map((l) => [l.i, l.by, l.coords[0], l.coords.at(-1)]), [
+    [1, 'bus', hanoi, [105.97, 20.25]], [1, 'car', [105.97, 20.25], hanoi], [3, 'train', hanoi, hue],
+  ]);
+});
+
+test('a journey over the date line by way of a layover stays in one piece', () => {
+  const legs = legsOf([{ from: 0, at: [170, 10] }, { from: 1, at: [175, 0] }], [{}, { by: 'boat', via: [{ lat: 10, lng: -175, by: 'boat' }] }]);
+  assert.deepEqual(legs.map((l) => l.coords), [[[170, 10], [185, 10]], [[185, 10], [175, 0]]]);
+});
+
 test('every way has a name and an icon', () => {
   for (const w of WAYS) assert.ok(WAY_LABELS[w] && WAY_ICONS[w]);
   assert.ok(isWay('train') && !isWay('camel') && !isWay(null));

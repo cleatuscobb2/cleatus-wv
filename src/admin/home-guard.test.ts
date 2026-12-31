@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPosition, homeSafe, homeZones, HomeRefusal } from './home-guard.ts';
+import { checkPosition, homeSafe, homeZones, HomeRefusal, stopsSafe } from './home-guard.ts';
 import { WHY } from './home-zones.ts';
 
 // The laptop's own list of homes must not leak into these: point it at a folder that isn't there.
@@ -46,6 +46,18 @@ test('a location near home is refused however it is described', () => {
     assert.throws(() => homeSafe({ ...NEAR, source }), HomeRefusal, String(source));
     assert.throws(() => homeSafe(NEAR, { source }), new RegExp(WHY.home.slice(0, 30)), String(source));
   }
+});
+
+test('a stop on the way near home is refused too, wherever it is in the list', () => {
+  set(KANSAS);
+  const [hanoi, near] = [{ ...HANOI, source: 'found' }, { ...NEAR, source: 'found' }];
+  for (const stops of [[near], [hanoi, near], [near, hanoi]]) assert.throws(() => stopsSafe(stops, { was: [HANOI] }), HomeRefusal);
+  assert.throws(() => stopsSafe([{ ...HANOI, name: '38.6, -98.4' }], { was: [HANOI] }), HomeRefusal);
+  const fine = [hanoi, { ...CANYON, source: 'found' }];
+  assert.equal(stopsSafe(fine), fine);
+  // One the file already holds is not this save's doing.
+  assert.doesNotThrow(() => stopsSafe([NEAR], { was: [NEAR] }));
+  assert.equal(stopsSafe(null), null);
 });
 
 test('a location away from home is returned untouched', () => {

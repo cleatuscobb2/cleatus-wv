@@ -49,6 +49,21 @@ test('the trail is the pinned entries in order, and staying put is one stop', ()
   assert.deepEqual(trail([entry('x', '2026-12-24')]), []);
 });
 
+test('the trail remembers what they came through, and only on the way in', () => {
+  const via = [{ lat: 10.17, lng: 103.99 }, { lat: 16.04, lng: 108.2 }];
+  const at = { name: 'Hoi An', lat: 15.88, lng: 108.32 };
+  const [hanoi, hoiAn, ...rest] = trail([
+    entry('hanoi', '2026-12-29', { location: { name: 'Hanoi', lat: 21.03, lng: 105.85 } }),
+    entry('hoi-an', '2026-12-30', { location: at, via }),
+    entry('hoi-an-2', '2026-12-31', { location: at }),
+  ]);
+  assert.deepEqual([hanoi.via, hoiAn.via, rest.length], [[], [[103.99, 10.17], [108.2, 16.04]], 0]);
+  assert.equal(hoiAn.entry.id, 'hoi-an-2');
+  // A day out and back is still the one place, by way of it.
+  const [stay, ...more] = trail([entry('a', '2026-12-30', { location: at, via: [via[1]] }), entry('b', '2026-12-31', { location: at, via: [via[0]] })]);
+  assert.deepEqual([stay.via, more.length], [[[108.2, 16.04], [108.32, 15.88], [103.99, 10.17]], 0]);
+});
+
 test('where they are now is the latest place an entry names, pinned or not', () => {
   const pinned = entry('hanoi', '2026-12-24', { location: { name: 'Hanoi', lat: 21.0285, lng: 105.8542 } });
   const named = entry('train', '2026-12-26', { location: { name: 'On the night train' } });
@@ -83,6 +98,20 @@ test('the little map frames the trip and puts each stop inside it', () => {
   assert.equal(bare.route, '');
   assert.deepEqual(bare.dots, []);
   assert.ok(bare.trip.length > 100);
+});
+
+test('a layover bends the line on the little map, and is not one of the places', () => {
+  const stops: [number, number][] = [[105.85, 21.03], [108.32, 15.88]];
+  const phuQuoc: [number, number] = [103.99, 10.17];
+  const map = locator(['VN'], stops, [[], [phuQuoc]]);
+  assert.equal(map.dots.length, 2);
+  assert.equal(map.via.length, 1);
+  assert.equal(map.route, `M${[map.dots[0], map.via[0], map.dots[1]].map((d) => d.join(',')).join('L')}`);
+  assert.ok(map.via[0][1] > map.dots[1][1], 'Phu Quoc is south of Hoi An');
+  // One outside the trip's countries is kept in the picture too.
+  const seoul = locator(['VN'], stops, [[], [[126.44, 37.46]]]);
+  assert.ok(seoul.via[0][0] < seoul.w && seoul.via[0][1] > 0);
+  assert.deepEqual(locator(['VN'], stops).via, []);
 });
 
 test('the little map copes with a stop outside the trip, a date-line country and a single city', () => {

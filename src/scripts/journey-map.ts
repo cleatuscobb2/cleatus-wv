@@ -6,7 +6,7 @@
  */
 import type { Map as MLMap, GeoJSONSource } from 'maplibre-gl';
 import { legsOf } from '../lib/legs.ts';
-import { WAYS, WAY_ICONS, WAY_LABELS, type Way } from '../data/ways.ts';
+import { WAYS, WAY_ICONS, WAY_LABELS, type Via, type Way } from '../data/ways.ts';
 import { addDiveFlag, addEmojiIcons, addHolidayIcons, addRelief, tintWater, BASE_STYLE, esc, holidayBadge, km, loadMaplibre, reducedMotion, setTerrain, webglOk, whenNear } from './map-kit.ts';
 
 interface Pt {
@@ -16,6 +16,8 @@ interface Pt {
   path?: [number, number][] | null; pathLabel?: string | null;
   /** How they got here from the previous point. */
   by?: Way | null;
+  /** The stops on the way here; `by` is then the last leg. */
+  via?: Via[];
 }
 interface Cfg { points: Pt[]; icons: Record<string, string>; live: boolean; tripTitle: string }
 
@@ -123,7 +125,12 @@ async function start(root: HTMLElement, box: HTMLElement) {
   const pts = cfg.points;
   const ml = await loadMaplibre();
   const coords = pts.map((p) => [p.lng, p.lat] as [number, number]);
-  const bounds = coords.reduce((b, c) => b.extend(c), new ml.LngLatBounds(coords[0], coords[0]));
+  /** What they came through between the stops. */
+  const through = pts.flatMap((p) => p.via ?? []);
+
+  const { stops, stopOf } = stopsOf(pts, coords);
+  const bounds = [...coords, ...through.map((v) => [v.lng, v.lat] as [number, number])]
+    .reduce((b, c) => b.extend(c), new ml.LngLatBounds(coords[0], coords[0]));
 
   // Live first, so the container has a size when the map measures it.
   root.setAttribute('data-live', '');
@@ -156,7 +163,6 @@ async function start(root: HTMLElement, box: HTMLElement) {
 
   // The drawn route, a leg at a time: straight between stops, except for a flight's curve and where
   // an entry brings the road it came in on.
-  const { stops, stopOf } = stopsOf(pts, coords);
   const legs = legsOf(stops, pts);
   /** The legs behind them once they have reached the n-th entry. */
   const line = (n: number) => ({
@@ -189,8 +195,10 @@ async function start(root: HTMLElement, box: HTMLElement) {
       type: 'FeatureCollection',
       features: stops.slice(1).flatMap((s, i) => {
         const label = legLabel(stops[i], s, pts);
+        // A journey with a layover says it once, along its longest leg.
+        const [leg] = legs.filter((l) => l.i === s.from).sort((a, b) => km(b.coords[0], b.coords.at(-1)!) - km(a.coords[0], a.coords.at(-1)!));
         return label
-          ? [{ type: 'Feature' as const, properties: { label, by: legs[i].by }, geometry: { type: 'LineString' as const, coordinates: legs[i].coords } }]
+          ? [{ type: 'Feature' as const, properties: { label, by: leg.by }, geometry: { type: 'LineString' as const, coordinates: leg.coords } }]
           : [];
       }),
     },
@@ -201,6 +209,16 @@ async function start(root: HTMLElement, box: HTMLElement) {
       type: 'FeatureCollection',
       features: legs.filter((l) => l.by).map((l) => ({
         type: 'Feature' as const, properties: { by: l.by }, geometry: { type: 'Point' as const, coordinates: l.mid },
+      })),
+    },
+  });
+  // What they came through: named, but smaller than a place there is an entry about.
+  map.addSource('via', {
+    type: 'geojson',
+    data: {
+      type: 'FeatureCollection',
+      features: through.map((v) => ({
+        type: 'Feature' as const, properties: { place: v.name }, geometry: { type: 'Point' as const, coordinates: [v.lng, v.lat] },
       })),
     },
   });
@@ -265,6 +283,24 @@ async function start(root: HTMLElement, box: HTMLElement) {
   map.addLayer({
     id: 'ways', type: 'symbol', source: 'ways',
     layout: { 'icon-image': ['concat', 'w-', ['get', 'by']], 'icon-size': 0.72, 'icon-padding': 1 },
+  });
+  map.addLayer({
+    id: 'via', type: 'circle', source: 'via',
+    paint: { 'circle-radius': 4, 'circle-color': '#12161c', 'circle-stroke-color': '#edf1f3', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'viewport' },
+  });
+  map.addLayer({
+    id: 'via-names', type: 'symbol', source: 'via',
+    layout: {
+      'text-field': ['get', 'place'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 11.5,
+      // Whichever side is free.
+      'text-variable-anchor': ['right', 'left', 'bottom', 'top'],
+      'text-radial-offset': 0.8,
+      'text-justify': 'auto',
+      'text-max-width': 10,
+    },
+    paint: { 'text-color': '#c3ccd3', ...halo },
   });
   map.addLayer({
     id: 'here', type: 'circle', source: 'current',
@@ -361,9 +397,13 @@ async function start(root: HTMLElement, box: HTMLElement) {
     else map.jumpTo(cam);
     // One fact a span: the readout draws the separators (DESIGN.md §7).
     const by = s.from === i && i > 0 ? p.by : null;
+    const via = p.via ?? [];
+    /** "✈️ Plane to Phu Quoc", a leg at a time. */
+    const leg = (w: Way | null | undefined, to: string) => (w ? `${WAY_ICONS[w]} ${WAY_LABELS[w]} to ${to}` : `To ${to}`);
     const meta = [
       p.day != null ? `Day ${p.day}` : '', p.when, p.place, p.elevationFt ? `${p.elevationFt.toLocaleString('en-US')} ft` : '',
-      by ? `${WAY_ICONS[by]} ${by === 'foot' ? 'On foot' : `By ${WAY_LABELS[by].toLowerCase()}`}` : '',
+      ...(via.length ? [...via.map((v) => leg(v.by, v.name)), leg(p.by, p.place)]
+        : [by ? `${WAY_ICONS[by]} ${by === 'foot' ? 'On foot' : `By ${WAY_LABELS[by].toLowerCase()}`}` : '']),
     ]
       .filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
     caption.innerHTML = `<span class="jm-cap__meta readout">${meta}</span>

@@ -38,6 +38,8 @@ import {
   type Held, type NewTrip, type PhotoSize, type Saved,
 } from './entry-logic.ts';
 import { PhotoSizes, type ListedPhoto } from './entry/PhotoSizes.tsx';
+import { Stops, WayOptions, useStops, type WayChoice } from './entry/Stops.tsx';
+import type { Via } from '../../data/ways.ts';
 
 export interface EntryEditorProps {
   /** On the live site a save publishes; on the laptop it is a commit to publish later. */
@@ -55,6 +57,8 @@ export interface EntryEditorProps {
   location: Place | null;
   /** How they got here from the last place: one of `wayList`, or '' where it isn't said. */
   arrivedBy: string;
+  /** The stops on the way, each with a position: `arrivedBy` is then the last leg. */
+  via: Via[];
   /** The entry's trip and web address; for a new entry, the trip to start on. */
   trip: string;
   slug: string;
@@ -73,7 +77,7 @@ export interface EntryEditorProps {
   tagList: { id: string; label: string; icon: string }[];
   meterList: { id: string; label: string; icon: string }[];
   meterLevels: string[];
-  wayList: { id: string; label: string; icon: string; hint: string }[];
+  wayList: WayChoice[];
   /** The first preview, rendered on the server. */
   firstHtml: string;
   /** Whether Claude reads the grammar check's words (else LanguageTool only). */
@@ -162,7 +166,7 @@ export default function EntryEditor(props: EntryEditorProps) {
   // ---- what the page loaded, and what has built up since -----------------------------------
   const orig = useRef({
     title: props.title, body: props.body, draft: props.draft, tags: props.tags, bethCried: props.bethCried,
-    meters: props.meters, location: props.location, arrivedBy: props.arrivedBy,
+    meters: props.meters, location: props.location, via: props.via, arrivedBy: props.arrivedBy,
   });
   const version = useRef(props.version);
   const existingPhotos = useRef([...props.existingPhotos]);
@@ -228,6 +232,8 @@ export default function EntryEditor(props: EntryEditorProps) {
   // ---- how it felt, and where -------------------------------------------------------------
   const tagsNow = () => tagList.filter((t) => now.current.tags.includes(t.id)).map((t) => t.id);
   const metersNow = () => metersOf(now.current.feel, meterList.map((m) => m.id));
+  // The phone's fix and a photo's GPS must be in one of the trip's countries: the new trip's, if the entry is going into one.
+  const countriesNow = () => newTripInUse()?.countries ?? tripCountries.current[tripNow()];
   const where = useWhere({
     initial: props.location,
     words: WHERE_WORDS.entry,
@@ -235,14 +241,16 @@ export default function EntryEditor(props: EntryEditorProps) {
     latLng: true,
     device: true,
     nameAt: townAt,
-    // The phone's fix and a photo's GPS must be in one of the trip's countries: the new trip's, if the entry is going into one.
-    countries: () => newTripInUse()?.countries ?? tripCountries.current[tripNow()],
+    countries: () => countriesNow(),
     onChange: () => refresh(),
   });
+  const stops = useStops({ initial: props.via, countries: () => countriesNow(), onChange: () => refresh() });
+  /** A position being checked, here or at a stop on the way. */
+  const placing = () => where.busy() || where.naming() > 0 || stops.busy();
 
   const feelChanged = () =>
     JSON.stringify(metersNow()) !== JSON.stringify(orig.current.meters) || JSON.stringify(where.placeNow()) !== JSON.stringify(orig.current.location)
-    || now.current.way !== orig.current.arrivedBy;
+    || now.current.way !== orig.current.arrivedBy || JSON.stringify(stops.now()) !== JSON.stringify(orig.current.via) || stops.trouble() != null;
   const tagsChanged = () => tagsNow().join() !== orig.current.tags.join() || now.current.cried !== orig.current.bethCried;
   const stagedInBody = () => { const body = bodyNow(); return [...staged.current.keys()].filter((src) => body.includes(`src="${src}"`)); };
   const dirty = () => (isNew
@@ -256,10 +264,11 @@ export default function EntryEditor(props: EntryEditorProps) {
     const d = dirty();
     const n = problems.current.length;
     const coming = adding.uploading();
-    const blocker = n ? `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving` : coming ? addingText(coming, adding.videos()) : slugTrouble();
-    const line = blocker ?? (where.busy() ? 'Checking the position…' : where.naming() ? 'Finding the place’s name…' : d ? 'Unsaved changes' : 'No unsaved changes');
+    const blocker = n ? `${n} ${n === 1 ? 'problem' : 'problems'} to fix before saving` : coming ? addingText(coming, adding.videos())
+      : slugTrouble() ?? (stops.busy() ? null : stops.trouble());
+    const line = blocker ?? (where.busy() || stops.busy() ? 'Checking the position…' : where.naming() ? 'Finding the place’s name…' : d ? 'Unsaved changes' : 'No unsaved changes');
     // A position still being checked would be lost, or saved unchecked: Review waits for the answer.
-    const disabled = !d || !!blocker || where.busy() || where.naming() > 0 || pending.current > 0
+    const disabled = !d || !!blocker || placing() || pending.current > 0
       || !titleNow() || (isNew && !bodyNow().trim());
     return { line, disabled };
   }
@@ -463,7 +472,7 @@ export default function EntryEditor(props: EntryEditorProps) {
       tags: tagsNow(), cried: f.cried, origTags: orig.current.tags, origCried: orig.current.bethCried, tagLabel: tagText,
       meters: metersNow(), origMeters: orig.current.meters, meterOrder: meterList.map((m) => m.id), meterLabel: meterText,
       place: where.placeNow(), origPlace: orig.current.location,
-      way: f.way, origWay: orig.current.arrivedBy, wayLabel: wayText,
+      way: f.way, origWay: orig.current.arrivedBy, via: stops.now(), origVia: orig.current.via, wayLabel: wayText,
       draft: f.draft, origDraft: orig.current.draft,
       photos: photos.map((src) => { const s = staged.current.get(src)!; return { url: s.url, placed: s.facts.lat != null, video: !!s.video }; }),
       videosOut: videosTakenOut(orig.current.body, bodyNow(), prefix()).length,
@@ -495,12 +504,14 @@ export default function EntryEditor(props: EntryEditorProps) {
     setError('');
     try {
       // Nothing can start a position check while the review is open. Were one ever under way, it is not saved round.
-      if (where.busy() || where.naming() > 0) { fail('Nothing was saved: the position is still being checked. Try again in a moment.'); return; }
+      if (placing()) { fail('Nothing was saved: the position is still being checked. Try again in a moment.'); return; }
       const f = now.current;
       const sent = {
         title: titleNow(), body: bodyNow(), draft: f.draft, tags: tagsNow(), bethCried: f.cried,
-        meters: metersNow(), location: where.placeNow(), arrivedBy: f.way,
+        meters: metersNow(), location: where.placeNow(), via: stops.now(), arrivedBy: f.way,
       };
+      // What the server is told of each position besides: where it came from.
+      const placed = { location: where.placeSent(), via: stops.sent() };
       const photos = stagedInBody().map((src) => {
         const { token, facts: photo, video } = staged.current.get(src)!;
         return { ...photoSent(src, token, photo), ...(video ? { video } : {}) };
@@ -509,11 +520,11 @@ export default function EntryEditor(props: EntryEditorProps) {
       try {
         out = isNew
           ? await adminPost<Saved>('/api/admin/new', {
-              ...sent, location: where.placeSent(), photos, trip: tripNow(), slug: slugNow(), date: f.date, day: f.day || null,
+              ...sent, ...placed, photos, trip: tripNow(), slug: slugNow(), date: f.date, day: f.day || null,
               ...(newTripInUse() ? { newTrip: newTripInUse() } : {}),
               authors: f.by === 'both' ? ['andy', 'beth'] : [f.by],
             })
-          : await adminPost<Saved>('/api/admin/entry', { path, version: version.current, ...sent, location: where.placeSent(), photos });
+          : await adminPost<Saved>('/api/admin/entry', { path, version: version.current, ...sent, ...placed, photos });
       } catch (e) {
         if (e instanceof AdminError && e.status === 409) { fail(conflictNote(isNew, !!newTripInUse())); return; }
         // The text has problems the page had not caught: show them, and back to the text.
@@ -741,12 +752,18 @@ export default function EntryEditor(props: EntryEditorProps) {
               about a kilometre. Uploading a photo that knows where it was taken fills this in.
             </>}
           />
-          <Field label="How you got here" optional className="ee-way" hint="From the last place, by whatever took you most of the way. It draws that leg on the trip’s map.">
-            <Select ref={wayBox} value={facts.way} onChange={(e) => { patch({ way: e.currentTarget.value }); refresh(); }}>
-              <option value="">not said</option>
-              {props.wayList.map((w) => <option key={w.id} value={w.id}>{`${w.icon} ${w.label}${w.hint ? ` (${w.hint})` : ''}`}</option>)}
-            </Select>
-          </Field>
+          <div className="ee-way">
+            <Stops stops={stops} wayList={props.wayList} />
+            <Field
+              label={stops.rows.length ? 'How you got here from the last stop' : 'How you got here'} optional
+              hint={stops.rows.length ? 'Each stop is drawn on the trip’s map as a leg of its own, in this order, as long as the entry itself is on the map.'
+                : 'From the last place. It draws that leg on the trip’s map. If you had a layover or changed on the way, add a stop first.'}
+            >
+              <Select ref={wayBox} value={facts.way} onChange={(e) => { patch({ way: e.currentTarget.value }); refresh(); }}>
+                <WayOptions wayList={props.wayList} />
+              </Select>
+            </Field>
+          </div>
         </Panel>
       </div>
 

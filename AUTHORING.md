@@ -572,6 +572,15 @@ chosen is a thin broken line and reads "Not noted", except a day with trek miles
 which counts as walked. The past trips were filled in on 29 December 2026 from what each
 entry says; change any that's wrong.
 
+A layover, or a change on the way, is a stop: press **Add a stop on the way**, name it, find
+it on the map and say how you got there. Each stop is a leg of its own on the map, and
+**How you got here** is then the last one. The entry itself has to be on the map too. In the
+file they are one line, between `location` and `arrivedBy`:
+
+```
+via: [{"name":"Phu Quoc","lat":10.17,"lng":103.99,"by":"plane"}]
+```
+
 **The first pass was a machine's.** On 2 November 2026 every entry got a proposed
 place, tags and dials, read from its own text, and "Beth cried" was set only where
 the entry says so in as many words. Places are pinned to the town, camp or park,

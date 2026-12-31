@@ -112,7 +112,7 @@ const stats = [
 ];
 
 /** For the map's key: every way any entry came by. The map hides those it draws no line for. */
-const ways = WAYS.filter((w) => points.slice(1).some((p) => p.by === w));
+const ways = WAYS.filter((w) => points.some((p, i) => p.via.some((v) => v.by === w) || ((i > 0 || p.via.length > 0) && p.by === w)));
 
 const journeyConfig = {
   points,

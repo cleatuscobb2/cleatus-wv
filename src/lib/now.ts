@@ -17,6 +17,7 @@ export interface EntryLike {
     date: Date;
     meters: Partial<Record<Meter, number>>;
     location?: { name: string; lat?: number; lng?: number };
+    via?: { lat: number; lng: number }[];
   };
 }
 
@@ -51,7 +52,14 @@ export function reading<E extends EntryLike>(entries: E[], meter: Meter): Readin
   return { latest: { level: last.data.meters[meter]!, entry: last }, average: sum / rated.length, rated: rated.length };
 }
 
-export interface Stop<E extends EntryLike = EntryLike> { name: string; lat: number; lng: number; entry: E }
+export interface Stop<E extends EntryLike = EntryLike> {
+  name: string;
+  lat: number;
+  lng: number;
+  entry: E;
+  /** [lng, lat] of what they came through to get here: the stops on the way. */
+  via: [number, number][];
+}
 
 /** Every entry pinned to the map, oldest first; staying put for several entries is one stop. */
 export function trail<E extends EntryLike>(entries: E[]): Stop<E>[] {
@@ -60,8 +68,13 @@ export function trail<E extends EntryLike>(entries: E[]): Stop<E>[] {
     const at = e.data.location;
     if (at?.lat == null || at.lng == null) continue;
     const prev = out[out.length - 1];
-    if (prev && prev.lat === at.lat && prev.lng === at.lng) { out[out.length - 1] = { ...prev, name: at.name, entry: e }; continue; }
-    out.push({ name: at.name, lat: at.lat, lng: at.lng, entry: e });
+    const via = (e.data.via ?? []).map((v) => [v.lng, v.lat] as [number, number]);
+    if (prev && prev.lat === at.lat && prev.lng === at.lng) {
+      // Out and back again from the same place: by way of it, then on round.
+      out[out.length - 1] = { ...prev, name: at.name, entry: e, via: via.length ? [...prev.via, [at.lng, at.lat], ...via] : prev.via };
+      continue;
+    }
+    out.push({ name: at.name, lat: at.lat, lng: at.lng, entry: e, via });
   }
   return out;
 }

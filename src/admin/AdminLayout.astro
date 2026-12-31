@@ -8,6 +8,7 @@
  */
 import '../styles/tokens.css';
 import './ui/kit.css';
+import TabIcon from '../components/TabIcon.astro';
 import { vizVars } from './analytics/palette.ts';
 import { HOSTED } from './mode.ts';
 import { sessionSecondsLeft, type User } from './session.ts';
@@ -63,6 +64,7 @@ const nav = [
          that makes form posts send `Origin: null`, which the origin check refuses. -->
     <meta name="referrer" content="same-origin" />
     <title>{title} — Admin</title>
+    <TabIcon />
   </head>
   <body class="admin" style={palette}>
     <header class="ad-bar">

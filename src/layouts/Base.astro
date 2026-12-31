@@ -1,6 +1,7 @@
 ---
 import '../styles/tokens.css';
 import SiteNav from '../components/SiteNav.astro';
+import TabIcon from '../components/TabIcon.astro';
 import Analytics from '@vercel/analytics/astro';
 import { getCollection } from 'astro:content';
 import { published } from '../lib/pictures.ts';
@@ -37,6 +38,7 @@ const ogUrl = ogImage ? new URL(ogImage, canonical).toString() : null;
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical.toString()} />
+    <TabIcon />
     {noIndex && <meta name="robots" content="noindex" />}
 
     <meta property="og:type" content="website" />

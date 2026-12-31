@@ -180,7 +180,7 @@ being looked at, a visitor who picks something stops the turning, and
 **The trip in motion (December 2026).** Under the introduction the home page leads
 with the trip they are on, or between trips the latest one. Its title goes by the
 trip's dates: "Where are we now" from the first day to the last, "Most recent trip"
-from the day after. That title, "Every trip" and "The world we've experienced" are one size
+from the day after. That title, "Every trip", "The world we've experienced" and "… By experience" are one size
 (`.band__title`), each on its own ground. It shows where they are, how it
 felt (a small dial for each of the five meters, all the same size), and the newest
 entry. It is an instrument panel on ink, and it keeps the rules above. The day of the trip is a real count that the reader's own
@@ -194,6 +194,12 @@ with no reading says "Not rated yet" and has no needle; a trip with no place say
 "No pin yet". Nothing is estimated: the place is the one the newest entry carries, and a needle is the latest rating (the trip's average once they
 are home). The map is drawn when the site is built (`src/lib/locator.ts`), so it
 costs no script and no tiles.
+
+**By the numbers, on the home page (December 2026).** Under the themes, six figures from the
+numbers page as lines in a logbook: the figure in mono, then what it counts, with a link to
+where it comes from. They are worked out by the same code as that page (`computeMetrics`),
+and what the map's band already says is not said again. Not a row of big numbers, for the
+reason in §6.
 
 **The trip reel (December 2026)** is the other thing that moves by itself, on the pages of the
 trips that have one: §11.

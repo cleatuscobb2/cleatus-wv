@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, readPlan, reelSecs, timeline, type ReelMedia, type ReelPlan } from '../../reel.ts';
+import { LIMITS, readPlan, reelSecs, timeline, type Flight, type ReelMedia, type ReelPlan } from '../../reel.ts';
 import {
-  SHOTS, addShot, cropOf, dayWords, draftText, footLine, groupMedia, moveShot, playable, problems, putBackShot, readDraft, readSaved, removeShot, reviewChanges,
-  same, stillAt, suggest, swapShot, wholeSecs,
+  SHOTS, addShot, changeShot, cropOf, dayWords, draftText, flownPart, footLine, groupMedia, grounded, moveShot, planKey, playable, problems, putBackShot, readDraft, readSaved, removeShot, reviewChanges,
+  same, settle, stillAt, suggest, swapShot, wholeSecs,
 } from './reel-form.ts';
 
 const TRIP = { title: 'Vietnam! Here we ngo!', hero: null };
@@ -264,4 +264,89 @@ test('the length said is the nearest second, and never the most there can be for
   assert.ok(reelSecs(ends) > LIMITS.total);
   assert.equal(wholeSecs(ends), Math.ceil(reelSecs(ends)));
   assert.match(problems(ends, entries([4, 4, 4])).find((p) => p.at === 'reel')!.text, new RegExp(`${wholeSecs(ends)} seconds`));
+});
+
+/* ---- flights ---- */
+
+const PART = { x: 0, y: 0.1, w: 1, h: 0.8 };
+const between = (from: string, to: string, n = 1): Flight => ({ video: `/video/flights/t/0${n}.mp4`, from, fromPart: PART, to, toPart: { ...PART, w: 0.9 } });
+const DAYS = entries(Array.from({ length: 14 }, () => 5));
+/** The photos of two flights that meet: the third of entry 6 to the fifth of entry 7, and on to the first of entry 8. */
+const [LEFT, MET, CAME] = [DAYS[27].src, DAYS[34].src, DAYS[35].src];
+const FLIGHTS = [between(LEFT, MET, 1), between(MET, CAME, 2)];
+
+test('a trip with flights opens with them in it, each between its own two photos', () => {
+  const plain = suggest(DAYS, TRIP);
+  const plan = suggest(DAYS, TRIP, FLIGHTS);
+  assert.deepEqual(readPlan(plan, DAYS, FLIGHTS), plan);
+  assert.deepEqual(problems(plan, DAYS), []);
+  const srcs = plan.shots.map((s) => s.src);
+  const at = srcs.indexOf(LEFT);
+  assert.deepEqual(srcs.slice(at, at + 3), [LEFT, MET, CAME]);
+  assert.deepEqual(plan.shots.map((s) => s.join === 'fly'), srcs.map((s) => s === MET || s === CAME));
+  assert.deepEqual([plan.shots[at + 1].flight, plan.shots[at + 2].flight], FLIGHTS);
+  assert.equal(new Set(srcs).size, srcs.length);
+  assert.equal(plan.shots.length, plain.shots.length, 'no more shots than without');
+  assert.equal(fromOf(plan)[0], 'entry-1');
+  const order = srcs.map((s) => DAYS.findIndex((m) => m.src === s));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('a flight back in time, or of a photo that isn’t there, is not suggested, and the trip’s own photo stays', () => {
+  const plain = suggest(DAYS, TRIP);
+  assert.deepEqual(suggest(DAYS, TRIP, [between(CAME, LEFT), between(LEFT, '/photos/gone.jpg')]), plain);
+  const hero = DAYS[37].src; // from the entry the second one comes to
+  const plan = suggest(DAYS, { ...TRIP, hero }, FLIGHTS);
+  assert.ok(plan.shots.some((s) => s.src === hero));
+  assert.equal(plan.shots.filter((s) => s.flight).length, 2);
+});
+
+test('a flight goes when its photos are parted, moved, shown whole or swapped, and the shot melts in', () => {
+  const plan = suggest(DAYS, TRIP, FLIGHTS);
+  const at = plan.shots.findIndex((s) => s.src === MET);
+  assert.equal(settle(plan, FLIGHTS), plan, 'nothing to put right');
+  const left = (next: ReelPlan) => { const out = settle(next, FLIGHTS); assert.ok(out.shots.every((s) => (s.join === 'fly') === !!s.flight)); return out.shots.filter((s) => s.flight).length; };
+  assert.equal(left(removeShot(plan, at)), 0, 'the photo both of them meet at');
+  assert.equal(left(removeShot(plan, at - 1)), 1);
+  assert.equal(left(moveShot(plan, at + 1, at + 2)), 1);
+  assert.equal(left(changeShot(plan, at + 1, { whole: true })), 1);
+  assert.equal(left(changeShot(plan, at, { whole: true })), 0);
+  const out = settle(removeShot(plan, at), FLIGHTS);
+  assert.equal(out.shots[at].join, 'melt');
+  assert.match(grounded(plan, out), /^2 flights are out/);
+  assert.match(grounded(plan, settle(removeShot(plan, at - 1), FLIGHTS)), /^A flight is out/);
+  assert.equal(grounded(plan, plan), '');
+  assert.equal(grounded(out, plan), '');
+  // Choosing it is all it takes to have it back, and another way of coming in takes it off.
+  const melted = settle(changeShot(plan, at, { join: 'melt' }), FLIGHTS);
+  assert.equal('flight' in melted.shots[at], false);
+  assert.deepEqual(settle(changeShot(melted, at, { join: 'fly' }), FLIGHTS), plan);
+  assert.notEqual(planKey(melted), planKey(plan));
+});
+
+test('a saved reel, or a draft, whose flight is there no more melts there instead, and opens', () => {
+  const plan = suggest(DAYS, TRIP, FLIGHTS);
+  const at = plan.shots.findIndex((s) => s.src === MET);
+  assert.deepEqual(readSaved(plan, FLIGHTS), plan);
+  assert.deepEqual(readDraft(draftText('v', plan), FLIGHTS)!.plan, plan);
+  for (const opened of [readSaved(plan)!, readDraft(draftText('v', plan))!.plan]) {
+    assert.deepEqual(opened.shots.map((s) => s.join).slice(at, at + 2), ['melt', 'melt']);
+    assert.ok(opened.shots.every((s) => !('flight' in s)));
+  }
+  // With its photo gone it is played without that shot, and so without what flew to it and from it.
+  const out = playable(plan, DAYS.filter((m) => m.src !== MET)).plan;
+  assert.equal(out.shots.length, plan.shots.length - 1);
+  assert.ok(out.shots.every((s) => s.join !== 'fly'));
+});
+
+test('a photo beside a flight is framed within what the flight shows of it', () => {
+  const plan = suggest(DAYS, TRIP, FLIGHTS);
+  const at = plan.shots.findIndex((s) => s.src === MET);
+  assert.deepEqual([at - 2, at - 1, at, at + 1].map((i) => flownPart(plan, i)), [null, PART, { ...PART, w: 0.9 }, { ...PART, w: 0.9 }]);
+  for (const shape of ['tall', 'wide'] as const) for (const x of [0, 0.5, 1]) {
+    const seen = cropOf(1.5, shape, [x, 0], PART);
+    assert.ok(seen.x >= -1e-9 && seen.y >= PART.y - 1e-9 && seen.x + seen.w <= 1 + 1e-9 && seen.y + seen.h <= 0.9 + 1e-9, JSON.stringify(seen));
+    const screen = shape === 'tall' ? 816 / 1088 : 1280 / 720;
+    assert.ok(Math.abs((seen.w * 1.5) / seen.h - screen) < 1e-6);
+  }
 });

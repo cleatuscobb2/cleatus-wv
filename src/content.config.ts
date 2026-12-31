@@ -247,12 +247,13 @@ const cut = z.object({ src: z.string(), still: z.string() });
 
 /**
  * A trip's reel (src/admin/reel.ts), one file for each trip that has one. Only what the page needs
- * is asked for here: its two cuts, and which photos are in it, so that one hidden since can be told.
+ * is asked for here: its two cuts, which photos are in it, so that one hidden since can be told, and
+ * how each comes in, since the page says when AI made any of that.
  * The rest of the plan is the editor's, and was checked when it was saved.
  */
 const reels = defineCollection({
   loader: reelsLoader(),
-  schema: z.object({ tall: cut, wide: cut, shots: z.array(z.object({ src: z.string() })) }),
+  schema: z.object({ tall: cut, wide: cut, shots: z.array(z.object({ src: z.string(), join: z.string().optional() })) }),
 });
 
 export const collections = { trips, entries, people, retrospectives, comments, places, instagram, pictures, reels };

@@ -10,10 +10,11 @@ import { readPicture } from './picture.ts';
 import { isShowableImage, photosIn } from './trip-edit.ts';
 import { videoPaths } from './video-rules.ts';
 import { mediaIn } from '../lib/entry-media.ts';
-import type { ReelMedia, Shape } from './reel.ts';
+import type { Flight, Part, ReelMedia, Shape } from './reel.ts';
 
 /** The folders a trip's reels keep to, and no other trip's. `trip` must be a trip's own id: the callers check. */
 export const reelPath = (trip: string) => `src/content/reels/${trip}.json`;
+export const flightsPath = (trip: string) => `src/content/flights/${trip}.json`;
 export const stillFolder = (trip: string) => `assets/photos/reels/${trip}`;
 export const videoFolder = (trip: string) => `assets/video/reels/${trip}`;
 /** One cut's still, as the site serves it. The cut's other addresses follow from it (`videoPaths`). */
@@ -83,6 +84,25 @@ export async function tripMedia(store: ContentStore, trip: string): Promise<Reel
   for (const p of posts) if (!p.entry || !slugs.has(p.entry)) addPost(p, { from: 'instagram', title: 'Instagram' });
 
   return playable(store, once(found));
+}
+
+/**
+ * The flights there are between a trip's photographs, as scripts/flight wrote them down. One that is
+ * written wrongly, or whose video has gone, is left out: it is one way fewer for a shot to come in.
+ */
+export async function tripFlights(store: ContentStore, trip: string): Promise<Flight[]> {
+  const path = flightsPath(trip);
+  if (!(await under(store, 'src/content/flights', '.json')).includes(path)) return [];
+  let raw: unknown;
+  try { raw = JSON.parse((await store.read(path)).text); } catch (e) { if (e instanceof SyntaxError) return []; throw e; }
+  const isPart = (p: Part | undefined) => !!p && [p.x, p.y, p.w, p.h].every(Number.isFinite) && p.x >= 0 && p.y >= 0 && p.w > 0 && p.h > 0 && p.x + p.w < 1.001 && p.y + p.h < 1.001;
+  const there = new Set(await store.listDir(`assets/video/flights/${trip}`));
+  const part = ({ x, y, w, h }: Part): Part => ({ x, y, w, h });
+  return (Array.isArray(raw) ? raw as Partial<Flight>[] : []).flatMap((f) => {
+    const name = String(f?.video).match(/^\/video\/flights\/([a-z0-9-]+)\/(\d{2,3}\.mp4)$/);
+    if (!name || name[1] !== trip || !there.has(`${name[2]}.p01`) || typeof f.from !== 'string' || typeof f.to !== 'string' || !isPart(f.fromPart) || !isPart(f.toPart)) return [];
+    return [{ video: f.video!, from: f.from, fromPart: part(f.fromPart!), to: f.to, toPart: part(f.toPart!) }];
+  });
 }
 
 /** The first shot (from 1) whose photo is off the site, 0 when there is none: a page doesn't show a reel that has one (src/lib/reel.ts). */

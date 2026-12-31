@@ -1,7 +1,7 @@
 /** Run with: npm test */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { JOIN_SECS, LIMITS, LOOP_SECS, frameAt, latestStart, readPlan, reelSecs, timeline, type ReelPlan, type Shot } from './reel.ts';
+import { FLY_SECS, FLY_SHARED, JOIN_SECS, LIMITS, LOOP_SECS, flightInto, frameAt, latestStart, readPlan, reelSecs, timeline, type Flight, type ReelPlan, type Shot } from './reel.ts';
 
 const shot = (n: number, more: Partial<Shot> = {}): Shot =>
   ({ src: `/photos/t/e/0${n}-a.jpg`, secs: 1, focus: [0.5, 0.5], whole: false, words: `Place ${n}`, small: `${n} Dec`, join: 'whip', ...more });
@@ -88,6 +88,53 @@ test('a plan that can’t be made is refused, in words', () => {
   bad({ words: 'a <b>' }, /character/);
   no({ shots: Array.from({ length: 9 }, () => shot(1, { secs: 5 })) }, /seconds long/);
   assert.throws(() => readPlan(null, media));
+});
+
+const ALL = { x: 0, y: 0, w: 1, h: 1 };
+const flight = (from: number, to: number): Flight => ({ video: `/video/flights/t/0${from}.mp4`, from: media[from - 1].src, fromPart: ALL, to: media[to - 1].src, toPart: { ...ALL, w: 0.9 } });
+const flown = () => plan({ shots: [shot(1), shot(2, { join: 'fly', flight: flight(1, 2) }), shot(3, { join: 'cut' }), shot(4)] });
+
+test('a flight takes its own time between two shots, and each photo is seen for the start and the end of it', () => {
+  const p = flown();
+  const line = timeline(p);
+  near(line[0].end, 1); near(line[0].gone, 1 + FLY_SHARED);
+  near(line[1].seen, 1 + FLY_SECS - FLY_SHARED); near(line[1].start, 1 + FLY_SECS); near(line[1].end, 2 + FLY_SECS);
+  near(reelSecs(p), 4 + FLY_SECS + JOIN_SECS + LOOP_SECS);
+  let last = 0;
+  for (let t = 0.02; t < reelSecs(p); t += 1 / 30) {
+    const f = frameAt(p, t);
+    assert.equal(f.join === 'fly', t > 1 && t < 1 + FLY_SECS, `at ${t}`);
+    if (f.join === 'fly') { assert.deepEqual([f.a.shot, f.b!.shot], [0, 1]); near(f.mix, (t - 1) / FLY_SECS); }
+    for (const m of [f.a, f.b]) if (m) assert.ok(m.along >= 0 && m.along <= 1 && m.secs >= 0, JSON.stringify(f));
+    assert.ok(f.a.shot >= last);
+    last = f.a.shot;
+  }
+  // Nothing jumps where the flight hands over to the photo it came to.
+  near(frameAt(p, line[1].start - 1e-7).b!.secs, frameAt(p, line[1].start + 1e-7).a.secs);
+  assert.equal(frameAt(p, 1 + FLY_SECS / 2).words, null);
+});
+
+test('a flight is only from its own first photo to its second, with neither a video or shown whole', () => {
+  const [one, two] = [shot(1), shot(2)];
+  const all = [flight(1, 2)];
+  assert.equal(flightInto(one, two, all), all[0]);
+  assert.equal(flightInto(two, one, all), undefined);
+  assert.equal(flightInto(undefined, two, all), undefined);
+  assert.equal(flightInto(one, shot(3), all), undefined);
+  for (const more of [{ whole: true }, { video: '/video/t/e/01-a.mp4', from: 0 }]) {
+    assert.equal(flightInto({ ...one, ...more }, two, all), undefined);
+    assert.equal(flightInto(one, { ...two, ...more }, all), undefined);
+  }
+});
+
+test('which flight a shot comes in with is looked up, whatever is sent', () => {
+  const sent = flown();
+  sent.shots[1].flight = { ...flight(1, 2), video: '/video/somewhere/else.mp4', extra: 1 } as Flight;
+  assert.deepEqual(readPlan(sent, media, [flight(1, 2)]), flown());
+  assert.throws(() => readPlan(sent, media), /Shot 2 has no flight to it/);
+  assert.throws(() => readPlan(sent, media, [flight(2, 3)]), /Shot 2 has no flight to it/);
+  assert.equal('flight' in readPlan({ ...sent, shots: sent.shots.map((s) => ({ ...s, join: 'melt' })) }, media, [flight(1, 2)]).shots[1], false);
+  assert.throws(() => readPlan(plan({ shots: [shot(1, { join: 'fly' }), shot(2), shot(3)] }), media, [flight(1, 2)]), /Shot 1 has no flight/);
 });
 
 test('a video starts no later than lets it run for as long as its shot is seen', () => {

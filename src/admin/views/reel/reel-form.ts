@@ -4,10 +4,11 @@
  * What a plan is, and what the site takes, is ../../reel.ts.
  */
 import {
-  JOINS, LIMITS, LOOKS, SHAPES, readPlan, reelSecs, timeline,
-  type Join, type Look, type ReelMedia, type ReelPlan, type Shape, type Shot,
+  JOINS, LIMITS, LOOKS, SHAPES, flightInto, readPlan, reelSecs, timeline,
+  type Flight, type Join, type Look, type Part, type ReelMedia, type ReelPlan, type Shape, type Shot,
 } from '../../reel.ts';
 import type { Change } from '../editor/diff.ts';
+import { inView, out, pointIn } from './framing.ts';
 
 /** How many shots a suggestion has, when the trip has the photos for it. */
 export const SHOTS = 10;
@@ -55,9 +56,38 @@ const tidy = (p: ReelPlan): ReelPlan => ({
 /** One text for one plan, whatever order its parts were written in: what two are compared by. */
 export const planKey = (p: ReelPlan): string => {
   const t = tidy(p);
-  return JSON.stringify([t.title, t.look, t.shots.map((s) => [s.src, s.video ?? '', s.from ?? 0, s.secs, s.focus, s.whole, s.words, s.small, s.look ?? '', s.join])]);
+  return JSON.stringify([t.title, t.look, t.shots.map((s) => [s.src, s.video ?? '', s.from ?? 0, s.secs, s.focus, s.whole, s.words, s.small, s.look ?? '', s.join, s.flight?.video ?? ''])]);
 };
 export const same = (a: ReelPlan, b: ReelPlan) => planKey(a) === planKey(b);
+
+/* ---- flights ------------------------------------------------------------------------------ */
+
+const flightsIn = (plan: ReelPlan): Flight[] => plan.shots.flatMap((s) => s.flight ?? []);
+
+/**
+ * The plan with a flight wherever a shot flies in. One that can't any more, because the shot before
+ * it is another now, or either has become a video or is shown whole, melts in instead. Every change
+ * to a plan comes through here, and a plan with nothing to put right comes back as it is.
+ */
+export function settle(plan: ReelPlan, flights: readonly Flight[]): ReelPlan {
+  const shots = plan.shots.map((s, i): Shot => {
+    const flight = s.join === 'fly' ? flightInto(plan.shots[i - 1], s, flights) : undefined;
+    if (flight ? JSON.stringify(s.flight) === JSON.stringify(flight) : s.join !== 'fly' && !s.flight) return s;
+    const { flight: _, ...rest } = s;
+    return flight ? { ...rest, flight } : { ...rest, join: s.join === 'fly' ? 'melt' : s.join };
+  });
+  return shots.every((s, i) => s === plan.shots[i]) ? plan : { ...plan, shots };
+}
+
+/** What to say when a change has cost the reel a flight: it isn't what was asked for, so it isn't left to be found out. */
+export function grounded(was: ReelPlan, now: ReelPlan): string {
+  const lost = flightsIn(was).length - flightsIn(now).length;
+  if (lost < 1) return '';
+  return `${lost > 1 ? `${lost} flights are` : 'A flight is'} out: it takes its two photos side by side, each filling the screen.`;
+}
+
+/** The part of its photo a shot keeps to beside a flight, which shows no more of it than that; null for any other. */
+export const flownPart = (plan: ReelPlan, at: number): Part | null => plan.shots[at].flight?.toPart ?? plan.shots[at + 1]?.flight?.fromPart ?? null;
 
 /* ---- the trip's photos, by where they are ------------------------------------------------- */
 
@@ -133,10 +163,38 @@ function choose(media: readonly ReelMedia[], want: number, hero: string | null |
     }
     for (const g of groups) taken.push(...pick(g.items, g.take, hero));
   }
-  // In the trip's own order. A picture or a post goes in on its day; one with no day goes last.
+  return taken.sort(tripOrder(media));
+}
+
+/** The trip's own order. A picture or a post goes in on its day; one with no day goes last. */
+function tripOrder(media: readonly ReelMedia[]): (a: ReelMedia, b: ReelMedia) => number {
   const place = new Map(media.map((m, i) => [m, i]));
   const day = (m: ReelMedia) => m.day || '9999';
-  return taken.sort((a, b) => (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : place.get(a)! - place.get(b)!));
+  return (a, b) => (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : place.get(a)! - place.get(b)!);
+}
+
+/**
+ * What was chosen, with the two photos of every flight in it, side by side. They take the places of
+ * what was chosen from the same entries, and of anything between them, and there are no more in the end.
+ */
+function withFlights(chosen: readonly ReelMedia[], media: readonly ReelMedia[], flights: readonly Flight[], hero: string | null | undefined): ReelMedia[] {
+  const order = tripOrder(media);
+  const flown = new Set<ReelMedia>();
+  let list = [...chosen];
+  for (const f of flights) {
+    const [from, to] = [f.from, f.to].map((src) => media.find((m) => m.src === src && !m.video));
+    if (!from || !to || order(from, to) >= 0) continue; // one that goes back in time is there to be chosen, not suggested
+    if ([...flown].some((m) => order(from, m) < 0 && order(m, to) < 0)) continue; // it would part the photos of another
+    flown.add(from).add(to);
+    const inTheWay = (m: ReelMedia) => (order(from, m) < 0 && order(m, to) < 0) || (m.src !== hero && (m.from === from.from || m.from === to.from) && !['pictures', 'instagram'].includes(m.from));
+    list = [...list.filter((m) => !flown.has(m) && !inTheWay(m)), ...flown].sort(order);
+  }
+  while (list.length > chosen.length) {
+    const spare = list.findLastIndex((m) => !flown.has(m) && m.src !== hero);
+    if (spare < 0) break;
+    list.splice(spare, 1);
+  }
+  return list;
 }
 
 /** `n` photos from one entry. The trip's hero is always one of them: somebody chose that by hand. */
@@ -150,19 +208,20 @@ function pick(items: readonly ReelMedia[], n: number, hero: string | null | unde
 }
 
 /** The reel a trip starts with. With fewer than three photos it is too short to save: the page says so instead. */
-export function suggest(media: readonly ReelMedia[], trip: { title: string; hero?: string | null }): ReelPlan {
+export function suggest(media: readonly ReelMedia[], trip: { title: string; hero?: string | null }, flights: readonly Flight[] = []): ReelPlan {
   const seen = new Set<string>();
   const once = media.filter((m) => !seen.has(m.src) && seen.add(m.src));
   // Something moving catches the eye first.
   const lead = once.find((m) => m.video);
   const rest = once.filter((m) => m !== lead);
-  const chosen = [...(lead ? [lead] : []), ...choose(rest, SHOTS - (lead ? 1 : 0), trip.hero)];
+  const chosen = [...(lead ? [lead] : []), ...withFlights(choose(rest, SHOTS - (lead ? 1 : 0), trip.hero), once, flights, trip.hero)];
   const shots = chosen.map((m, i) => shotOf(m, TURNS[i % TURNS.length], ENDS));
-  const plan: ReelPlan = { title: shorten(trip.title, LIMITS.title), look: FIRST_LOOK, shots };
+  shots.forEach((s, i) => { if (flightInto(shots[i - 1], s, flights)) s.join = 'fly'; });
+  const plan = settle({ title: shorten(trip.title, LIMITS.title), look: FIRST_LOOK, shots }, flights);
   // The shots between the ends share what is left of the time, but none is too quick to see or stands too long.
   if (shots.length > 2) {
     const each = Math.min(3, Math.max(1.2, ENDS - (reelSecs(plan) - ABOUT) / (shots.length - 2)));
-    shots.forEach((s, i) => { if (i && i < shots.length - 1) s.secs = Math.round(each * 10) / 10; });
+    plan.shots.forEach((s, i) => { if (i && i < shots.length - 1) s.secs = Math.round(each * 10) / 10; });
   }
   return plan;
 }
@@ -250,7 +309,7 @@ export function problems(plan: ReelPlan, media: readonly ReelMedia[]): Problem[]
   }
   // The server's own check, last: whatever it would say no to is said here first.
   if (!out.length) {
-    try { readPlan(plan, media); } catch (e) { out.push({ at: 'reel', text: `This can’t be saved yet: ${(e as Error).message}.` }); }
+    try { readPlan(plan, media, flightsIn(plan)); } catch (e) { out.push({ at: 'reel', text: `This can’t be saved yet: ${(e as Error).message}.` }); }
   }
   return out;
 }
@@ -301,12 +360,13 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 
 /**
  * The plan in a reel's file, or null when it isn't one. A shot whose photo has left the trip is
- * no reason to refuse to open it: the page shows which, and a save waits until it is changed.
+ * no reason to refuse to open it: the page shows which, and a save waits until it is changed. Nor
+ * is a flight there isn't any more: that shot melts in.
  */
-export function readSaved(raw: unknown): ReelPlan | null {
+export function readSaved(raw: unknown, flights: readonly Flight[] = []): ReelPlan | null {
   if (!isObject(raw) || !Array.isArray(raw.shots) || !raw.shots.every(isObject)) return null;
   try {
-    return readPlan(raw, raw.shots.map((s) => ({ src: String(s.src), ...(s.video == null ? {} : { video: String(s.video) }) })));
+    return readPlan(settle(raw as unknown as ReelPlan, flights), raw.shots.map((s) => ({ src: String(s.src), ...(s.video == null ? {} : { video: String(s.video) }) })), flights);
   } catch { return null; }
 }
 
@@ -318,7 +378,7 @@ export interface Draft {
 }
 export const draftText = (version: string | null, plan: ReelPlan) => JSON.stringify({ version, plan } satisfies Draft);
 /** Read back as it was left: words half-typed, or a reel still too long, are no reason to lose it. */
-export function readDraft(text: string | null): Draft | null {
+export function readDraft(text: string | null, flights: readonly Flight[] = []): Draft | null {
   let raw: unknown;
   try { raw = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(raw) || !isObject(raw.plan) || !(raw.version === null || typeof raw.version === 'string')) return null;
@@ -328,7 +388,7 @@ export function readDraft(text: string | null): Draft | null {
   // Everything else about each shot has to be what a shot has: asked of three of it, with no words, so that nothing else is in question.
   const fits = (s: object) => readSaved({ ...plan, title: '', shots: Array(LIMITS.shots.min).fill({ ...s, words: '', small: '' }) });
   if (!plan.shots.every(fits)) return null;
-  return { version, plan: plan as unknown as ReelPlan };
+  return { version, plan: settle(plan as unknown as ReelPlan, flights) };
 }
 
 /* ---- playing it ---------------------------------------------------------------------------- */
@@ -336,7 +396,7 @@ export function readDraft(text: string | null): Draft | null {
 /** The plan without the shots whose photo has gone, and which shot each of what is left is. */
 export function playable(plan: ReelPlan, media: readonly ReelMedia[]): { plan: ReelPlan; shots: number[] } {
   const shots = plan.shots.flatMap((s, i) => (mediaOf(s, media) ? [i] : []));
-  return { plan: shots.length === plan.shots.length ? plan : withShots(plan, shots.map((i) => plan.shots[i])), shots };
+  return { plan: shots.length === plan.shots.length ? plan : settle(withShots(plan, shots.map((i) => plan.shots[i])), flightsIn(plan)), shots };
 }
 
 /** The moment a shot is shown at while it is worked on: its own middle, where its words are out. */
@@ -345,11 +405,11 @@ export function stillAt(plan: ReelPlan, shot: number): number {
   return (start + end) / 2;
 }
 
-/** The part of a photo that a screen of `shape` shows about the point to keep in view, as shares of the photo. `ratio` is its width over its height. */
-export function cropOf(ratio: number, shape: Shape, focus: readonly [number, number]): { x: number; y: number; w: number; h: number } {
-  const screen = SHAPES[shape].w / SHAPES[shape].h;
-  const w = Math.min(1, screen / ratio);
-  const h = Math.min(1, ratio / screen);
-  const hold = (point: number, size: number) => Math.min(1 - size, Math.max(0, point - size / 2));
-  return { x: hold(focus[0], w), y: hold(focus[1], h), w, h };
+/**
+ * The part of a photo that a screen of `shape` shows about the point to keep in view, as shares of the
+ * photo. `ratio` is its width over its height, and `part` all of it there is to show (`flownPart`).
+ */
+export function cropOf(ratio: number, shape: Shape, focus: readonly [number, number], part: Part | null = null): Part {
+  const piece = part ?? { x: 0, y: 0, w: 1, h: 1 };
+  return out(inView({ w: ratio * piece.w, h: piece.h }, SHAPES[shape], pointIn(focus, piece), 1), piece);
 }

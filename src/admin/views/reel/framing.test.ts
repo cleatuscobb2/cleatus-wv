@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES } from '../../reel.ts';
-import { CLOSEST, WHOLE_FILLS, closeAt, drift, inView, pieceNeeded, pointDown, sameShape, sizeFor, wholeAt, within, wordsGoHigh, type Box } from './framing.ts';
+import { CLOSEST, WHOLE_FILLS, closeAt, drift, inView, mixedBox, out, pieceNeeded, pointDown, pointIn, seen, sameShape, sizeFor, wholeAt, within, wordsGoHigh, type Box } from './framing.ts';
 
 const near = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const { tall, wide } = SHAPES;
@@ -70,6 +70,29 @@ test('a picture shown whole is never cut, keeps its shape, and sits above the wo
   near(film.h, tall.h * WHOLE_FILLS); near(film.y, tall.h - film.y - film.h);
   assert.ok(sameShape({ w: 3000, h: 4000 }, tall) && !sameShape({ w: 720, h: 1280 }, tall));
   assert.ok(sameShape({ w: 1280, h: 720 }, wide) && sameShape({ w: 2500, h: 1406 }, wide) && !sameShape(upright, wide) && !sameShape({ w: 1500, h: 1000 }, wide));
+});
+
+test('a piece of a picture, and a point in it, are the same place either way about', () => {
+  const piece = { x: 0.1, y: 0.2, w: 0.5, h: 0.6 };
+  const part = { x: 0.2, y: 0.1, w: 0.4, h: 0.5 };
+  const back = within(out(part, piece), piece);
+  for (const k of ['x', 'y', 'w', 'h'] as const) near(back[k], part[k]);
+  assert.deepEqual(pointIn([0.1, 0.8], piece).map((n) => Math.round(n * 1e6) / 1e6), [0, 1]);
+  assert.deepEqual(pointIn([0, 1], piece), [0, 1], 'one outside it is at its edge');
+  assert.deepEqual([mixedBox(piece, part, 0), mixedBox(piece, part, 1)], [piece, part]);
+});
+
+test('all a shot can show between two flights is in the piece that is kept of its photo', () => {
+  const parts: [Box, Box] = [{ x: 0, y: 0, w: 0.98, h: 0.8 }, { x: 0.02, y: 0.1, w: 0.95, h: 0.9 }];
+  for (const screen of [tall, wide]) for (const pic of [land, upright]) for (const x of [0.1, 0.5, 0.95]) {
+    const { piece } = pieceNeeded(pic, screen, [x, 0.4], parts);
+    for (const t of [0, 0.3, 0.7, 1]) for (const close of [1, 1.1]) {
+      const view = seen(pic, screen, [x, 0.4], close, parts, t);
+      assert.ok(holds(piece, view), JSON.stringify([screen, pic, x, t, close, piece, view]));
+      near((view.w * pic.w) / (view.h * pic.h), screen.w / screen.h);
+      if (t === 0 || t === 1) assert.ok(holds(parts[t], view));
+    }
+  }
 });
 
 /** The shapes photographs and videos come in, and one odd long one of each. */

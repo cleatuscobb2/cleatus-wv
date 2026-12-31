@@ -402,6 +402,12 @@ these are the rules the page keeps (`src/components/TripReel.astro`).
   and nothing moves until **Play** is pressed, and a phone that won't start a video by itself
   shows the same still and the same button.
 - **Silent.** A cut with a sound track is refused when it is saved.
+- **What AI made is said to be AI's.** A shot can come in with a flight: three seconds of the
+  camera going from one photo to the next over land that AI made up. Only between landscapes,
+  never people, and one or two in a reel, so that it stays the trip. The page says under the reel
+  "The flights between our photos were made with AI." in words that can be read out, and the
+  build fails if a reel has a flight and its page doesn't say so. A flight starts and ends lying
+  exactly over the two real photos, and wears the reel's filter as they do.
 - **The words are pictures**, so nothing depends on them: the trip's heading, dates and
   summary are on the page as they always were.
 - **Never a broken page, or a hidden photo.** A reel shows only when both videos and both

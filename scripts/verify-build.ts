@@ -19,7 +19,7 @@
  *     there, and the video's address is only named, so nobody pays for it before the page is up
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { closureOf, hasReact, jsRefs, staticImports } from '../src/admin/public-bundle.ts';
 import { FIXTURE_MARKER } from '../src/admin/analytics/dev/fixture.ts';
@@ -29,6 +29,9 @@ const OUT = '.vercel/output';
 const STATIC = join(OUT, 'static');
 const problems: string[] = []; // the admin reaching the static files
 const bundle: string[] = []; // React or the dev fixture reaching what public pages load
+/** The trips whose reel has a flight in it: their pages have to say that AI made it. */
+const REELS = 'src/content/reels';
+const flown = new Set((existsSync(REELS) ? readdirSync(REELS) : []).filter((f) => f.endsWith('.json') && /"join":\s*"fly"/.test(readFileSync(join(REELS, f), 'utf8'))).map((f) => f.slice(0, -5)));
 const reels: string[] = []; // a trip's reel that would hold up its page, or isn't all there
 
 if (!existsSync(STATIC)) {
@@ -73,7 +76,7 @@ const htmlFiles = walk(STATIC).filter((f) => f.endsWith('.html'));
 for (const f of htmlFiles) {
   const html = readFileSync(f, 'utf8');
   if (html.includes('x-cleatus-admin')) problems.push(`${f} contains admin markup`);
-  for (const p of reelProblems(html, (path) => existsSync(join(STATIC, path)))) reels.push(`${f} ${p}`);
+  for (const p of reelProblems(html, (path) => existsSync(join(STATIC, path)), flown.has(relative(STATIC, dirname(f))))) reels.push(`${f} ${p}`);
   // A drawing worked out from no data is megabytes of "NaN" that every reader downloads and nobody sees.
   if (/\b(?:d|points|cx|cy|x|y|transform)="[^"]*NaN/.test(html)) problems.push(`${f} has a drawing with NaN in it`);
   // Attributes only: the Edit button's own script names /admin, and is meant to.

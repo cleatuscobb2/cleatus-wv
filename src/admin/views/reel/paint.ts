@@ -22,7 +22,8 @@ export interface Laid { texture: WebGLTexture; at: Box; shown: number }
 export interface Painting {
   a: Layer;
   b?: Layer | null;
-  join?: Join | 'loop' | null;
+  /** A flight is painted as what it is made of: a picture by itself, or two in a plain fade (stage.ts). */
+  join?: Exclude<Join, 'fly'> | 'loop' | null;
   mix?: number;
   words?: Laid | null;
   /** Which of the grain's few patterns. */

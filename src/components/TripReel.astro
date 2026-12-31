@@ -16,13 +16,15 @@
  *   - A screen much wider than it is tall (8/5 and up) would lose more than an eighth or so of every
  *     picture. There the whole film is shown, with the dark either side of it.
  *   - What does have to go goes mostly from the top (85%): the words are near the bottom.
- *   - Both are a dot larger than the film, which seldom comes out at a whole number of them:
+ *   - A reel with a flight in it says under it that AI made that. It is no part of the film, whose
+ *     words are pictures: this is there to be read, and to be read out.
+ *   - The still and the video are a dot larger than the film, which seldom comes out at a whole number of them:
  *     without it a hair of the still shows along the video's edge.
  */
 import type { ShownReel } from '../lib/reel.ts';
 
 interface Props { reel: ShownReel }
-const { tall, wide } = Astro.props.reel;
+const { tall, wide, flown } = Astro.props.reel;
 /** Phones held upright. The script asks the same question, so the still and the video are always the same cut. */
 const upright = '(max-width: 699.98px) and (orientation: portrait)';
 ---
@@ -47,6 +49,7 @@ const upright = '(max-width: 699.98px) and (orientation: portrait)';
   }
   .reel__play:hover { background: var(--color-ink); }
   .reel__play[hidden] { display: none; }
+  .reel__made { margin: 0; padding: 0.5rem 1rem; color: var(--color-snow); font-size: 0.8125rem; text-align: center; }
   @media print { .reel__play { display: none; } }
 </style>
 
@@ -58,6 +61,7 @@ const upright = '(max-width: 699.98px) and (orientation: portrait)';
     </picture>
     <button type="button" class="ui reel__play" hidden><span aria-hidden="true"></span> <span></span></button>
   </div>
+  {flown && <p class="ui reel__made">The flights between our photos were made with AI.</p>}
 </div>
 
 <script>

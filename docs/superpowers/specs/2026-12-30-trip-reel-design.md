@@ -83,6 +83,21 @@ Opened from a "Trip reel" panel in the trip editor. Top to bottom:
 - What comes back is encoded again in the browser like any other video.
 - The trip page says, in small words, that some moves between places were made with AI.
 
+### As built (30 December 2026)
+
+Two clips were tried first and Andy said yes to the look ("flights": fast, clear air, one unbroken
+shot). What changed from the plan above:
+
+- **A clip is bought and fitted on the laptop**, not in the admin (`scripts/flight/README.md`). There
+  is no button that spends money, so no daily limit either: each one is asked about first.
+- A trip's flights are listed in `src/content/flights/<trip>.json`: the video, its two photos, and the
+  part of each photo that the clip starts and ends on. The videos are kept in parts like the site's others.
+- The reel maker offers **Fly** as a fifth way for a shot to come in, only where there is a flight from
+  the photo before to that one. A change that parts the two photos melts instead, and says so. A new
+  reel starts with the trip's flights in it.
+- A flight is three seconds, its own time between the shots. It is laid over the real photos at both
+  ends, in both cuts, and a save takes the flight from the site's list, never from the page.
+
 ## Knowing whether it helped
 
 The admin's analytics already counts, for each page, how many visitors who landed there left

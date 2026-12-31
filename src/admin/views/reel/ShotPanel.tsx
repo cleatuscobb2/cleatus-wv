@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, KeyboardEvent, PointerEvent, Ref } from 'react';
-import { JOINS, LIMITS, latestStart, type Join, type ReelMedia, type Shape, type Shot } from '../../reel.ts';
+import { JOINS, LIMITS, latestStart, type Join, type Part, type ReelMedia, type Shape, type Shot } from '../../reel.ts';
 import { Button, Check, Field, Panel, Segmented, TextButton, TextInput } from '../../ui/index.ts';
 import { clock } from '../../video-rules.ts';
 import { cropOf, type Problem } from './reel-form.ts';
@@ -18,11 +18,13 @@ const percent = (n: number) => Math.round(n * 100);
  * A tap sets the point. For the keyboard it is two sliders laid over the photo, unseen: the arrows
  * move the point both ways from either, and a screen reader hears each as what it is.
  */
-function FocusPad({ shot, from, shape, onFocus, onLength }: {
+function FocusPad({ shot, from, shape, part, onFocus, onLength }: {
   shot: Shot;
   /** The second of its video the shot starts from: the video stands there. */
   from: number;
   shape: Shape;
+  /** The part of the photo there is to show, beside a flight. */
+  part: Part | null;
   onFocus(focus: [number, number]): void;
   /** How long the video is, once that is known. */
   onLength(secs: number): void;
@@ -45,7 +47,7 @@ function FocusPad({ shot, from, shape, onFocus, onLength }: {
     onFocus([share(clamp(x + dx * 0.04)), share(clamp(y + dy * 0.04))]);
   }
 
-  const crop = ratio && !shot.whole ? cropOf(ratio, shape, shot.focus) : null;
+  const crop = ratio && !shot.whole ? cropOf(ratio, shape, shot.focus, part) : null;
   return (
     <div
       ref={box} className="re-pad" role="group" aria-labelledby="re-pad-l" aria-describedby="re-pad-h" onClick={put} onKeyDown={arrows}
@@ -98,7 +100,7 @@ function Slide({ label, reading, said, onValue, onDone, ...range }: {
 }
 
 export function ShotPanel({
-  shot, media, at, count, shape, seen, titled, canRemove, found, earlier, later,
+  shot, media, at, count, shape, seen, canFly, part, titled, canRemove, found, earlier, later,
   onChange, onPlay, onJoin, onMove, onSwap, onRemove, onTitle,
 }: {
   shot: Shot;
@@ -110,6 +112,10 @@ export function ShotPanel({
   shape: Shape;
   /** How many seconds of it are seen, the joins either side with them. */
   seen: number;
+  /** There is an AI flight to it from the shot before. */
+  canFly: boolean;
+  /** The part of its photo it keeps to beside a flight; null for the whole of it. */
+  part: Part | null;
   /** The trip's title is over it instead of its own words. */
   titled: boolean;
   canRemove: boolean;
@@ -153,7 +159,7 @@ export function ShotPanel({
           <div className="re-shot__pic">
             <span className="ad-label" id="re-pad-l">Tap what should stay in view</span>
             <p className="ad-hint re-shot__hint" id="re-pad-h">The words keep clear of it.</p>
-            <FocusPad key={shot.video ?? shot.src} shot={shot} from={start} shape={shape} onFocus={(focus) => onChange({ focus })} onLength={(secs) => setLength({ video: shot.video!, secs })} />
+            <FocusPad key={shot.video ?? shot.src} shot={shot} from={start} shape={shape} part={part} onFocus={(focus) => onChange({ focus })} onLength={(secs) => setLength({ video: shot.video!, secs })} />
             <Check label={`Show the whole ${what}`} checked={shot.whole} onChange={(e) => onChange({ whole: e.target.checked })} />
             {shot.whole ? <p className="ad-hint re-shot__hint">Where its shape isn’t the screen’s, it stands on a soft copy of itself.</p> : null}
             {shot.video ? (
@@ -189,7 +195,11 @@ export function ShotPanel({
             <div className="ad-field">
               <span className="ad-label">How it comes in</span>
               {at ? (
-                <Segmented label="How it comes in" choices={JOINS} value={shot.join} onChange={onJoin} />
+                <>
+                  <Segmented label="How it comes in" choices={JOINS.filter((j) => j.value !== 'fly' || canFly)} value={shot.join} onChange={onJoin} />
+                  {shot.join === 'fly' ? <p className="ad-hint">AI made this flight from the two photos. The trip’s page says so, under the reel.</p>
+                    : canFly ? <p className="ad-hint">There is an AI flight from the photo before to this one: choose Fly.</p> : null}
+                </>
               ) : <p className="ad-hint re-first">The reel comes round to its first shot with a fade.</p>}
             </div>
           </div>

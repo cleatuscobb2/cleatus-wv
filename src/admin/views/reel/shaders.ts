@@ -41,7 +41,7 @@ export function between(a: Finish, b: Finish, mix: number): Finish {
 export const LOOK_NUMBER: Record<Look, number> = {
   'as-shot': 0, 'warm-film': 1, 'faded-print': 2, 'neon-night': 3, 'mountain-air': 4, camcorder: 5, 'black-and-white': 6,
 };
-export const JOIN_NUMBER: Record<Join | 'loop', number> = { cut: 0, whip: 1, zoom: 2, melt: 3, loop: 0 };
+export const JOIN_NUMBER: Record<Exclude<Join, 'fly'> | 'loop', number> = { cut: 0, whip: 1, zoom: 2, melt: 3, loop: 0 };
 
 /** One triangle that covers the screen. `at` is 0 to 1 across and down; everything is kept top row first until the last step. */
 export const COVER = `#version 300 es

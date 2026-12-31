@@ -10,7 +10,7 @@
  * the page, or a tab that is closed, brings it back; finished cuts are kept until they are published, or the plan changes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LIMITS, timeline, type Join, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
+import { LIMITS, flightInto, timeline, type Flight, type Join, type ReelMedia, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { Button, Dialog, Field, LinkButton, Page, Panel, Status, TextButton, TextInput } from '../../ui/index.ts';
 import { stayAwake } from '../editor/awake.ts';
 import { EditorFoot, useLeaveWarning } from '../editor/index.ts';
@@ -20,8 +20,8 @@ import { Filters } from './Filters.tsx';
 import { Picker } from './Picker.tsx';
 import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
 import {
-  addShot, canAdd, canRemove, changeShot, draftText, footLine, lookLabel, mediaOf, moveShot, planKey, playable, problems, putBackShot, readDraft, removeShot,
-  reviewChanges, same, stillAt, suggest, swapShot, wholeSecs,
+  addShot, canAdd, canRemove, changeShot, draftText, flownPart, footLine, grounded, lookLabel, mediaOf, moveShot, planKey, playable, problems, putBackShot, readDraft,
+  removeShot, reviewChanges, same, settle, stillAt, suggest, swapShot, wholeSecs,
 } from './reel-form.ts';
 import { Saving, type Phase } from './Saving.tsx';
 import { Screen, type Run } from './Screen.tsx';
@@ -35,6 +35,8 @@ export interface ReelEditorProps {
   trip: ReelTrip;
   /** Every photo and video a shot can be made from. */
   media: ReelMedia[];
+  /** The AI flights there are between two of its photos. */
+  flights: Flight[];
   /** The plan of the reel on the site; null when there is none, or its file can't be read. */
   saved: ReelPlan | null;
   /** The file's version when the page was made; null when there is no file. The server refuses a save made over a newer one. */
@@ -63,7 +65,7 @@ export function NoReel({ trip, count }: { trip: ReelTrip; count: number }) {
   );
 }
 
-export default function ReelEditor({ hosted, trip, media, saved, version: firstVersion }: ReelEditorProps) {
+export default function ReelEditor({ hosted, trip, media, flights, saved, version: firstVersion }: ReelEditorProps) {
   /** The plan as the site has it; null when it has none. */
   const [orig, setOrig] = useState(saved);
   const version = useRef(firstVersion);
@@ -71,7 +73,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const base = useRef(firstVersion);
   /** The reel the page opened with: until it is changed there is nothing to lose. */
   const first = useRef(saved);
-  first.current ??= suggest(media, trip);
+  first.current ??= suggest(media, trip, flights);
   const [plan, setPlan] = useState<ReelPlan>(first.current);
   const [picked, setPicked] = useState<number | null>(null);
   const [shape, setShape] = useState<Shape>('tall');
@@ -129,7 +131,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     // A title typed before the page's script came is on the screen already: take it.
     const typed = titleBox.current?.value;
     let from: ReelPlan = typed != null && typed !== first.current!.title ? { ...first.current!, title: typed } : first.current!;
-    const draft = readDraft(drafts.read());
+    const draft = readDraft(drafts.read(), flights);
     if (draft && !same(draft.plan, first.current!)) {
       from = readBack.current = draft.plan;
       base.current = draft.version;
@@ -170,9 +172,10 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
     const played = playable(p, media);
     const i = played.shots.indexOf(shot);
     if (i < 0) return;
-    const { seen, end } = timeline(played.plan)[i];
+    const line = timeline(played.plan);
     setAt(stillAt(played.plan, i));
-    setRun({ from: Math.max(0, seen - lead), until: end });
+    // From where the one before it ends: a flight begins well before the photo it brings is seen.
+    setRun({ from: Math.max(0, (line[i - 1]?.end ?? 0) - lead), until: line[i].end });
   }
   /** From the start, unless they asked their device for less motion: then it stands at its first frame until Play. */
   function playAll() {
@@ -201,44 +204,46 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
 
   function change(part: Partial<Shot>) {
     if (picked === null) return;
-    const next = changeShot(plan, picked, part);
+    const next = settle(changeShot(plan, picked, part), flights);
     setPlan(next);
     standAt(next, picked);
+    const lost = grounded(plan, next);
+    if (lost) setSaid({ text: lost });
   }
   function join(how: Join) {
     if (picked === null) return;
-    const next = changeShot(plan, picked, { join: how });
+    const next = settle(changeShot(plan, picked, { join: how }), flights);
     setPlan(next);
     playShot(next, picked, 0.7); // from a little before, so the join itself is seen
   }
   function move(by: -1 | 1) {
     if (picked === null) return;
     const to = picked + by;
-    const next = moveShot(plan, picked, to);
+    const next = settle(moveShot(plan, picked, to), flights);
     if (next === plan) return;
     setPlan(next);
     setPicked(to);
     standAt(next, to);
-    setSaid({ text: `Now shot ${to + 1} of ${next.shots.length}.` });
+    setSaid({ text: `Now shot ${to + 1} of ${next.shots.length}. ${grounded(plan, next)}` });
     // The button just pressed stops working at either end, and would drop the keyboard: it goes to the other.
     if (to === 0) later.current?.focus(); else if (to === next.shots.length - 1) earlier.current?.focus();
   }
   function remove() {
     if (picked === null) return;
-    const next = removeShot(plan, picked);
+    const next = settle(removeShot(plan, picked), flights);
     if (next === plan) return;
     const i = Math.min(picked, next.shots.length - 1);
     setPlan(next);
     setPicked(i);
     standAt(next, i);
-    setSaid({ text: `Shot ${picked + 1} is out.`, removed: true });
+    setSaid({ text: `Shot ${picked + 1} is out. ${grounded(plan, next)}`, removed: true });
     setOut((o) => [...o, { shot: plan.shots[picked], at: picked }]);
     toShot.current = i;
   }
   function putBack(was: { shot: Shot; at: number }) {
     setOut((o) => o.filter((x) => x !== was));
     const at = Math.min(was.at, plan.shots.length);
-    const next = putBackShot(plan, at, was.shot);
+    const next = settle(putBackShot(plan, at, was.shot), flights);
     if (next === plan) return;
     setPlan(next);
     setPicked(at);
@@ -255,15 +260,15 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
   const take = useCallback((m: ReelMedia) => {
     const what = choosing?.for;
     if (what === undefined) return;
-    const next = what === 'new' ? addShot(plan, m) : swapShot(plan, what, m, media);
+    const next = settle(what === 'new' ? addShot(plan, m) : swapShot(plan, what, m, media), flights);
     const i = what === 'new' ? next.shots.length - 1 : what;
     setPlan(next);
     setPicked(i);
     standAt(next, i);
-    setSaid({ text: what === 'new' ? `Added as shot ${i + 1}. Move it with Earlier.` : '' });
+    setSaid({ text: what === 'new' ? `Added as shot ${i + 1}. Move it with Earlier.` : grounded(plan, next) });
     if (!canAdd(next)) toShot.current = i; // "Add a shot" has gone, and the keyboard was on it
     setChoosing(null);
-  }, [choosing, plan, media]); // eslint-disable-line react-hooks/exhaustive-deps -- standAt reads only these
+  }, [choosing, plan, media, flights]); // eslint-disable-line react-hooks/exhaustive-deps -- standAt reads only these
 
   function startAgain() {
     setDropped({ plan, base: base.current, restored: restored ?? 'same' });
@@ -440,6 +445,7 @@ export default function ReelEditor({ hosted, trip, media, saved, version: firstV
             {shot && picked !== null ? (
               <ShotPanel
                 shot={shot} media={mediaOf(shot, media)} at={picked} count={plan.shots.length} shape={shape} seen={seen}
+                canFly={!!flightInto(plan.shots[picked - 1], shot, flights)} part={flownPart(plan, picked)}
                 titled={!!plan.title.trim() && (picked === 0 || picked === plan.shots.length - 1)}
                 canRemove={canRemove(plan)} found={found.filter((p) => p.at === picked)} earlier={earlier} later={later}
                 onChange={change} onPlay={() => playShot(plan, picked)} onJoin={join} onMove={move} onSwap={() => open({ for: picked })} onRemove={remove} onTitle={toTitle}

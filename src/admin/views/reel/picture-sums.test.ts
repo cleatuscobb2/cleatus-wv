@@ -39,7 +39,8 @@ test('every filter and join of a plan has its drawing', () => {
     assert.ok(value === 'as-shot' || SHOT.includes(`uLook == ${LOOK_NUMBER[value]}`), value);
   }
   assert.equal(new Set(Object.values(LOOK_NUMBER)).size, LOOKS.length);
-  for (const { value } of JOINS) assert.ok(value in JOIN_NUMBER);
+  // A flight is painted from what it is made of, so it has no drawing of its own (stage.ts).
+  for (const { value } of JOINS) assert.equal(value in JOIN_NUMBER, value !== 'fly', value);
   const half = between(FINISH['as-shot'], FINISH.camcorder, 0.5);
   assert.equal(half.split, FINISH.camcorder.split / 2);
   assert.deepEqual(between(FINISH['warm-film'], FINISH.camcorder, 1), FINISH.camcorder);

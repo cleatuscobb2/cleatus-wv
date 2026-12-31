@@ -81,8 +81,10 @@ export function settle(plan: ReelPlan, flights: readonly Flight[]): ReelPlan {
 
 /** What to say when a change has cost the reel a flight: it isn't what was asked for, so it isn't left to be found out. */
 export function grounded(was: ReelPlan, now: ReelPlan): string {
-  const lost = flightsIn(was).length - flightsIn(now).length;
-  if (lost < 1) return '';
+  // One by one, not by how many there are: the same change can win another.
+  const there = flightsIn(now).map((f) => f.video);
+  const lost = flightsIn(was).filter((f) => { const i = there.indexOf(f.video); if (i >= 0) there.splice(i, 1); return i < 0; }).length;
+  if (!lost) return '';
   return `${lost > 1 ? `${lost} flights are out: each` : 'A flight is out: it'} takes its two photos side by side, filling the screen.`;
 }
 
@@ -175,8 +177,10 @@ function tripOrder(media: readonly ReelMedia[]): (a: ReelMedia, b: ReelMedia) =>
 
 /**
  * What was chosen, with the two photos of every flight in it, side by side: nothing from between them
- * stays. There are as many in the end as were chosen. The ones to go for it are from the flights' own
- * entries first, then where the reel is thickest, and never its ends; the ones to come, where it is thinnest.
+ * stays. There are as many in the end as were chosen, or in a small trip a shot or two fewer. The ones to
+ * go for it are from the flights' own entries first, then where the reel is thickest, and never its ends;
+ * the ones to come, where it is thinnest. A flight over the trip's hero, or over most of the trip, is left
+ * out: it is there to be chosen.
  */
 function withFlights(chosen: readonly ReelMedia[], media: readonly ReelMedia[], flights: readonly Flight[], hero: string | null | undefined): ReelMedia[] {
   const place = new Map([...media].sort(tripOrder(media)).map((m, i) => [m, i]));
@@ -184,11 +188,17 @@ function withFlights(chosen: readonly ReelMedia[], media: readonly ReelMedia[], 
   type Pair = readonly [ReelMedia, ReelMedia];
   const between = (m: ReelMedia, [from, to]: Pair) => at(from) < at(m) && at(m) < at(to);
   const pairs: Pair[] = [];
+  const fewest = Math.max(chosen.length - 2, Math.min(LIMITS.shots.min, chosen.length));
+  const star = media.find((m) => m.src === hero);
   for (const f of flights) {
     const [from, to] = [f.from, f.to].map((src) => media.find((m) => m.src === src && !m.video));
     if (!from || !to || at(from) >= at(to)) continue; // one that goes back in time is there to be chosen, not suggested
     const pair: Pair = [from, to];
     if (pairs.some((p) => pair.some((m) => between(m, p)) || p.some((m) => between(m, pair)))) continue; // they can't both have their photos side by side
+    if (star && between(star, pair)) continue;
+    const all = [...pairs, pair];
+    if (media.filter((m) => !all.some((p) => between(m, p))).length < fewest) continue;
+    if (new Set([...all.flat(), ...(star ? [star] : [])]).size > chosen.length) continue; // more flights than there is room for
     pairs.push(pair);
   }
   if (!pairs.length) return [...chosen];
@@ -212,8 +222,7 @@ function withFlights(chosen: readonly ReelMedia[], media: readonly ReelMedia[], 
     list.push(more.reduce((a, b) => (room(b) > room(a) ? b : a)));
     sorted(list);
   }
-  // A flight from the trip's first photo to its last would leave nothing else to show.
-  return list.length < Math.min(LIMITS.shots.min, chosen.length) ? [...chosen] : list;
+  return list;
 }
 
 /** `n` photos from one entry. The trip's hero is always one of them: somebody chose that by hand. */

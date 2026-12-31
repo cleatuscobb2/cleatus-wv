@@ -347,6 +347,14 @@ test('a shot put back brings back the flight to it, and the one from it', () => 
   const apart = settle(changeShot(removeShot(putBackShot(plan, met, { shot: plan.shots[0], at: met }), met), met, { join: 'fly' }), FLIGHTS);
   const parted = settle(putBackShot(apart, met, { shot: plan.shots[0], at: met, next: { ...plan.shots[met], join: 'whip' } }), FLIGHTS);
   assert.match(grounded(apart, parted), /^A flight is out/);
+  // Two flights from one photo: the one coming back is no reason to be silent about the one that goes.
+  const [a, b, c] = DAYS.slice(0, 3).map((m) => m.src);
+  const forked = [between(a, b, 1), between(a, c, 2)];
+  const start = settle({ ...plan, shots: [a, b, c].map((src, i) => ({ ...plan.shots[1], src, whole: false, join: i === 1 ? 'fly' as const : 'melt' as const })) }, forked);
+  const other = settle(changeShot({ ...start, shots: [start.shots[0], start.shots[2]] }, 1, { join: 'fly' }), forked);
+  const both = settle(putBackShot(other, 1, { shot: start.shots[1], at: 1, next: start.shots[2] }), forked);
+  assert.deepEqual([start, other, both].map((p) => p.shots.flatMap((s) => s.flight?.video ?? [])), [[forked[0].video], [forked[1].video], [forked[0].video]]);
+  assert.match(grounded(other, both), /^A flight is out/);
 });
 
 test('the start of a reel keeps its length and its ends whatever the trip, and is never too short to save', () => {
@@ -374,6 +382,24 @@ test('the start of a reel keeps its length and its ends whatever the trip, and i
   assert.equal(trip([10, 10], [[5, 12], [8, 15]]).flown, 1);
   // Between the only photos there are, a flight would be all of it: they are shown as without it.
   assert.equal(trip([5], [[0, 4]]).flown, 0);
+  // Nor over most of a small trip; one that costs it a shot or two is worth it.
+  const most = trip([3, 3, 3, 3], [[1, 10]]);
+  assert.deepEqual([most.shots, most.flown], [most.plain, 0]);
+  const small = trip([2, 2, 2, 2], [[2, 5]]);
+  assert.deepEqual([small.shots, small.flown], [small.plain - 2, 1]);
+  // More flights than there is room for: as many as there is.
+  const many = trip(Array.from({ length: 20 }, () => 2), Array.from({ length: 9 }, (_, i) => [i * 4, i * 4 + 1] as [number, number]));
+  assert.equal(many.shots, many.plain);
+  assert.ok(many.flown >= 4 && many.flown <= 5, String(many.flown));
+});
+
+test('the trip’s hero is in the start of a reel whatever flies over it', () => {
+  const media = entries([5, 5, 5, 5, 5, 5]);
+  for (const over of [between(media[11].src, media[15].src), between(media[14].src, media[15].src), between(media[13].src, media[14].src)]) {
+    const plan = suggest(media, { ...TRIP, hero: media[14].src }, [over]);
+    assert.ok(plan.shots.some((s) => s.src === media[14].src));
+    assert.equal(plan.shots.some((s) => s.flight), over.from !== media[11].src);
+  }
 });
 
 test('a saved reel is what is on the site, and is brought up to the flights there are now when it is worked on', () => {

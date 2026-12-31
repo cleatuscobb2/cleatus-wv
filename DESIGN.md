@@ -179,6 +179,18 @@ out on 30 December 2026.) The limits that still hold there: nothing is tied to s
 being looked at, a visitor who picks something stops the turning, and
 `prefers-reduced-motion` stills all of it. Reading pages are unchanged.
 
+**The cards in "Every trip" play (December 2026).** Andy asked for the row on the home page
+to have the moving pictures the trips page and the reels have. Each card goes through up to
+eight of its own trip's photographs: the cover, then the first of each entry, spread over the
+trip. A trip with only a few of those shows every photograph in its entries, and one with
+almost none shows its Instagram posts; a trip with no photographs keeps its panel. Each
+photograph drifts slowly in or out and stays about four seconds, and they join the way a
+reel's shots do: melt, whip, zoom through. The cards take turns, so one changes at a time and
+a wave runs along the row. It follows the reel's rules: a 44px Pause button beside the arrows
+from the first moment, rest off the screen and in a hidden tab, and with "reduce motion" or a
+browser saving data nothing is fetched or moves until Play. Only cards on the screen fetch,
+one photograph ahead. (`src/lib/sequence.ts` picks them, `src/lib/film-row.ts` plays them.)
+
 **The trip in motion (December 2026).** Under the introduction the home page leads
 with the trip they are on, or between trips the latest one. Its title goes by the
 trip's dates: "Where are we now" from the first day to the last, "Most recent trip"

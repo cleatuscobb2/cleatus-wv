@@ -5,7 +5,9 @@
  *
  * Those two pages put a dozen trips' pictures on one screen, and the archive
  * holds them at whatever size they were taken — some are 4 MB. This writes a
- * 960px WebP of every trip's cover and every entry's first photograph, an
+ * 960px WebP of every trip's cover and every entry's first photograph (and the
+ * rest of a trip's, when it has so few entries that its card on the home page
+ * plays them all: src/lib/sequence.ts), an
  * 1800px one for the pictures shown large, and a 240px one of each photograph
  * on the map for the home page's reel, into public/covers/ (generated, not
  * committed). The originals are never touched.
@@ -25,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { stagePick } from '../src/lib/stage-photo.ts';
 import { firstStill } from '../src/lib/entry-media.ts';
+import { inEntries } from '../src/lib/sequence.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PHOTOS = join(ROOT, 'assets');           // a src of /photos/x lives at assets/photos/x
@@ -52,16 +55,20 @@ for (const f of await readdir(TRIPS)) {
   if (hero && hero !== 'null') heroes.set(f.slice(0, -4), hero);
 }
 const byTrip = new Map<string, { src: string; date: string }[]>();    // trip id → every entry's first photo
+const played: string[] = [];                   // what the trips' cards on the home page choose from
 for (const trip of await readdir(ENTRIES)) {
   const dir = join(ENTRIES, trip);
   if (!(await stat(dir)).isDirectory()) continue;
+  const texts: string[] = [];
   for (const f of await readdir(dir)) {
     if (!f.endsWith('.mdx')) continue;
     const body = await readFile(join(dir, f), 'utf8');
     if (/^draft:\s*true\s*$/m.test(body)) continue;
     const p = firstStill(body);
     if (p) byTrip.set(trip, [...(byTrip.get(trip) ?? []), { src: p, date: field(body, 'date') }]);
+    texts.push(body);
   }
+  played.push(...inEntries(texts));
 }
 
 // Every photograph of every published picture: the grid shows the first, the map
@@ -83,7 +90,7 @@ if (existsSync(PICTURES)) {
 }
 
 // ---- measure them ----
-const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...pictureShots]);
+const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...played, ...pictureShots]);
 const sizes = new Map<string, { w: number; h: number; file: string; key: string }>();
 for (const src of all) {
   const file = join(PHOTOS, decodeURIComponent(src));

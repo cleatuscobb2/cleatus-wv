@@ -119,11 +119,11 @@ const reel = (() => {
   }));
 })();
 
-// The themes with the most written under them.
-const themes = TAGS.map((tag) => ({ tag, n: entries.filter((e) => e.data.tags.includes(tag)).length }))
+// Every theme with something written under it, and the eight with the most.
+const written = TAGS.map((tag) => ({ tag, n: entries.filter((e) => e.data.tags.includes(tag)).length }))
   .filter((x) => x.n > 0)
-  .sort((a, b) => b.n - a.n)
-  .slice(0, 8);
+  .sort((a, b) => b.n - a.n);
+const themes = written.slice(0, 8);
 const cried = entries.filter((e) => e.data.bethCried).length;
 
 /*
@@ -429,7 +429,11 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
 
   {themes.length > 0 && (
     <section class="themes" aria-labelledby="themes-title">
-      <h2 class="ui themes__title" id="themes-title">Or read by what happened</h2>
+      <h2 class="display band__title" id="themes-title">… By experience</h2>
+      <p class="mono readout themes__facts">
+        <span>{written.length} themes</span>
+        <span>{totalEntries} entries</span>
+      </p>
       <ul class="themes__list">
         {themes.map(({ tag, n }) => (
           <li>
@@ -1371,18 +1375,22 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     margin: clamp(2.5rem, 6vw, 4rem) auto 0;
     padding-inline: clamp(1rem, 4vw, 3rem);
   }
-  .themes__title {
+  .themes__facts {
+    margin: 0.6rem 0 0;
     color: var(--color-stone);
-    margin: 0 0 0.9rem;
-    font-size: var(--text-step-0);
+    font-size: var(--text-step--1);
   }
   .themes__list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
     gap: 0.6rem;
     list-style: none;
-    margin: 0;
+    margin: clamp(1.25rem, 3vw, 2rem) 0 0;
     padding: 0;
+  }
+  /* A name on two lines doesn't leave its card taller than its neighbours. */
+  .themes__list li {
+    display: grid;
   }
   .theme {
     display: flex;

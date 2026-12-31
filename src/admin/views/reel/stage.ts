@@ -10,12 +10,12 @@
  * `standing` given, nothing is waited for longer than half a second. A shot that isn't here yet, or
  * can't be had, is a plain dark card with its words, and is drawn as soon as it comes.
  */
-import { REEL_FPS, SHAPES, frameAt, latestStart, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
+import { FLY_SECS, FLY_SHARED, REEL_FPS, SHAPES, frameAt, latestStart, smooth, timeline, type Frame, type Moment, type ReelPlan, type Shape, type Shot } from '../../reel.ts';
 import { ReelError, inTime } from './errors.ts';
 import { PutAway, Reading, openFilm, type Film } from './films.ts';
-import { closeAt, drift, inView, pieceNeeded, sameShape, wholeAt, within, wordsGoHigh, CLOSEST, type Box, type Size } from './framing.ts';
+import { closeAt, drift, inView, mixed, pieceNeeded, pointIn, sameShape, seen, sizeOf, wholeAt, within, wordsGoHigh, CLOSEST, type Box, type Size } from './framing.ts';
 import { drawWords, lettersReady, type Placed } from './lettering.ts';
-import { NO_DRAWING, Painter, type Layer, type Laid } from './paint.ts';
+import { NO_DRAWING, Painter, type Layer, type Laid, type Painting } from './paint.ts';
 import { cutOut, fetchPicture, gate, letGo, nextTry, softCopy, withPicture } from './pictures.ts';
 
 export interface Stage {
@@ -61,23 +61,32 @@ export interface Told {
 /** A shot's photograph on the graphics chip: the piece of it there is, and the whole photograph's size. */
 interface Skin { texture: WebGLTexture; piece: Box; pic: Size }
 
-interface View {
+/** A video as it is being read, and its last frame on the graphics chip. */
+interface Moving { of: Film; start: number; reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown }
+
+/** What has a video to be read: a shot, or the flight that brings one in. */
+interface Holder { film: Moving | null }
+
+interface View extends Holder {
   shot: Shot;
   /** The slow movement, and the look. */
   way: [number, number];
   look: ReelPlan['look'];
   /** Where its words stand, for as long as it is on the screen. */
   high: boolean;
-  /** One or the other. A shot with neither is the dark card. */
+  /** This or a film. A shot with neither is the dark card. */
   skin: Skin | null;
-  film: { of: Film; start: number; reading: Reading; size: Size; texture: WebGLTexture | null; shown: unknown } | null;
   soft: Skin | null;
+  /** What a photo beside a flight keeps to: that part of it the flight shows, when it is first and last seen. */
+  parts: readonly [Box, Box] | null;
 }
 interface Scene {
   plan: ReelPlan;
   line: ReturnType<typeof timeline>;
   total: number;
   views: View[];
+  /** The flight that brings each shot in, for those that have one. It is had by itself: a photo doesn't wait for it, or go with it. */
+  flights: Holder[];
   /** Whether the letters are here, and the words drawn with them so far. */
   lettered: boolean;
   words: Map<string, { texture: WebGLTexture; box: Box }>;
@@ -116,7 +125,8 @@ class Stopped extends ReelError { constructor() { super('The browser stopped dra
 const after = (secs: number) => new Promise<void>((ok) => { setTimeout(ok, secs * 1000); });
 /** What a shot is made of, whatever is done with it. */
 const sourceOf = (s: Shot) => s.video ?? s.src;
-const cardFor = (shot: Shot): View => ({ shot, look: 'as-shot', way: [1, 1], high: false, skin: null, film: null, soft: null });
+const sourcesOf = (plan: ReelPlan) => plan.shots.flatMap((s) => (s.flight ? [sourceOf(s), s.flight.video] : [sourceOf(s)]));
+const cardFor = (shot: Shot): View => ({ shot, look: 'as-shot', way: [1, 1], high: false, skin: null, film: null, soft: null, parts: null });
 /** The title is on the first shot and the last, and may stand in a different place on each. */
 const wordsKey = (w: Placed) => JSON.stringify([w.high, w.big, w.text, w.small]);
 
@@ -169,7 +179,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
   let dark: WebGLTexture | null = null;
   let broken: Error | null = null;
   let lastSaid = '';
-  /** By `sourceOf`: still on their way, on their way for so long that they aren't waited for, and not to be had. */
+  /** By `sourcesOf`: still on their way, on their way for so long that they aren't waited for, and not to be had. */
   const pending = new Set<string>();
   const slow = new Set<string>();
   const misses = new Set<string>();
@@ -236,7 +246,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     if (gone) return;
     painter = null;
     skins.forget();
-    for (const v of scene?.views ?? []) v.film?.reading.rest();
+    for (const h of holdersOf(scene)) h.film?.reading.rest();
     waitForSurface(AWAY);
     giveUp();
   };
@@ -274,7 +284,8 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     const coming = srcs(pending, misses); // one that is only being asked for again is still missing
     const none = shots.length > 0 && shots.every((s) => misses.has(sourceOf(s)));
     const why = broken ?? (none ? new ReelError('None of the reel’s photos could be had. Check the connection.') : null);
-    const getting = !why && (coming.size > 0 || late || (!!scene && !scene.lettered));
+    const flying = shots.some((s) => s.flight && pending.has(s.flight.video) && !misses.has(s.flight.video));
+    const getting = !why && (coming.size > 0 || flying || late || (!!scene && !scene.lettered));
     const said = JSON.stringify([getting, [...coming], [...missing], why?.message]);
     if (said === lastSaid) return;
     lastSaid = said;
@@ -302,7 +313,10 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     tries++;
     askedAt = Date.now();
     const s = scene;
-    s.plan.shots.forEach((shot, i) => { if (misses.has(sourceOf(shot))) void place(s, i, loads); });
+    s.plan.shots.forEach((shot, i) => {
+      if (misses.has(sourceOf(shot))) void place(s, i, loads);
+      if (shot.flight && misses.has(shot.flight.video)) void placeFlight(s, i, loads);
+    });
     if (!s.lettered) void letters(s, loads);
   }
   /** Somebody is looking again, or the connection is back: a good moment, unless there has just been one. */
@@ -314,7 +328,13 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
 
   /* ---- what the plan needs ---- */
 
-  const skinKey = (s: Shot, pic: 'piece' | 'whole' | 'soft') => (pic === 'piece' ? `${s.src} ${s.focus.join()}` : `${s.src} ${pic}`);
+  type Parts = readonly [Box, Box] | null;
+  /** The parts of its photo that the flights on either side of a shot show: with one flight, that one's all along. */
+  function partsOf(plan: ReelPlan, i: number): Parts {
+    const [first, last] = [plan.shots[i].flight?.toPart, plan.shots[i + 1]?.flight?.fromPart];
+    return first || last ? [first ?? last!, last ?? first!] : null;
+  }
+  const skinKey = (s: Shot, pic: 'piece' | 'whole' | 'soft', parts: Parts = null) => (pic === 'piece' ? `${s.src} ${s.focus.join()} ${JSON.stringify(parts)}` : `${s.src} ${pic}`);
 
   function photo(shot: Shot, name: string): Promise<Blob> {
     return blobs.get(shot.src, async () => {
@@ -326,8 +346,8 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     });
   }
 
-  function skin(shot: Shot, kind: 'piece' | 'whole' | 'soft', name: string): Promise<Skin> {
-    return skins.get(skinKey(shot, kind), async () => {
+  function skin(shot: Shot, kind: 'piece' | 'whole' | 'soft', name: string, parts: Parts = null): Promise<Skin> {
+    return skins.get(skinKey(shot, kind, parts), async () => {
       const blob = await photo(shot, name);
       const cut = await opening(() => withPicture(blob, name, (img, pic) => {
         if (kind === 'soft') return { canvas: softCopy(img, pic), piece: WHOLE, pic };
@@ -336,7 +356,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
           const scale = Math.min(1, fits.w / pic.w, fits.h / pic.h);
           return { canvas: cutOut(img, pic, WHOLE, { w: Math.max(1, Math.round(pic.w * scale)), h: Math.max(1, Math.round(pic.h * scale)) }), piece: WHOLE, pic };
         }
-        const { piece, size } = pieceNeeded(pic, screen, shot.focus);
+        const { piece, size } = pieceNeeded(pic, screen, shot.focus, parts);
         return { canvas: cutOut(img, pic, piece, size), piece, pic };
       }));
       try {
@@ -360,19 +380,35 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
       const start = Math.min(shot.from ?? 0, latestStart(film.secs, secs));
       return {
         shot, look, way: drift(i, secs, whole ? 'whole' : 'video'), high: wordsGoHigh(shot, film.size, screen), skin: null, soft,
-        film: { of: film, start, reading: new Reading(film, start, name), size: film.size, texture: null, shown: null },
+        film: moving(film, start, name), parts: null,
       };
     }
     const name = `Shot ${i + 1}’s photo`;
+    const parts = partsOf(plan, i);
+    if (parts) {
+      const piece = await skin(shot, 'piece', name, parts);
+      return {
+        shot, look, skin: piece, soft: null, film: null, parts,
+        // Always closer, gently: the flights go forward, and it comes out of one and into the next.
+        way: drift(0, secs, 'video'), high: wordsGoHigh({ whole: false, focus: pointIn(shot.focus, parts[1]) }, sizeOf(piece.pic, parts[1]), screen),
+      };
+    }
     const soft = shot.whole ? await skin(shot, 'soft', name) : null;
     const whole = !!soft && !sameShape(soft.pic, screen);
     const piece = await skin(shot, whole ? 'whole' : 'piece', name);
-    return { shot, look, way: drift(i, secs, whole ? 'whole' : null), high: wordsGoHigh(shot, piece.pic, screen), skin: piece, soft: whole ? soft : null, film: null };
+    return { shot, look, way: drift(i, secs, whole ? 'whole' : null), high: wordsGoHigh(shot, piece.pic, screen), skin: piece, soft: whole ? soft : null, film: null, parts };
   }
+  async function prepareFlight(plan: ReelPlan, i: number): Promise<Holder> {
+    const { flight } = plan.shots[i];
+    if (!flight) return { film: null };
+    const name = `The flight to shot ${i + 1}`;
+    return { film: moving(await films.get(flight.video, () => fetching(() => openFilm(flight.video, name, misses.has(flight.video)))), 0, name) };
+  }
+  const moving = (of: Film, start: number, name: string): Moving => ({ of, start, reading: new Reading(of, start, name), size: of.size, texture: null, shown: null });
 
   const sceneOf = (plan: ReelPlan): Scene => {
     const line = timeline(plan);
-    return { plan, line, total: line.at(-1)!.gone, views: plan.shots.map(cardFor), lettered: false, words: new Map() };
+    return { plan, line, total: line.at(-1)!.gone, views: plan.shots.map(cardFor), flights: plan.shots.map(() => ({ film: null })), lettered: false, words: new Map() };
   };
   const lettersOf = (plan: ReelPlan) => lettersReady(JSON.stringify(plan.shots.map((s) => [s.words, s.small]).concat([[plan.title]])));
 
@@ -398,23 +434,24 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
   function install(s: Scene): void {
     const old = scene;
     // The same video goes on being read where it was. If it only starts elsewhere now, its last frame stands in until the new one is here.
-    for (const v of s.views) takeOver(v, old);
+    for (const h of holdersOf(s)) takeOver(h, old);
     write(s);
     scene = s;
     shown = null;
-    for (const v of old?.views ?? []) restFilm(v);
+    for (const h of holdersOf(old)) restFilm(h);
     for (const w of old?.words.values() ?? []) painter?.drop(w.texture);
     const { shots } = s.plan;
     blobs.keepOnly(new Set(shots.map((x) => x.src)));
-    films.keepOnly(new Set(shots.flatMap((x) => x.video ?? [])));
-    skins.keepOnly(new Set(shots.flatMap((x) => (x.whole ? ['soft', 'whole', 'piece'] as const : ['piece'] as const).map((kind) => skinKey(x, kind)))));
+    films.keepOnly(new Set(shots.flatMap((x) => [x.video ?? [], x.flight?.video ?? []].flat())));
+    skins.keepOnly(new Set(shots.flatMap((x, i) => (x.whole ? ['soft', 'whole', 'piece'] as const : ['piece'] as const).map((kind) => skinKey(x, kind, partsOf(s.plan, i))))));
     at = Math.min(at, s.total);
   }
-  function takeOver(v: View, old: Scene | null): void {
-    if (!v.film) return;
-    const same = old?.views.filter((o) => o.film?.of === v.film!.of) ?? [];
-    const from = same.find((o) => o.film!.start === v.film!.start);
-    if (from) { v.film = from.film; from.film = null; } else if (same[0]) { v.film.texture = same[0].film!.texture; same[0].film!.texture = null; }
+  const holdersOf = (s: Scene | null): Holder[] => (s ? [...s.views, ...s.flights] : []);
+  function takeOver(h: Holder, old: Scene | null): void {
+    if (!h.film) return;
+    const same = holdersOf(old).filter((o) => o.film?.of === h.film!.of);
+    const from = same.find((o) => o.film!.start === h.film!.start);
+    if (from) { h.film = from.film; from.film = null; } else if (same[0]) { h.film.texture = same[0].film!.texture; same[0].film!.texture = null; }
   }
 
   /** Has everything first, or says what it couldn't have. */
@@ -422,7 +459,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     await surface;
     const s = sceneOf(plan);
     try {
-      [s.views] = await Promise.all([Promise.all(plan.shots.map((_, i) => prepare(plan, i))), lettersOf(plan)]);
+      [s.views, s.flights] = await Promise.all([Promise.all(plan.shots.map((_, i) => prepare(plan, i))), Promise.all(plan.shots.map((_, i) => prepareFlight(plan, i))), lettersOf(plan)]);
     } catch (e) {
       if (!(e instanceof Stopped) || gone || mine !== loads) throw e;
       return bringAll(plan, mine); // it was taken away meanwhile
@@ -438,10 +475,12 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     await surface;
     if (gone || mine !== loads || !painter) return; // taken away again: it is all asked for once more when it is back
     const s = sceneOf(plan);
-    const worthIt = plan.shots.map((shot) => !misses.has(sourceOf(shot)) && !slow.has(sourceOf(shot)));
+    const worthIt = (key: string) => !misses.has(key) && !slow.has(key);
+    const hoped = plan.shots.map((shot) => [worthIt(sourceOf(shot)), !!shot.flight && worthIt(shot.flight.video)]);
     const placed = plan.shots.map((_, i) => place(s, i, mine));
+    const flown = plan.shots.map((_, i) => placeFlight(s, i, mine));
     const written = letters(s, mine);
-    const all = Promise.all([...placed.filter((_, i) => worthIt[i]), written]);
+    const all = Promise.all([...placed.filter((_, i) => hoped[i][0]), ...flown.filter((_, i) => hoped[i][1]), written]);
     await Promise.race(scene ? [all, after(PATIENCE)] : [all, Promise.all([placed[0], written, after(PATIENCE)]), after(FIRST)]);
     if (gone || mine !== loads || !painter) return;
     for (const key of pending) slow.add(key);
@@ -449,14 +488,20 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     tell();
   }
 
-  /** Gets one shot of a scene and puts it in its place. Never rejects. */
-  async function place(s: Scene, i: number, mine: number): Promise<void> {
-    const key = sourceOf(s.plan.shots[i]);
+  /** Gets one shot of a scene, or the flight to one, and puts it in its place. Neither rejects. */
+  const place = (s: Scene, i: number, mine: number) => put(s, sourceOf(s.plan.shots[i]), mine, () => prepare(s.plan, i), (view) => {
+    restFilm(s.views[i]); // it may have been asked for twice
+    s.views[i] = view;
+  });
+  const placeFlight = async (s: Scene, i: number, mine: number): Promise<void> => {
+    const { flight } = s.plan.shots[i];
+    if (flight) await put(s, flight.video, mine, () => prepareFlight(s.plan, i), (h) => { restFilm(s.flights[i]); s.flights[i] = h; });
+  };
+  async function put<T>(s: Scene, key: string, mine: number, get: () => Promise<T>, here: (it: T) => void): Promise<void> {
     try {
-      const view = await prepare(s.plan, i);
+      const it = await get();
       if (gone || mine !== loads) return;
-      restFilm(s.views[i]); // it may have been asked for twice
-      s.views[i] = view;
+      here(it);
       misses.delete(key);
     } catch (e) {
       if (gone || mine !== loads || e instanceof Stopped) return;
@@ -480,7 +525,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
   function begin(plan: ReelPlan): Promise<void> {
     const mine = ++loads;
     wanted = plan;
-    const keys = new Set(plan.shots.map(sourceOf));
+    const keys = new Set(sourcesOf(plan));
     for (const known of [misses, slow]) for (const key of known) if (!keys.has(key)) known.delete(key);
     pending.clear();
     if (preview) for (const key of keys) pending.add(key);
@@ -519,21 +564,26 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
 
   /* ---- one frame ---- */
 
-  function restFilm(v: View): void {
-    if (!v.film) return;
-    v.film.reading.rest();
-    if (v.film.texture) painter?.drop(v.film.texture);
-    v.film.texture = v.film.shown = null;
+  function restFilm({ film }: Holder): void {
+    if (!film) return;
+    film.reading.rest();
+    if (film.texture) painter?.drop(film.texture);
+    film.texture = film.shown = null;
+  }
+
+  type Shown = { canvas: HTMLCanvasElement | OffscreenCanvas } | null;
+  /** Hands over a video's frame, unless it is the one that is there already. */
+  function take(m: Moving, frame: Shown): void {
+    if (!frame || m.shown === frame) return;
+    m.texture = painter!.take(frame.canvas, m.texture);
+    m.shown = frame;
   }
 
   /** How a shot lies on the screen at a moment. `frame` is a video's, when it is one. */
-  function layer(v: View, m: Moment, frame: { canvas: HTMLCanvasElement | OffscreenCanvas } | null): Layer {
+  function layer(v: View, m: Moment, frame: Shown): Layer {
     const close = closeAt(v.way, m.along);
     if (v.film ? !frame && !v.film.texture : !v.skin) return { picture: dark!, look: 'as-shot', view: WHOLE };
-    if (v.film && frame && v.film.shown !== frame) {
-      v.film.texture = painter!.take(frame.canvas, v.film.texture);
-      v.film.shown = frame;
-    }
+    if (v.film) take(v.film, frame);
     const picture = v.film ? v.film.texture! : v.skin!.texture;
     const pic = v.film?.size ?? v.skin!.pic;
     if (v.soft) {
@@ -543,41 +593,72 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
         whole: { at: wholeAt(pic, screen, close, Math.max(...v.way)), soft: v.soft.texture, view: inView(v.soft.pic, screen, v.shot.focus, CLOSEST - (close - 1)) },
       };
     }
-    return { picture, look: v.look, view: within(inView(pic, screen, v.shot.focus, close), v.skin?.piece ?? WHOLE) };
+    return { picture, look: v.look, view: within(seen(pic, screen, v.shot.focus, close, v.parts, m.along), v.skin?.piece ?? WHOLE) };
   }
 
-  function paint(s: Scene, f: Frame, t: number, got: ({ canvas: HTMLCanvasElement | OffscreenCanvas } | null)[]): void {
+  /**
+   * A moment of a flight. Its first frame lies exactly over the photo it leaves and its last over the
+   * one it comes to, whatever shape the screen is: it is as close as they are, and keeps their own
+   * points in view, going from the one to the other. Until its frames are here, one photo melts into the other.
+   */
+  function flying(s: Scene, f: Frame, frame: Shown): Pick<Painting, 'a' | 'b' | 'join' | 'mix'> {
+    const [a, b, { film }] = [s.views[f.a.shot], s.views[f.b!.shot], s.flights[f.b!.shot]];
+    if (film) take(film, frame);
+    const [from, to] = [layer(a, f.a, null), layer(b, f.b!, null)];
+    if (!film?.texture || !a.parts || !b.parts) return { a: from, b: to, join: 'melt', mix: f.mix };
+    const { texture, size } = film;
+    const along = smooth(f.mix);
+    const [here, there] = [pointIn(a.shot.focus, a.parts[1]), pointIn(b.shot.focus, b.parts[0])];
+    const view = inView(size, screen, [mixed(here[0], there[0], along), mixed(here[1], there[1], along)], mixed(closeAt(a.way, f.a.along), closeAt(b.way, f.b!.along), along));
+    const flight = (look: View['look']): Layer => ({ picture: texture, look, view });
+    const at = f.mix * FLY_SECS;
+    if (at < FLY_SHARED) return { a: from, b: flight(a.look), join: 'loop', mix: at / FLY_SHARED };
+    if (at > FLY_SECS - FLY_SHARED) return { a: flight(b.look), b: to, join: 'loop', mix: 1 - (FLY_SECS - at) / FLY_SHARED };
+    // Between filters it goes from the one to the other all the way, and is wholly in each where it meets that photo.
+    return a.look === b.look ? { a: flight(a.look) } : { a: flight(a.look), b: flight(b.look), join: 'loop', mix: (at - FLY_SHARED) / (FLY_SECS - 2 * FLY_SHARED) };
+  }
+
+  function paint(s: Scene, f: Frame, t: number, got: Shown[]): void {
     // There are only ever words while one shot is on the screen by itself, so they are that shot's.
     const w = f.words && s.words.get(wordsKey({ ...f.words, high: s.views[f.a.shot].high }));
     const words: Laid | null = w ? { texture: w.texture, at: w.box, shown: f.words!.alpha } : null;
     painter!.paint({
-      a: layer(s.views[f.a.shot], f.a, got[0]),
-      b: f.b && layer(s.views[f.b.shot], f.b, got[1]),
-      join: f.join, mix: f.mix, words, grain: Math.floor(t * REEL_FPS + 1e-6) % GRAINS,
+      ...(f.join === 'fly' ? flying(s, f, got[1]) : {
+        a: layer(s.views[f.a.shot], f.a, got[0]),
+        b: f.b && layer(s.views[f.b.shot], f.b, got[1]),
+        join: f.join, mix: f.mix,
+      }),
+      words, grain: Math.floor(t * REEL_FPS + 1e-6) % GRAINS,
     });
   }
 
   /** Has the next shot's video begin to be read, and lets go of those not on the screen: a phone can only have a few open. */
   function tend(s: Scene, f: Frame): void {
     const next = ((f.b?.shot ?? f.a.shot) + 1) % s.views.length;
+    const soon = !f.b || f.join === 'loop';
     s.views.forEach((v, i) => {
-      if (i === f.a.shot || i === f.b?.shot) return;
-      if (i !== next) restFilm(v);
-      else if (!f.b || f.join === 'loop') v.film?.reading.warm();
+      const holders = [...(f.join === 'fly' && i === f.b!.shot ? [] : [s.flights[i]]), ...(i === f.a.shot || i === f.b?.shot ? [] : [v])];
+      for (const h of holders) if (i !== next) restFilm(h); else if (soon) h.film?.reading.warm();
     });
   }
 
-  const readingOf = (s: Scene, m: Moment | null) => (m && s.views[m.shot].film?.reading) ?? null;
+  /** What has to be read for a moment: the videos of the shots in it, or the flight between the two. */
+  function readingsOf(s: Scene, f: Frame): ({ of: Holder; reading: Reading; secs: number } | null)[] {
+    const read = (of: Holder, secs: number) => (of.film ? { of, reading: of.film.reading, secs } : null);
+    if (f.join === 'fly') return [null, read(s.flights[f.b!.shot], f.mix * FLY_SECS)];
+    return [f.a, f.b].map((m) => m && read(s.views[m.shot], m.secs));
+  }
 
-  /** A shot's video stopped coming: the preview goes on without it, and asks for it again. */
-  function lose(s: Scene, v: View, why: unknown): void {
-    const i = s.views.indexOf(v);
-    if (gone || s !== scene || i < 0 || why instanceof PutAway) return;
+  /** A video stopped coming, a shot's or a flight's: the preview goes on without it, and asks for it again. */
+  function lose(s: Scene, h: Holder, why: unknown): void {
+    const [i, flown] = [s.views.findIndex((v) => v === h), s.flights.indexOf(h)];
+    if (gone || s !== scene || (i < 0 && flown < 0) || why instanceof PutAway) return;
     console.warn('reel:', why);
-    restFilm(v);
-    films.drop((key) => key === v.shot.video);
-    s.views[i] = cardFor(v.shot);
-    misses.add(sourceOf(v.shot));
+    restFilm(h);
+    const lost = i < 0 ? s.plan.shots[flown].flight!.video : sourceOf(s.plan.shots[i]);
+    films.drop((key) => key === lost);
+    if (i < 0) s.flights[flown] = { film: null }; else s.views[i] = cardFor(s.plan.shots[i]);
+    misses.add(lost);
     askLater();
     write(s);
     changed();
@@ -587,12 +668,11 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
 
   /** The videos' frames for a moment. The preview does without one that takes long, and is drawn once more when it is there. */
   async function framesOf(s: Scene, f: Frame, mine: number): Promise<(Awaited<ReturnType<Reading['at']>> | null)[]> {
-    const moments = [f.a, f.b];
-    if (!preview) return Promise.all(moments.map((m) => readingOf(s, m)?.at(m!.secs) ?? null));
+    const readings = readingsOf(s, f);
+    if (!preview) return Promise.all(readings.map((r) => r?.reading.at(r.secs) ?? null));
     const got: (Awaited<ReturnType<Reading['at']>> | null)[] = [null, null];
-    const all = Promise.all(moments.map(async (m, i) => {
-      const v = m && s.views[m.shot];
-      if (v?.film) await v.film.reading.at(m!.secs).then((frame) => { got[i] = frame; }, (e) => lose(s, v, e));
+    const all = Promise.all(readings.map(async (r, i) => {
+      if (r) await r.reading.at(r.secs).then((frame) => { got[i] = frame; }, (e) => lose(s, r.of, e));
     })).then(() => true);
     const here = await Promise.race([all, after(PATIENCE).then(() => false)]);
     if (mine === draws) setLate(!here);
@@ -650,17 +730,17 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
       const next = (at + step) % s.total;
       const t = Math.floor(next * REEL_FPS + 1e-6) / REEL_FPS;
       const f = frameAt(s.plan, t);
-      const got = [f.a, f.b].map((m) => {
-        const v = m && s.views[m.shot];
-        if (!v?.film) return null;
-        try { return v.film.reading.soonest(m!.secs); } catch (e) {
+      const readings = readingsOf(s, f);
+      const got = readings.map((r) => {
+        if (!r) return null;
+        try { return r.reading.soonest(r.secs); } catch (e) {
           if (!preview) throw e;
-          lose(s, v, e);
+          lose(s, r.of, e);
           return null;
         }
       });
       // A video with nothing to show yet holds the reel where it is, but the preview not for long.
-      if ([f.a, f.b].some((m, i) => readingOf(s, m) && !got[i])) {
+      if (readings.some((r, i) => r && !got[i])) {
         held ??= now;
         if (!preview || now - held < PATIENCE * 1000) return;
         setLate(true);
@@ -698,7 +778,7 @@ export function createStage(canvas: HTMLCanvasElement, shape: Shape, on: Told = 
     document.removeEventListener('visibilitychange', goodMoment);
     window.removeEventListener('online', goodMoment);
     for (const stop of fetches.values()) stop.abort();
-    for (const v of scene?.views ?? []) restFilm(v);
+    for (const h of holdersOf(scene)) restFilm(h);
     scene = latest = shown = wanted = null;
     const nothing: ReadonlySet<string> = new Set();
     blobs.keepOnly(nothing);

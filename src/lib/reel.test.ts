@@ -38,7 +38,11 @@ test('a reel with everything there is shown, each cut at its own shape', async (
   assert.deepEqual(await shownReel('some-trip', reel(), root), {
     tall: { src: '/video/reels/some-trip/01-tall.mp4', still: '/photos/reels/some-trip/01-tall.jpg', w: 816, h: 1088 },
     wide: { src: '/video/reels/some-trip/01-wide.mp4', still: '/photos/reels/some-trip/01-wide.jpg', w: 1280, h: 720 },
+    flown: false,
   });
+  const flown = reel();
+  flown.shots[1].join = 'fly';
+  assert.equal((await shownReel('some-trip', flown, root))?.flown, true, 'one with a flight in it is told apart');
   assert.deepEqual(said, []);
 });
 
@@ -149,4 +153,7 @@ test('a built page’s reel is checked: its files are there, its still comes fir
   assert.match(reelProblems(page({ img: 'loading="lazy"' }), all).join(), /still first/);
   assert.match(reelProblems(page({ more: `<video src="${t.src}"></video>` }), all).join(), /before the page is up/);
   assert.match(reelProblems(`<link rel="preload" href="${w.src}">${page()}`, all).join(), /before the page is up/);
+  assert.match(reelProblems(page(), all, true).join(), /doesn’t say that AI made/);
+  assert.match(reelProblems(`<style>.reel__made { color: red } /* AI */</style>${page()}`, all, true).join(), /doesn’t say that AI made/);
+  assert.deepEqual(reelProblems(`${page()}<p class="ui reel__made">The flights were made with AI.</p>`, all, true), []);
 });

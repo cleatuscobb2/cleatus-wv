@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextCut, tripMedia } from './reel-media.ts';
+import { nextCut, tripFlights, tripMedia } from './reel-media.ts';
 import { readMeta } from './frontmatter.ts';
 import type { ContentStore } from './store/types.ts';
 
@@ -123,4 +123,20 @@ test('a draft is one however it was written by hand, as the site’s build reads
   const says = (line: string) => readMeta(entry({ date: '2026-12-27', title: 'One' }, 'Words.').replace('draft: false', line)).draft;
   for (const yes of ['draft: true', 'draft: True', 'draft: TRUE', 'draft: true # not yet']) assert.equal(says(yes), true, yes);
   for (const no of ['draft: false', 'draft: false # was true', '']) assert.equal(says(no), false, no);
+});
+
+test('a trip’s flights are those written down rightly whose video is there', async () => {
+  const part = { x: 0, y: 0.1, w: 1, h: 0.8 };
+  const good = { video: '/video/flights/some-trip/01.mp4', from: `${E}/a/01-a.jpg`, fromPart: part, to: `${E}/b/01-b.jpg`, toPart: part };
+  const read = (list: unknown, parts = ['01']) => tripFlights(storeOf({
+    'src/content/flights/some-trip.json': typeof list === 'string' ? list : JSON.stringify(list),
+    ...Object.fromEntries(parts.map((n) => [`assets/video/flights/some-trip/${n}.mp4.p01`, ''])),
+  }), 'some-trip');
+  assert.deepEqual(await read([{ ...good, extra: 1, fromPart: { ...part, z: 1 } }]), [good]);
+  assert.deepEqual(await read([good, { ...good, video: '/video/flights/some-trip/02.mp4' }]), [good], 'one whose video has gone');
+  for (const bad of [null, {}, { ...good, video: '/video/flights/other-trip/01.mp4' }, { ...good, video: 'https://example.com/01.mp4' }, { ...good, from: 1 },
+    { ...good, toPart: undefined }, { ...good, toPart: { ...part, w: 0 } }, { ...good, toPart: { ...part, x: '0' } }, { ...good, toPart: { ...part, h: 2 } }]) assert.deepEqual(await read([bad]), [], JSON.stringify(bad));
+  assert.deepEqual(await read('{'), []);
+  assert.deepEqual(await read({}), []);
+  assert.deepEqual(await tripFlights(storeOf({}), 'some-trip'), [], 'most trips have none');
 });

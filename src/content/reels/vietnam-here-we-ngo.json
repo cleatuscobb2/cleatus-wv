@@ -1,0 +1,180 @@
+{
+  "title": "Vietnam! Here we ngo!",
+  "look": "warm-film",
+  "shots": [
+    {
+      "src": "/photos/pictures/hanoi-train-street/01-1000050017.jpg",
+      "video": "/video/pictures/hanoi-train-street/01-1000050017.mp4",
+      "from": 39.2,
+      "secs": 2.4,
+      "focus": [
+        0.5,
+        0.36
+      ],
+      "whole": false,
+      "words": "Hanoi Train Street",
+      "small": "26 Dec 2026",
+      "join": "melt"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/a-quick-night-layover-in-taipei/03-1000049939.jpg",
+      "secs": 1.2,
+      "focus": [
+        0.45,
+        0.5
+      ],
+      "whole": false,
+      "words": "Taipei",
+      "small": "24 Dec 2026",
+      "join": "whip"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/merry-xmas-from-hanoi/02-screenshot-2026-12-25-at-11-12-22-pm.jpg",
+      "secs": 1.2,
+      "focus": [
+        0.72,
+        0.6
+      ],
+      "whole": false,
+      "words": "Hanoi",
+      "small": "25 Dec 2026",
+      "join": "zoom"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/banh-ch/02-screenshot-2026-12-26-at-8-14-16-pm.jpg",
+      "secs": 1.3,
+      "focus": [
+        0.78,
+        0.6
+      ],
+      "whole": false,
+      "words": "Hanoi",
+      "small": "26 Dec 2026",
+      "join": "whip"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/car-sickness-and-frog-legs/03-screenshot-2026-12-27-at-5-26-23-pm.jpg",
+      "secs": 1.4,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "whole": false,
+      "words": "The road to Sa Pa",
+      "small": "27 Dec 2026",
+      "join": "melt"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/among-the-hmong/05-screenshot-2026-12-28-at-2-37-47-pm.jpg",
+      "secs": 1.4,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "whole": false,
+      "words": "Sa Pa",
+      "small": "28 Dec 2026",
+      "join": "fly",
+      "flight": {
+        "video": "/video/flights/vietnam-here-we-ngo/01.mp4",
+        "from": "/photos/vietnam-here-we-ngo/car-sickness-and-frog-legs/03-screenshot-2026-12-27-at-5-26-23-pm.jpg",
+        "fromPart": {
+          "x": 0.0001,
+          "y": 0.1019,
+          "w": 0.9999,
+          "h": 0.7954
+        },
+        "to": "/photos/vietnam-here-we-ngo/among-the-hmong/05-screenshot-2026-12-28-at-2-37-47-pm.jpg",
+        "toPart": {
+          "x": 0.0075,
+          "y": 0.0013,
+          "w": 0.9857,
+          "h": 0.9916
+        }
+      }
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/december-not-january/01-screenshot-2026-12-29-at-8-39-29-pm.jpg",
+      "secs": 1.5,
+      "focus": [
+        0.55,
+        0.5
+      ],
+      "whole": false,
+      "words": "Sa Pa",
+      "small": "29 Dec 2026",
+      "join": "fly",
+      "flight": {
+        "video": "/video/flights/vietnam-here-we-ngo/02.mp4",
+        "from": "/photos/vietnam-here-we-ngo/among-the-hmong/05-screenshot-2026-12-28-at-2-37-47-pm.jpg",
+        "fromPart": {
+          "x": 0.0031,
+          "y": 0.0004,
+          "w": 0.9939,
+          "h": 0.9996
+        },
+        "to": "/photos/vietnam-here-we-ngo/december-not-january/01-screenshot-2026-12-29-at-8-39-29-pm.jpg",
+        "toPart": {
+          "x": 0.0089,
+          "y": 0.092,
+          "w": 0.9911,
+          "h": 0.8139
+        }
+      }
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/december-not-january/04-screenshot-2026-12-29-at-9-03-22-pm.jpg",
+      "secs": 1.2,
+      "focus": [
+        0.35,
+        0.42
+      ],
+      "whole": false,
+      "words": "",
+      "small": "",
+      "join": "whip"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/hoi-an/05-img-7445.jpg",
+      "secs": 1.4,
+      "focus": [
+        0.45,
+        0.5
+      ],
+      "whole": false,
+      "words": "Hoi An",
+      "small": "30 Dec 2026",
+      "join": "zoom"
+    },
+    {
+      "src": "/photos/vietnam-here-we-ngo/hoi-an/04-20261230-162133.jpg",
+      "secs": 2.4,
+      "focus": [
+        0.4,
+        0.52
+      ],
+      "whole": false,
+      "words": "",
+      "small": "",
+      "join": "whip"
+    }
+  ],
+  "tall": {
+    "src": "/video/reels/vietnam-here-we-ngo/01-tall.mp4",
+    "still": "/photos/reels/vietnam-here-we-ngo/01-tall.jpg",
+    "w": 816,
+    "h": 1088,
+    "secs": 24.7,
+    "bytes": 5258802,
+    "parts": 2
+  },
+  "wide": {
+    "src": "/video/reels/vietnam-here-we-ngo/01-wide.mp4",
+    "still": "/photos/reels/vietnam-here-we-ngo/01-wide.jpg",
+    "w": 1280,
+    "h": 720,
+    "secs": 24.7,
+    "bytes": 5228924,
+    "parts": 2
+  }
+}

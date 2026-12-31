@@ -8,7 +8,7 @@
  * `wide` are the two cuts, each { still, parts }: the receipts /api/admin/photo and
  * /api/admin/video answered with (receipt.ts), which are all that is believed about them.
  *
- * The plan is held to what the trip has, read fresh from the store (reel-media.ts, reel.ts).
+ * The plan is held to what the trip has, flights and all, read fresh from the store (reel-media.ts, reel.ts).
  * No address in the request, or in the stored file, is ever used as one: where files go and which
  * ones are deleted is worked out here, from the trip's id and what is in the reel's own folders.
  *
@@ -23,8 +23,8 @@
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError, type ContentStore, type Edit } from '../store/index.ts';
-import { readPlan, reelSecs, SHAPES, type Reel, type ReelFile, type ReelMedia, type ReelPlan, type Shape } from '../reel.ts';
-import { cutStill, nextCut, reelPath, stillFolder, tripMedia, under, videoFolder } from '../reel-media.ts';
+import { readPlan, reelSecs, SHAPES, type Flight, type Reel, type ReelFile, type ReelMedia, type ReelPlan, type Shape } from '../reel.ts';
+import { cutStill, nextCut, reelPath, stillFolder, tripFlights, tripMedia, under, videoFolder } from '../reel-media.ts';
 import { readReceipt } from '../receipt.ts';
 import { showLocally } from '../show-videos.ts';
 import { readTrip } from '../trip-edit.ts';
@@ -92,6 +92,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   let old: Edit[];
   let media: ReelMedia[];
+  let flights: Flight[];
   let number: number;
   try {
     old = await oldParts(store, trip);
@@ -100,6 +101,7 @@ export const POST: APIRoute = async ({ request }) => {
       return await commit([{ path, remove: true, baseVersion: current!.version }, ...old], `Remove the trip reel for ${name}`, null);
     }
     media = await tripMedia(store, trip);
+    flights = await tripFlights(store, trip);
     number = nextCut([...(await store.listDir(stillFolder(trip))), ...(await store.listDir(videoFolder(trip)))]);
   } catch { return json({ error: 'the site couldn’t look through this trip’s photos — try again' }, 500); }
 
@@ -107,7 +109,7 @@ export const POST: APIRoute = async ({ request }) => {
   let tall: Cut;
   let wide: Cut;
   try {
-    plan = readPlan(input.plan, media);
+    plan = readPlan(input.plan, media, flights);
     tall = cutOf(input.tall, 'tall', cutStill(trip, number, 'tall'), reelSecs(plan));
     wide = cutOf(input.wide, 'wide', cutStill(trip, number, 'wide'), reelSecs(plan));
   } catch (e) {

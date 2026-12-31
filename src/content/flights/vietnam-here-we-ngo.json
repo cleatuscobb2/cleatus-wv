@@ -1,0 +1,36 @@
+[
+  {
+    "video": "/video/flights/vietnam-here-we-ngo/01.mp4",
+    "from": "/photos/vietnam-here-we-ngo/car-sickness-and-frog-legs/03-screenshot-2026-12-27-at-5-26-23-pm.jpg",
+    "to": "/photos/vietnam-here-we-ngo/among-the-hmong/05-screenshot-2026-12-28-at-2-37-47-pm.jpg",
+    "fromPart": {
+      "x": 0.0001,
+      "y": 0.1019,
+      "w": 0.9999,
+      "h": 0.7954
+    },
+    "toPart": {
+      "x": 0.0075,
+      "y": 0.0013,
+      "w": 0.9857,
+      "h": 0.9916
+    }
+  },
+  {
+    "video": "/video/flights/vietnam-here-we-ngo/02.mp4",
+    "from": "/photos/vietnam-here-we-ngo/among-the-hmong/05-screenshot-2026-12-28-at-2-37-47-pm.jpg",
+    "to": "/photos/vietnam-here-we-ngo/december-not-january/01-screenshot-2026-12-29-at-8-39-29-pm.jpg",
+    "fromPart": {
+      "x": 0.0031,
+      "y": 0.0004,
+      "w": 0.9939,
+      "h": 0.9996
+    },
+    "toPart": {
+      "x": 0.0089,
+      "y": 0.092,
+      "w": 0.9911,
+      "h": 0.8139
+    }
+  }
+]

@@ -83,12 +83,41 @@ export const within = (part: Box, kept: Box): Box => ({
   x: (part.x - kept.x) / kept.w, y: (part.y - kept.y) / kept.h, w: part.w / kept.w, h: part.h / kept.h,
 });
 
+/** The other way about: `part` of a piece of a picture, as the part of the whole picture it is. */
+export const out = (part: Box, piece: Box): Box => ({
+  x: piece.x + part.x * piece.w, y: piece.y + part.y * piece.h, w: part.w * piece.w, h: part.h * piece.h,
+});
+/** Where a point of a picture is in a piece of it. One outside the piece is at its nearest edge. */
+export const pointIn = (point: readonly [number, number], piece: Box): [number, number] => [
+  clamp((point[0] - piece.x) / piece.w, 0, 1), clamp((point[1] - piece.y) / piece.h, 0, 1),
+];
+/** `t` of the way from one to the other, 0 to 1. */
+export const mixed = (from: number, to: number, t: number) => from + (to - from) * t;
+export const mixedBox = (from: Box, to: Box, t: number): Box => ({
+  x: mixed(from.x, to.x, t), y: mixed(from.y, to.y, t), w: mixed(from.w, to.w, t), h: mixed(from.h, to.h, t),
+});
+/** The size of a piece of a picture, in the picture's own dots. */
+export const sizeOf = (pic: Size, piece: Box): Size => ({ w: pic.w * piece.w, h: pic.h * piece.h });
+
+/**
+ * What the screen shows of a picture that fills it, `along` its shot. Beside a flight a shot keeps to
+ * the part of its photo that the flight shows, and between two flights it goes from the one to the
+ * other: it is the two views that are mixed, so what it shows on the way is never outside them both.
+ */
+export function seen(pic: Size, screen: Size, focus: readonly [number, number], close: number, parts: readonly [Box, Box] | null, along: number): Box {
+  if (!parts) return inView(pic, screen, focus, close);
+  const [from, to] = parts.map((p) => out(inView(sizeOf(pic, p), screen, pointIn(focus, p), close), p));
+  return mixedBox(from, to, along);
+}
+
 /**
  * The piece of a picture a shot can ever show, in shares, and how many dots it needs. A phone hasn't
  * the memory for a dozen whole photographs, and what is never on the screen needn't be there.
  */
-export function pieceNeeded(pic: Size, screen: Size, focus: readonly [number, number]): { piece: Box; size: Size } {
-  const piece = inView(pic, screen, focus, 1);
+export function pieceNeeded(pic: Size, screen: Size, focus: readonly [number, number], parts: readonly [Box, Box] | null = null): { piece: Box; size: Size } {
+  const views = [0, 1].map((along) => seen(pic, screen, focus, 1, parts, along));
+  const [x, y] = [Math.min(...views.map((v) => v.x)), Math.min(...views.map((v) => v.y))];
+  const piece = { x, y, w: Math.max(...views.map((v) => v.x + v.w)) - x, h: Math.max(...views.map((v) => v.y + v.h)) - y };
   return { piece, size: sizeFor({ w: piece.w * pic.w, h: piece.h * pic.h }, { w: screen.w * CLOSEST, h: screen.h * CLOSEST }) };
 }
 

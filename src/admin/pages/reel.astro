@@ -14,7 +14,7 @@ import { getStore } from '../store/index.ts';
 import { guard, notFound, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { LIMITS } from '../reel.ts';
-import { tripMedia } from '../reel-media.ts';
+import { tripFlights, tripMedia } from '../reel-media.ts';
 import { readTrip } from '../trip-edit.ts';
 import { readSaved } from '../views/reel/reel-form.ts';
 
@@ -31,6 +31,7 @@ let meta;
 try { meta = readTrip((await store.read(`src/content/trips/${id}.mdx`)).text); } catch { return notFound(); }
 const trip = { id, title: meta.title, short: meta.shortTitle, hero: meta.hero };
 const media = await tripMedia(store, id);
+const flights = await tripFlights(store, id);
 
 // Asked for by the folder's list: most trips have no reel, and a file that isn't there is no error.
 let file: { text: string; version: string } | null = null;
@@ -45,6 +46,6 @@ const enough = !!saved || media.length >= LIMITS.shots.min;
 
 <AdminLayout title={`${trip.short} — Trip reel`} current="trips" user={user}>
   {enough
-    ? <ReelEditor client:load hosted={HOSTED} trip={trip} media={media} saved={saved} version={file?.version ?? null} />
+    ? <ReelEditor client:load hosted={HOSTED} trip={trip} media={media} flights={flights} saved={saved} version={file?.version ?? null} />
     : <NoReel trip={trip} count={media.length} />}
 </AdminLayout>

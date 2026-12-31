@@ -16,9 +16,27 @@ export type Look = (typeof LOOKS)[number]['value'];
 
 /** How a shot comes in. */
 export const JOINS = [
-  { value: 'cut', label: 'Cut' }, { value: 'whip', label: 'Whip' }, { value: 'zoom', label: 'Zoom through' }, { value: 'melt', label: 'Melt' },
+  { value: 'cut', label: 'Cut' }, { value: 'whip', label: 'Whip' }, { value: 'zoom', label: 'Zoom through' }, { value: 'melt', label: 'Melt' }, { value: 'fly', label: 'Fly' },
 ] as const;
 export type Join = (typeof JOINS)[number]['value'];
+
+/** A part of a picture, in shares of it. */
+export interface Part { x: number; y: number; w: number; h: number }
+
+/**
+ * A flight from one of the trip's photographs to another: a short clip that an AI made from the
+ * two of them, which starts on the first and ends on the second. What lies between them was never
+ * there, and the trip's page says so. How one is made, and what it costs, is in scripts/flight/README.md.
+ */
+export interface Flight {
+  /** As the site serves it: /video/flights/<trip>/NN.mp4. It lasts FLY_SECS. */
+  video: string;
+  /** The two photographs, and the part of each that is in the clip's first frame and in its last. */
+  from: string;
+  fromPart: Part;
+  to: string;
+  toPart: Part;
+}
 
 export interface Shot {
   /** The photograph, as the site serves it, or a video's still. */
@@ -39,6 +57,8 @@ export interface Shot {
   look?: Look;
   /** How it comes in after the one before. The first shot's is not used: the reel comes round to it with a fade. */
   join: Join;
+  /** The flight it comes in with, when that is how. */
+  flight?: Flight;
 }
 
 /** What a person decides about a reel. */
@@ -78,6 +98,9 @@ export const REEL_FPS = 30;
 /** How long a join takes, and the fade that brings the reel round to its start. */
 export const JOIN_SECS = 13 / 30;
 export const LOOP_SECS = 8 / 30;
+/** How long a flight takes, and how long at each end of it the photograph there and the flight are both seen. */
+export const FLY_SECS = 3;
+export const FLY_SHARED = 0.25;
 
 /* ---- what is on the screen when ---------------------------------------------------------- */
 
@@ -93,23 +116,25 @@ export interface Frame {
   /** The shot coming in, during a join. */
   b: Moment | null;
   join: Join | 'loop' | null;
-  /** How far through the join it is, 0 to 1. */
+  /** How far through the join it is, 0 to 1. A flight is mostly by itself: `a` and `b` are the photographs it left and is on its way to. */
   mix: number;
   words: Words | null;
 }
 
-const joinSecs = (shot: Shot) => (shot.join === 'cut' ? 0 : JOIN_SECS);
+const joinSecs = (shot: Shot) => (shot.join === 'cut' ? 0 : shot.join === 'fly' ? FLY_SECS : JOIN_SECS);
+/** How much of its join a shot is seen in, and so is the one before. */
+const sharedSecs = (shot: Shot) => (shot.join === 'fly' ? FLY_SHARED : joinSecs(shot));
 
 /** When each shot is on the screen by itself, and when it is first and last seen. */
 export function timeline(plan: ReelPlan): { start: number; end: number; seen: number; gone: number }[] {
   let at = 0;
   return plan.shots.map((shot, i) => {
-    const seen = at;
+    const seen = i ? at + (joinSecs(shot) - sharedSecs(shot)) : 0;
     const start = i ? at + joinSecs(shot) : 0;
     const end = start + shot.secs;
     const next = plan.shots[i + 1];
     at = end;
-    return { start, end, seen, gone: end + (next ? joinSecs(next) : LOOP_SECS) };
+    return { start, end, seen, gone: end + (next ? sharedSecs(next) : LOOP_SECS) };
   });
 }
 
@@ -133,16 +158,16 @@ export function frameAt(plan: ReelPlan, t: number): Frame {
   const now = ((t % total) + total) % total;
   const moment = (shot: number, secs: number): Moment => ({ shot, secs, along: clamp(secs / (line[shot].gone - line[shot].seen)) });
   // The shot whose own time it is, or whose end the join after it follows.
-  let i = line.findIndex((s) => now < s.gone - 1e-9);
+  let i = line.findIndex((s, n) => now < (line[n + 1]?.start ?? s.gone) - 1e-9);
   if (i < 0) i = line.length - 1;
   const { start, end, seen, gone } = line[i];
   const a = moment(i, now - seen);
 
   if (now >= end) {
-    const mix = (now - end) / (gone - end);
     const last = i === line.length - 1;
+    const mix = (now - end) / ((last ? gone : line[i + 1].start) - end);
     // Coming round, the first shot stands at its first frame, which is where the next time starts.
-    return { a, b: last ? moment(0, 0) : moment(i + 1, now - line[i + 1].seen), join: last ? 'loop' : plan.shots[i + 1].join, mix, words: null };
+    return { a, b: last ? moment(0, 0) : moment(i + 1, Math.max(0, now - line[i + 1].seen)), join: last ? 'loop' : plan.shots[i + 1].join, mix, words: null };
   }
   const shot = plan.shots[i];
   const big = !!plan.title && (i === 0 || i === line.length - 1);
@@ -151,6 +176,13 @@ export function frameAt(plan: ReelPlan, t: number): Frame {
   const alpha = smooth((now - start) / 0.27) * smooth((end - now) / 0.2);
   return { a, b: null, join: null, mix: 0, words: text || small ? { text, small, big, alpha } : null };
 }
+
+/**
+ * The flight that can bring a shot in after the one before it, when there is one. It starts and ends
+ * on a photograph as it fills the screen, so neither can be a video, or shown whole.
+ */
+export const flightInto = (before: Shot | undefined, shot: Shot, flights: readonly Flight[]): Flight | undefined =>
+  (before && ![before, shot].some((s) => s.video || s.whole) ? flights.find((f) => f.from === before.src && f.to === shot.src) : undefined);
 
 /* ---- what a plan has to be ---------------------------------------------------------------- */
 
@@ -167,9 +199,10 @@ function words(v: unknown, most: number, what: string): string {
 
 /**
  * A plan from what a page sent, with nothing else that came along with it, or an Error with words
- * fit to show. `media` is what the trip has: a shot of anything else is refused.
+ * fit to show. `media` is what the trip has, and `flights` those between two of its photographs: a
+ * shot of anything else is refused, and which flight it comes in with is looked up, not read.
  */
-export function readPlan(raw: unknown, media: readonly Pick<ReelMedia, 'src' | 'video'>[]): ReelPlan {
+export function readPlan(raw: unknown, media: readonly Pick<ReelMedia, 'src' | 'video'>[], flights: readonly Flight[] = []): ReelPlan {
   const p = (raw ?? {}) as Record<string, unknown>;
   if (!isLook(p.look)) throw new Error('that filter isn’t one of the site’s');
   const shots = Array.isArray(p.shots) ? p.shots : [];
@@ -204,6 +237,12 @@ export function readPlan(raw: unknown, media: readonly Pick<ReelMedia, 'src' | '
       };
     }),
   };
+  plan.shots.forEach((s, i) => {
+    if (s.join !== 'fly') return;
+    const flight = flightInto(plan.shots[i - 1], s, flights);
+    if (!flight) throw new Error(`Shot ${i + 1} has no flight to it from the shot before`);
+    s.flight = flight;
+  });
   if (reelSecs(plan) > LIMITS.total) throw new Error(`the reel is ${Math.round(reelSecs(plan))} seconds long, and ${LIMITS.total} is the most`);
   return plan;
 }

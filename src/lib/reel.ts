@@ -49,9 +49,10 @@ export function reelsLoader(root = process.cwd()): Loader {
 
 /** One cut, as the page needs it. */
 export interface ShownCut { src: string; still: string; w: number; h: number }
-export type ShownReel = Record<Shape, ShownCut>;
+/** `flown`: some of what is in it was made by AI, which the page has to say. */
+export type ShownReel = Record<Shape, ShownCut> & { flown: boolean };
 /** What the build reads of a saved reel. */
-export type SavedReel = Record<Shape, { src: string; still: string }> & { shots: { src: string }[] };
+export type SavedReel = Record<Shape, { src: string; still: string }> & { shots: { src: string; join?: string }[] };
 
 /** What a trip's page shows of its reel, or null when it has none, any part of it is missing, or a photo in it is off the site. */
 export async function shownReel(trip: string, reel: SavedReel | undefined, root = process.cwd()): Promise<ShownReel | null> {
@@ -67,7 +68,7 @@ export async function shownReel(trip: string, reel: SavedReel | undefined, root 
       if (width !== w || height !== h) throw new Error(`${still} is ${width} by ${height}`);
       return { src, still, w, h };
     };
-    const shown = { tall: cut('tall'), wide: cut('wide') };
+    const shown = { tall: cut('tall'), wide: cut('wide'), flown: reel.shots.some((s) => s.join === 'fly') };
     const gone = goneShot(reel.shots, await tripMedia(new FsStore(root), trip));
     if (gone) throw new Error(`the photo of shot ${gone} isn’t among the trip’s photos any more`);
     return shown;
@@ -81,9 +82,9 @@ export async function shownReel(trip: string, reel: SavedReel | undefined, root 
  * What is wrong with the reel on a finished page, for scripts/verify-build.ts. The page has to
  * carry the still and hold its place, and may only name the videos: one that a browser would fetch
  * as it reads the page is one every reader pays for before the page is up. `there` says whether
- * the built site has a file.
+ * the built site has a file, and `flown` whether the reel has a flight in it, which AI made.
  */
-export function reelProblems(html: string, there: (path: string) => boolean): string[] {
+export function reelProblems(html: string, there: (path: string) => boolean, flown = false): string[] {
   const at = html.search(/<[a-z]+\b[^>]*\sdata-reel[\s=>]/);
   if (at < 0) return [];
   const problems: string[] = [];
@@ -98,5 +99,6 @@ export function reelProblems(html: string, there: (path: string) => boolean): st
   // The videos' own addresses, taken away with the two places they may be, must not be left anywhere else.
   const elsewhere = html.replace(/\sdata-(?:tall|wide)="[^"]*"/g, '');
   if (videos.some((v) => v && elsewhere.includes(v))) problems.push('would fetch its reel’s video before the page is up');
+  if (flown && !/class="[^"]*\breel__made\b[^"]*"[^>]*>[^<]*\bAI\b/.test(html)) problems.push('doesn’t say that AI made some of its reel');
   return problems;
 }

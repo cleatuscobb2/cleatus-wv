@@ -272,6 +272,22 @@ test('a shot of something the trip doesn’t have is refused, in words', async (
   assert.deepEqual(trees, []);
 });
 
+test('a flight is the one the site has between the two photos, and there is no other', async () => {
+  const part = { x: 0, y: 0, w: 1, h: 1 };
+  const flight = { video: '/video/flights/some-trip/01.mp4', from: `${A}/01-a.jpg`, fromPart: part, to: `${A}/02-b.jpg`, toPart: part };
+  const flown = () => sent({ plan: plan({ shots: [{}, { src: `${A}/02-b.jpg`, join: 'fly', flight: { ...flight, video: '/video/not/ours.mp4' } }, {}].map((s) => shot({ secs: 1.1, ...s })) }) });
+  const none = await ask(flown());
+  assert.equal(none.status, 400);
+  assert.match(none.body.error, /Shot 2 has no flight/);
+  assert.deepEqual(trees, []);
+  texts['src/content/flights/some-trip.json'] = JSON.stringify([flight]);
+  assert.equal((await ask(flown())).status, 400, 'nor one whose video isn’t there');
+  files.push('assets/video/flights/some-trip/01.mp4.p01');
+  const out = await ask(flown());
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.deepEqual(out.body.reel.shots[1].flight, flight);
+});
+
 test('a site that can’t be read is not taken for one with nothing in it', async () => {
   const text = await saved();
   hits = 61; // nor is asking again while it can't be read counted against an hour's saves

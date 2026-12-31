@@ -180,7 +180,7 @@ being looked at, a visitor who picks something stops the turning, and
 **The trip in motion (December 2026).** Under the introduction the home page leads
 with the trip they are on, or between trips the latest one. Its title goes by the
 trip's dates: "Where are we now" from the first day to the last, "Most recent trip"
-from the day after. That title, "Every trip" and "Everywhere we've been" are one size
+from the day after. That title, "Every trip" and "The world we've experienced" are one size
 (`.band__title`), each on its own ground. It shows where they are, how it
 felt (a small dial for each of the five meters, all the same size), and the newest
 entry. It is an instrument panel on ink, and it keeps the rules above. The day of the trip is a real count that the reader's own

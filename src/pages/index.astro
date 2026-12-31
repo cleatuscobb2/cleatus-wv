@@ -23,7 +23,8 @@ import { fmtRange, fmtDateShort, chronological, tripIdOf, entrySlug, entryPath, 
 import { focusTrip, reading, trail, lastPlace, fmtCoords, needleTurn } from '../lib/now.ts';
 import { locator } from '../lib/locator.ts';
 import { firstPhoto } from '../lib/journey.ts';
-import { cover } from '../lib/covers.ts';
+import { cover, coverSize } from '../lib/covers.ts';
+import { sequence } from '../lib/sequence.ts';
 import { published } from '../lib/pictures.ts';
 import { travelMetrics } from '../lib/travel.ts';
 import { computeMetrics } from '../lib/metrics.ts';
@@ -80,18 +81,27 @@ const totalEntries = entries.filter((e) => trips.some((t) => t.id === tripIdOf(e
 
 /** The first year they went and the latest. */
 const years = [...new Set([trips[trips.length - 1], trips[0]].filter(Boolean).map((t) => t.data.dateStart.getUTCFullYear()))];
-// The row of every trip, newest first.
+// The row of every trip, newest first, each with the photographs its card plays through.
+const posts = (await getCollection('instagram')).sort((a, b) => a.data.date.localeCompare(b.data.date));
 const film = trips.map((t) => ({
   t,
-  photo: t.data.hero ? cover(t.data.hero) : null,
+  photos: photosOf(t),
   status: +now < +t.data.dateStart ? 'upcoming' : +now <= +t.data.dateEnd + DAY ? 'away' : 'done',
   daysUntil: Math.ceil((+t.data.dateStart - +now) / DAY),
 }));
+function photosOf(t: (typeof trips)[number]): string[] {
+  const instagram = posts.filter((p) => p.data.trip === t.id).map((p) => p.data.media[0].thumb);
+  // The only copy made of one of those is the size of a contact print, for the map: its thumbnail suits a card.
+  const own = (src: string) => !instagram.includes(src);
+  const width = (src: string) => (own(src) ? coverSize(src)?.w ?? null : null);
+  return sequence({ hero: t.data.hero, texts: entriesOf(t.id).map((e) => e.body), instagram, width })
+    .map((src) => (own(src) ? cover(src) : src));
+}
 
 // The map: how far it reaches, and a reel of what is pinned to it.
 const travel = travelMetrics(taken.map((t) => t.data), beenTo(now), now);
 const pinned = [
-  ...(await getCollection('instagram'))
+  ...posts
     .filter((p) => p.data.lat != null && p.data.lng != null)
     .map((p) => ({
       day: p.data.date, key: p.data.place ?? p.id,
@@ -384,18 +394,19 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
         </p>
       </div>
       <span class="film__ctl" data-film-ctl hidden>
+        <button type="button" class="ctl" data-film-play hidden><span aria-hidden="true"></span></button>
         <button type="button" class="ctl" data-film-prev aria-label="Scroll back"><span aria-hidden="true">←</span></button>
         <button type="button" class="ctl" data-film-next aria-label="Scroll on"><span aria-hidden="true">→</span></button>
       </span>
       <a href="/trips/" class="btn ui film__all">See all on one page</a>
     </header>
     <ol class="film__row" data-film-row>
-      {film.map(({ t, photo, status, daysUntil }) => (
+      {film.map(({ t, photos, status, daysUntil }) => (
         <li class="film__item">
           <a href={`/${t.id}/`} class="film__link">
-            <span class="film__pic">
-              {photo ? (
-                <img src={photo} alt="" loading="lazy" decoding="async" />
+            <span class="film__pic" data-photos={photos.length > 1 ? JSON.stringify(photos) : undefined}>
+              {photos.length ? (
+                <img src={photos[0]} alt="" loading="lazy" decoding="async" />
               ) : status === 'done' ? (
                 <span class="film__none">
                   <span class="display">{t.data.countries.map(nameOf).join(', ')}</span>
@@ -495,6 +506,8 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
 </Base>
 
 <script>
+  import { playFilm } from '../lib/film-row.ts';
+
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   // ---- the trip that is coming: a clock to the day they leave ----
@@ -577,24 +590,29 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     }
   }
 
-  // ---- the row of trips: arrows for anyone without a trackpad ----
+  // ---- the row of trips: each plays its own photographs, and arrows for anyone without a trackpad ----
   const film = document.querySelector<HTMLElement>('[data-film]');
   if (film) {
     const row = film.querySelector<HTMLElement>('[data-film-row]')!;
     const ctl = film.querySelector<HTMLElement>('[data-film-ctl]')!;
     const prev = film.querySelector<HTMLButtonElement>('[data-film-prev]')!;
     const nextBtn = film.querySelector<HTMLButtonElement>('[data-film-next]')!;
+    const play = film.querySelector<HTMLButtonElement>('[data-film-play]')!;
     const by = (dir: number) => row.scrollBy({ left: dir * row.clientWidth * 0.8, behavior: calm.matches ? 'auto' : 'smooth' });
     const ends = () => {
       prev.disabled = row.scrollLeft < 4;
       nextBtn.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 4;
-      ctl.hidden = row.scrollWidth <= row.clientWidth + 4;
+      prev.hidden = nextBtn.hidden = row.scrollWidth <= row.clientWidth + 4;
+      ctl.hidden = prev.hidden && play.hidden;
     };
     prev.addEventListener('click', () => by(-1));
     nextBtn.addEventListener('click', () => by(1));
     row.addEventListener('scroll', ends, { passive: true });
     addEventListener('resize', ends);
     ends();
+    // Once the page itself has arrived.
+    const start = () => { if (playFilm(row, play, calm)) ends(); };
+    if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
   }
 
   // ---- somewhere at random ----
@@ -1202,7 +1220,8 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
     gap: 0.35rem;
     margin-left: auto;
   }
-  .film__ctl[hidden] {
+  .film__ctl[hidden],
+  .film__ctl .ctl[hidden] {
     display: none;
   }
   /* As tall as the button they sit beside. */

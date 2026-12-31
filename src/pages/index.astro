@@ -26,6 +26,7 @@ import { firstPhoto } from '../lib/journey.ts';
 import { cover } from '../lib/covers.ts';
 import { published } from '../lib/pictures.ts';
 import { travelMetrics } from '../lib/travel.ts';
+import { computeMetrics } from '../lib/metrics.ts';
 import { beenTo } from '../data/been-to.ts';
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
 import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, METER_ICONS, METER_LABELS, METER_LEVELS, type Meter } from '../data/tags.ts';
@@ -125,6 +126,22 @@ const written = TAGS.map((tag) => ({ tag, n: entries.filter((e) => e.data.tags.i
   .sort((a, b) => b.n - a.n);
 const themes = written.slice(0, 8);
 const cried = entries.filter((e) => e.data.bethCried).length;
+
+/**
+ * A few lines out of the numbers page, worked out by the same code, so the two
+ * can't disagree. The countries, continents and photos are said over the map
+ * already. A figure the archive can't answer is left out.
+ */
+const m = await computeMetrics();
+const dived = travel.flags.find((f) => f.key === 'scuba')?.places.length ?? 0;
+const figures = [
+  m.heritage.sites > 0 && { v: String(m.heritage.sites), href: '/tags/unesco/', link: 'World Heritage sites', rest: ` in ${m.heritage.countries} countries` },
+  m.highestEntry && { v: `${m.maxElevationFt.toLocaleString('en-US')} ft`, before: 'the highest point, ', href: m.highestEntry.href, link: m.highestEntry.title },
+  m.trekMiles > 0 && { v: `${m.trekMiles.toLocaleString('en-US')} miles`, href: '/tags/trekking/', link: 'trekked', rest: ', counting only the ones that were logged' },
+  m.longestTrip && { v: `${m.longestTrip.days} days`, before: 'the longest trip, ', href: m.longestTrip.href, link: m.longestTrip.title },
+  dived > 0 && { v: `${dived} countries`, href: '/tags/diving/', link: "we've dived in" },
+  travel.busiestYear && { v: `${travel.busiestYear.countries} countries`, before: `in ${travel.busiestYear.year}, the busiest year` },
+].filter((f) => !!f) as { v: string; before?: string; href?: string; link?: string; rest?: string }[];
 
 /*
  * §7.8 — the mosaic makes a far better share card than the generated one: it is
@@ -454,9 +471,22 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
           </li>
         )}
       </ul>
+      {figures.length > 0 && (
+        <>
+          <h3 class="ui themes__sub">By the numbers</h3>
+          <ul class="figures">
+            {figures.map((f) => (
+              <li>
+                <span class="mono figures__v">{f.v}</span>
+                <span class="figures__l">{f.before}{f.href && <a href={f.href}>{f.link}</a>}{f.rest}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p class="ui readout themes__more">
         <a href="/tags/">Every theme</a>
-        <a href="/numbers/">By the numbers</a>
+        <a href="/numbers/">Every number</a>
         <a href="/archive/">The whole archive</a>
       </p>
     </section>
@@ -1419,6 +1449,39 @@ const TAGLINE = 'The Adventures of Cleatus & the West Virginian';
   .theme__n {
     color: var(--color-stone);
     font-size: var(--text-step--1);
+  }
+  /* The figures are lines in a logbook, each one saying what it counts: not a row of big numbers. */
+  .themes__sub {
+    margin: clamp(1.75rem, 4vw, 2.5rem) 0 0.75rem;
+    font-size: var(--text-step-1);
+  }
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    column-gap: 2.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .figures li {
+    display: grid;
+    grid-template-columns: 7.5rem 1fr;
+    gap: 1rem;
+    align-items: baseline;
+    padding: 0.65rem 0;
+    border-top: 1px solid var(--color-rule);
+  }
+  .figures__v {
+    color: var(--color-ink);
+    font-size: var(--text-step-0);
+  }
+  .figures__l {
+    color: var(--color-stone);
+    font-size: 1rem;
+  }
+  .figures__l a {
+    color: var(--color-ink);
+    text-decoration-line: underline;
   }
   .themes__more {
     margin: 1.25rem 0 0;

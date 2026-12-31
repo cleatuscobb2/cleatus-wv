@@ -195,6 +195,12 @@ with no reading says "Not rated yet" and has no needle; a trip with no place say
 are home). The map is drawn when the site is built (`src/lib/locator.ts`), so it
 costs no script and no tiles.
 
+**By the numbers, on the home page (December 2026).** Under the themes, six figures from the
+numbers page as lines in a logbook: the figure in mono, then what it counts, with a link to
+where it comes from. They are worked out by the same code as that page (`computeMetrics`),
+and what the map's band already says is not said again. Not a row of big numbers, for the
+reason in §6.
+
 **The trip reel (December 2026)** is the other thing that moves by itself, on the pages of the
 trips that have one: §11.
 

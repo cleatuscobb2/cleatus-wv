@@ -170,21 +170,24 @@ the line complete with no animation. Nothing animates on scroll.
 both to be livelier. The trips page opens on the trip they are on, or the latest one, and
 stays there; pressing Play turns through every trip once above the strip of years and
 comes to rest on that trip again (December 2026: until then it opened on the featured
-trip and turned on its own). The home page moves on its own: it counts down to the next trip, turns the
-featured trip's photographs and runs a slow reel of what is pinned to the map. The limits
-that still hold there: nothing is tied to scrolling, every number shown is a real one
+trip and turned on its own). The home page moves on its own: it counts down to the next trip and
+runs a slow reel of what is pinned to the map. (It also led with one picked trip, "Start with this one", until Andy had it taken
+out on 30 December 2026.) The limits that still hold there: nothing is tied to scrolling, every number shown is a real one
 (a clock to a departure date, not a count-up), `--headlamp` still marks only the thing
 being looked at, a visitor who picks something stops the turning, and
 `prefers-reduced-motion` stills all of it. Reading pages are unchanged.
 
 **The trip in motion (December 2026).** Under the introduction the home page leads
-with the trip they are on, or between trips the latest one: where they are, how it
+with the trip they are on, or between trips the latest one. Its title goes by the
+trip's dates: "Where are we now" from the first day to the last, "Most recent trip"
+from the day after. That title, "Every trip" and "The world we've experienced" are one size
+(`.band__title`), each on its own ground. It shows where they are, how it
 felt (a small dial for each of the five meters, all the same size), and the newest
 entry. It is an instrument panel on ink, and it keeps the rules above. The day of the trip is a real count that the reader's own
 clock moves on; each needle swings up to its reading once and then holds; the one
 gold mark is the place they are now, with a ring that opens twice and then holds
 still, and once the trip is over that mark is an ordinary stop and nothing on the
-panel is gold (the panel is plain ink, and "On the road now" is in rime). The
+panel is gold (the panel is plain ink, and the day they are on is in rime). The
 dials are drawings for the eye only: the heading and the word under each one say
 the same thing to a screen reader, once. A meter
 with no reading says "Not rated yet" and has no needle; a trip with no place says

@@ -21,7 +21,7 @@ import { Picker } from './Picker.tsx';
 import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
 import {
   addShot, canAdd, canRemove, changeShot, draftText, flownPart, footLine, grounded, lookLabel, mediaOf, moveShot, planKey, playable, problems, putBackShot, readDraft,
-  removeShot, reviewChanges, same, settle, stillAt, suggest, swapShot, wholeSecs,
+  removeShot, reviewChanges, same, settle, stillAt, suggest, swapShot, wholeSecs, type Taken,
 } from './reel-form.ts';
 import { Saving, type Phase } from './Saving.tsx';
 import { Screen, type Run } from './Screen.tsx';
@@ -72,8 +72,8 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   /** The version this plan was begun from: an older one, when it was put by before somebody else's save. */
   const base = useRef(firstVersion);
   /** The reel the page opened with: until it is changed there is nothing to lose. */
-  const first = useRef(saved);
-  first.current ??= suggest(media, trip, flights);
+  const first = useRef<ReelPlan | null>(null);
+  first.current ??= saved ? settle(saved, flights) : suggest(media, trip, flights);
   const [plan, setPlan] = useState<ReelPlan>(first.current);
   const [picked, setPicked] = useState<number | null>(null);
   const [shape, setShape] = useState<Shape>('tall');
@@ -85,9 +85,11 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   const now = useRef(0);
 
   const [choosing, setChoosing] = useState<{ for: number | 'new' } | null>(null);
-  const [said, setSaid] = useState<{ text: string; removed?: boolean }>({ text: '' });
+  const [said, setSaid] = useState<{ text: string; removed?: boolean }>(() => ({
+    text: saved && !same(saved, first.current!) ? 'The flights this reel was made with have changed since. Saving it makes it again with the ones there are now.' : '',
+  }));
   /** The shots taken out, the last of them last: each can be put back, whatever is done in between. */
-  const [out, setOut] = useState<{ shot: Shot; at: number }[]>([]);
+  const [out, setOut] = useState<Taken[]>([]);
   const [note, setNote] = useState('');
   /** What was put by before the page went away has been brought back, and what the reel on the site has done since. */
   const [restored, setRestored] = useState<'same' | 'newer' | null>(null);
@@ -151,7 +153,9 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     if (changed) putBy(plan); else forget();
   }, [plan, changed, putBy, forget]);
 
-  useLeaveWarning(() => !leaving.current && (changed || !!making.current || !!kept.current.kept.tall));
+  // What only the flights changed since is nobody's work, and nothing to be asked about.
+  const untouched = orig === saved && same(plan, first.current!);
+  useLeaveWarning(() => !leaving.current && ((changed && !untouched) || !!making.current || !!kept.current.kept.tall));
 
   /* ---- playing it ---- */
 
@@ -237,18 +241,18 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     setPicked(i);
     standAt(next, i);
     setSaid({ text: `Shot ${picked + 1} is out. ${grounded(plan, next)}`, removed: true });
-    setOut((o) => [...o, { shot: plan.shots[picked], at: picked }]);
+    setOut((o) => [...o, { shot: plan.shots[picked], at: picked, next: plan.shots[picked + 1] }]);
     toShot.current = i;
   }
-  function putBack(was: { shot: Shot; at: number }) {
+  function putBack(was: Taken) {
     setOut((o) => o.filter((x) => x !== was));
     const at = Math.min(was.at, plan.shots.length);
-    const next = settle(putBackShot(plan, at, was.shot), flights);
+    const next = settle(putBackShot(plan, at, was), flights);
     if (next === plan) return;
     setPlan(next);
     setPicked(at);
     standAt(next, at);
-    setSaid({ text: `Shot ${at + 1} is back.` });
+    setSaid({ text: `Shot ${at + 1} is back. ${grounded(plan, next)}` });
     toShot.current = at;
   }
   useEffect(() => {

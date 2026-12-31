@@ -83,7 +83,7 @@ export function settle(plan: ReelPlan, flights: readonly Flight[]): ReelPlan {
 export function grounded(was: ReelPlan, now: ReelPlan): string {
   const lost = flightsIn(was).length - flightsIn(now).length;
   if (lost < 1) return '';
-  return `${lost > 1 ? `${lost} flights are` : 'A flight is'} out: it takes its two photos side by side, each filling the screen.`;
+  return `${lost > 1 ? `${lost} flights are out: each` : 'A flight is out: it'} takes its two photos side by side, filling the screen.`;
 }
 
 /** The part of its photo a shot keeps to beside a flight, which shows no more of it than that; null for any other. */
@@ -174,27 +174,46 @@ function tripOrder(media: readonly ReelMedia[]): (a: ReelMedia, b: ReelMedia) =>
 }
 
 /**
- * What was chosen, with the two photos of every flight in it, side by side. They take the places of
- * what was chosen from the same entries, and of anything between them, and there are no more in the end.
+ * What was chosen, with the two photos of every flight in it, side by side: nothing from between them
+ * stays. There are as many in the end as were chosen. The ones to go for it are from the flights' own
+ * entries first, then where the reel is thickest, and never its ends; the ones to come, where it is thinnest.
  */
 function withFlights(chosen: readonly ReelMedia[], media: readonly ReelMedia[], flights: readonly Flight[], hero: string | null | undefined): ReelMedia[] {
-  const order = tripOrder(media);
-  const flown = new Set<ReelMedia>();
-  let list = [...chosen];
+  const place = new Map([...media].sort(tripOrder(media)).map((m, i) => [m, i]));
+  const at = (m: ReelMedia) => place.get(m)!;
+  type Pair = readonly [ReelMedia, ReelMedia];
+  const between = (m: ReelMedia, [from, to]: Pair) => at(from) < at(m) && at(m) < at(to);
+  const pairs: Pair[] = [];
   for (const f of flights) {
     const [from, to] = [f.from, f.to].map((src) => media.find((m) => m.src === src && !m.video));
-    if (!from || !to || order(from, to) >= 0) continue; // one that goes back in time is there to be chosen, not suggested
-    if ([...flown].some((m) => order(from, m) < 0 && order(m, to) < 0)) continue; // it would part the photos of another
-    flown.add(from).add(to);
-    const inTheWay = (m: ReelMedia) => (order(from, m) < 0 && order(m, to) < 0) || (m.src !== hero && (m.from === from.from || m.from === to.from) && !['pictures', 'instagram'].includes(m.from));
-    list = [...list.filter((m) => !flown.has(m) && !inTheWay(m)), ...flown].sort(order);
+    if (!from || !to || at(from) >= at(to)) continue; // one that goes back in time is there to be chosen, not suggested
+    const pair: Pair = [from, to];
+    if (pairs.some((p) => pair.some((m) => between(m, p)) || p.some((m) => between(m, pair)))) continue; // they can't both have their photos side by side
+    pairs.push(pair);
   }
+  if (!pairs.length) return [...chosen];
+  const flown = new Set(pairs.flat());
+  const near = new Set([...flown].map((m) => m.from));
+  const free = (m: ReelMedia) => !flown.has(m) && !pairs.some((p) => between(m, p));
+  const sorted = (list: ReelMedia[]) => list.sort((a, b) => at(a) - at(b));
+  const list = sorted([...flown, ...chosen.filter(free)]);
   while (list.length > chosen.length) {
-    const spare = list.findLastIndex((m) => !flown.has(m) && m.src !== hero);
-    if (spare < 0) break;
-    list.splice(spare, 1);
+    const spare = list.flatMap((m, i) => (flown.has(m) || m.src === hero ? [] : [{
+      i, cost: (i && i < list.length - 1 ? at(list[i + 1]) - at(list[i - 1]) : media.length * 2) - (near.has(m.from) ? media.length * 4 : 0),
+    }]));
+    if (!spare.length) break;
+    list.splice(spare.reduce((a, b) => (b.cost < a.cost ? b : a)).i, 1);
   }
-  return list;
+  const kind = (m: ReelMedia) => ['pictures', 'instagram'].indexOf(m.from);
+  while (list.length < chosen.length) {
+    const room = (m: ReelMedia) => Math.min(...list.map((o) => Math.abs(at(o) - at(m)))) - (kind(m) + 1) * media.length;
+    const more = media.filter((m) => free(m) && !list.includes(m));
+    if (!more.length) break;
+    list.push(more.reduce((a, b) => (room(b) > room(a) ? b : a)));
+    sorted(list);
+  }
+  // A flight from the trip's first photo to its last would leave nothing else to show.
+  return list.length < Math.min(LIMITS.shots.min, chosen.length) ? [...chosen] : list;
 }
 
 /** `n` photos from one entry. The trip's hero is always one of them: somebody chose that by hand. */
@@ -214,7 +233,7 @@ export function suggest(media: readonly ReelMedia[], trip: { title: string; hero
   // Something moving catches the eye first.
   const lead = once.find((m) => m.video);
   const rest = once.filter((m) => m !== lead);
-  const chosen = [...(lead ? [lead] : []), ...withFlights(choose(rest, SHOTS - (lead ? 1 : 0), trip.hero), once, flights, trip.hero)];
+  const chosen = [...(lead ? [lead] : []), ...withFlights(choose(rest, SHOTS - (lead ? 1 : 0), trip.hero), rest, flights, trip.hero)];
   const shots = chosen.map((m, i) => shotOf(m, TURNS[i % TURNS.length], ENDS));
   shots.forEach((s, i) => { if (flightInto(shots[i - 1], s, flights)) s.join = 'fly'; });
   const plan = settle({ title: shorten(trip.title, LIMITS.title), look: FIRST_LOOK, shots }, flights);
@@ -269,9 +288,16 @@ export function addShot(plan: ReelPlan, m: ReelMedia): ReelPlan {
 export const removeShot = (plan: ReelPlan, at: number): ReelPlan =>
   (canRemove(plan) ? withShots(plan, plan.shots.filter((_, i) => i !== at)) : plan);
 
+/** A shot taken out, where it was, and the one after it as it was then: a flight from the one to the other went with it. */
+export interface Taken { shot: Shot; at: number; next?: Shot }
+
 /** A shot taken out, back where it was, in the reel as it is by now: what was changed since stays changed. */
-export const putBackShot = (plan: ReelPlan, at: number, shot: Shot): ReelPlan =>
-  (canAdd(plan) ? withShots(plan, [...plan.shots.slice(0, at), shot, ...plan.shots.slice(at)]) : plan);
+export function putBackShot(plan: ReelPlan, at: number, { shot, next }: Taken): ReelPlan {
+  if (!canAdd(plan)) return plan;
+  const [after, ...rest] = plan.shots.slice(at);
+  const flew = after && next?.join === 'fly' && after.join === 'melt' && after.src === next.src;
+  return withShots(plan, [...plan.shots.slice(0, at), shot, ...(after ? [flew ? { ...after, join: 'fly' as const } : after] : []), ...rest]);
+}
 
 /* ---- what stands in the way of a save ------------------------------------------------------ */
 
@@ -360,12 +386,13 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 
 /**
  * The plan in a reel's file, or null when it isn't one. A shot whose photo has left the trip is
- * no reason to refuse to open it: the page shows which, and a save waits until it is changed. Nor
- * is a flight there isn't any more: that shot melts in.
+ * no reason to refuse to open it: the page shows which, and a save waits until it is changed. Its
+ * flights are the ones it was made with, whatever there is now: the page has to know what is on the site.
  */
-export function readSaved(raw: unknown, flights: readonly Flight[] = []): ReelPlan | null {
+export function readSaved(raw: unknown): ReelPlan | null {
   if (!isObject(raw) || !Array.isArray(raw.shots) || !raw.shots.every(isObject)) return null;
   try {
+    const flights = flightsIn(raw as unknown as ReelPlan);
     return readPlan(settle(raw as unknown as ReelPlan, flights), raw.shots.map((s) => ({ src: String(s.src), ...(s.video == null ? {} : { video: String(s.video) }) })), flights);
   } catch { return null; }
 }

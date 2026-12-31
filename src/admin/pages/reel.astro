@@ -39,7 +39,7 @@ if ((await store.listDir('src/content/reels')).includes(`${id}.json`)) file = aw
 let saved = null;
 if (file) {
   // One that can't be read opens as a new reel, and saving that puts it right.
-  try { saved = readSaved(JSON.parse(file.text), flights); } catch { /* not JSON */ }
+  try { saved = readSaved(JSON.parse(file.text)); } catch { /* not JSON */ }
 }
 const enough = !!saved || media.length >= LIMITS.shots.min;
 ---

@@ -4,8 +4,8 @@
  * Read on 2027-01-01 out of every entry tagged 'diving', the travel log's dived
  * places (src/content/places/visited.json) and the captions on the map's photos.
  * Two rules:
- *   - A depth is here only if they wrote it down. No site gets a guessed one;
- *     a site without `ft` shows as "not logged".
+ *   - A depth is here only if they recorded it: in an entry, or told by one of them
+ *     (`told`). No site gets a guessed one; a site without `ft` shows as "not logged".
  *   - `quote` is word for word from the entry it names (dives.test.ts checks).
  *
  * To add a depth: put `ft` on the site (feet, the deepest they went there) and
@@ -21,8 +21,10 @@ export interface DiveSite {
   name: string;
   /** The deepest they went there, in feet. Left out where they didn't record it. */
   ft?: number;
-  /** The day of that dive, where there is one. */
+  /** The day of that dive, where there is one. Without it the chart shows no year. */
   on?: string;
+  /** Who gave the depth and when, for one that is in no entry. */
+  told?: string;
 }
 
 export interface DivePhoto {
@@ -66,9 +68,10 @@ const SILFRA = 'iceland-germany-austria-croatia-bosnia-2013/diving-between-tecto
 export const DIVES: DivePlace[] = [
   {
     id: 'great-blue-hole', name: 'Great Blue Hole', country: 'BZ', when: ['2008', '2012-07-06'],
-    sites: [{ name: 'Great Blue Hole', ft: 135, on: '2012-07-06' }],
+    // 135 ft is the 2012 entry's figure. He didn't say which visit the 152 was, so it has no year.
+    sites: [{ name: 'Great Blue Hole', ft: 152, told: 'Andy, 2027-01-01' }],
     dives: 3,
-    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008.',
+    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008. The entry puts that day at 135 ft; the deepest dive here was 152.',
     quote: {
       text: "I grabbed Andy's hand which made me feel better but had to take it back so he could monitor his depth.",
       entry: 'guatemalabelize2012/narcing-out-at-135ft',

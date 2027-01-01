@@ -68,7 +68,7 @@ const where = (name: string, country: string) => (countryName(country) === name 
     <p class="head__note">
       Where they've been under with a tank on their travels, how deep they went and what was down
       there. The trips before 2009 were Andy's, before they met. A depth is here only if one of
-      them wrote it down.
+      them recorded it.
     </p>
   </header>
 
@@ -95,7 +95,7 @@ const where = (name: string, country: string) => (countryName(country) === name 
                 <a href={`#${x.place.id}`}>
                   <span class="chart__name">
                     <span class="ui">{x.site}</span>
-                    <span class="chart__where">{x.place.name === x.site ? countryName(x.place.country) : x.place.name}, {x.year}</span>
+                    <span class="chart__where">{x.place.name === x.site ? countryName(x.place.country) : x.place.name}{x.year && `, ${x.year}`}</span>
                   </span>
                   <span class="chart__drop" style={`--at:${x.ft / floor}`}>
                     <span class="mono chart__ft">{x.ft} ft <span class="chart__m">{x.m} m</span></span>

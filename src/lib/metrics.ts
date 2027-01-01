@@ -118,11 +118,11 @@ export async function computeMetrics(): Promise<Metrics> {
   const elevated = entries
     .filter((e) => e.data.leg?.elevationHighFt)
     .sort((a, b) => (b.data.leg!.elevationHighFt ?? 0) - (a.data.leg!.elevationHighFt ?? 0))[0];
-  const legged = entries.filter((e) => e.data.leg).length;
-  if (legged > 0 && legged < entries.length) {
+  const walked = entries.filter((e) => e.data.leg?.distanceMi != null).length;
+  if (walked > 0 && walked < entries.length) {
     caveats.push(
-      `Distance and elevation come from the ${legged} entries that recorded them — ` +
-      'the 2024 Karakoram trek. Earlier trips did not log stats, so the real totals are higher.',
+      `Miles trekked come from the ${walked} entries that recorded them, all on ` +
+      'the 2024 Karakoram trek. Earlier trips, Kilimanjaro among them, did not log theirs, so the real total is higher.',
     );
   }
 

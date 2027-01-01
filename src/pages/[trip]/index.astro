@@ -37,6 +37,7 @@ const d = trip.data;
 const reel = await shownReel(trip.id, reelFile);
 const entries = await entriesForTrip(trip.id);
 const nodes = routeNodes(entries);
+const profiled = nodes.some((n) => n.elevationFt);
 
 const people = (await getCollection('people'))
   .filter((p) => p.data.trips.some((t) => (typeof t === 'string' ? t : t.id) === trip.id));
@@ -195,7 +196,7 @@ const jsonLd = {
 
     {nodes.length > 1 && <RouteLine nodes={nodes} tripSlug={trip.id} />}
     <p class="ui panel__caption">
-      {d.stats.maxElevationFt
+      {profiled
         ? 'Elevation profile: each node is an entry, spaced by date.'
         : 'Timeline: each node is an entry, spaced by date.'}
     </p>

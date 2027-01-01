@@ -20,9 +20,9 @@ test('every entry named exists, and every quote is in it word for word', () => {
   }
 });
 
-test('every recorded depth is a number written in one of its entries', () => {
+test('every recorded depth is a number written in one of its entries, or says who told it', () => {
   for (const p of DIVES) {
-    for (const s of p.sites.filter((x) => x.ft != null)) {
+    for (const s of p.sites.filter((x) => x.ft != null && !x.told)) {
       assert.ok(p.entries.some((e) => new RegExp(`\\b${s.ft}(?!\\d)`).test(entry(e).replace(/^---[\s\S]*?\n---/, ''))), `${p.id}: ${s.ft} ft isn't in an entry`);
     }
   }
@@ -64,6 +64,7 @@ test('depths run deepest first, and the places follow them', () => {
   const m = diveMetrics(log);
   assert.deepEqual(m.depths.map((d) => d.ft), [...m.depths.map((d) => d.ft)].sort((a, b) => b - a));
   assert.equal(m.places[0].id, m.depths[0].place.id);
+  assert.deepEqual([m.depths[0].site, m.depths[0].ft, m.depths[0].m, m.depths[0].year], ['Great Blue Hole', 152, 46, '']);
   const first = m.places.findIndex((p) => !deepest(p));
   assert.ok(m.places.slice(first).every((p) => !deepest(p)), 'a logged depth comes after one that has none');
 });

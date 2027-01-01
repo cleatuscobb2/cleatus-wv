@@ -53,15 +53,20 @@ export async function entriesForTrip(tripId: string): Promise<Entry[]> {
   return chronological(all.filter((e) => tripIdOf(e) === tripId));
 }
 
-/** Nodes for the route line: elevation where a leg has it, null otherwise. */
-export const routeNodes = (entries: Entry[]) =>
-  entries.map((e) => ({
+/**
+ * Nodes for the route line: elevation where a leg has it, null otherwise. One summit
+ * with a height is no profile, so below three of them the line stays a plain timeline.
+ */
+export const routeNodes = (entries: Entry[]) => {
+  const profiled = entries.filter((e) => e.data.leg?.elevationHighFt).length > 2;
+  return entries.map((e) => ({
     slug: entrySlug(e),
     title: e.data.title,
     day: e.data.day,
     date: e.data.date,
-    elevationFt: e.data.leg?.elevationHighFt ?? null,
+    elevationFt: profiled ? e.data.leg?.elevationHighFt ?? null : null,
   }));
+};
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

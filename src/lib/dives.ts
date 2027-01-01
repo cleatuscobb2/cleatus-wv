@@ -12,6 +12,7 @@ export interface Depth {
   site: string;
   ft: number;
   m: number;
+  /** '' where the day of the dive isn't known. */
   year: string;
   place: DivePlace;
 }
@@ -68,7 +69,7 @@ export function diveMetrics(log: LoggedDive[]): DiveMetrics {
     (deepest(b)?.ft ?? 0) - (deepest(a)?.ft ?? 0) || last(b).localeCompare(last(a)) || a.name.localeCompare(b.name));
   const depths = DIVES
     .flatMap((place) => place.sites.flatMap((s) => (s.ft == null ? [] : [{
-      site: s.name, ft: s.ft, m: metres(s.ft), year: (s.on ?? last(place)).slice(0, 4), place,
+      site: s.name, ft: s.ft, m: metres(s.ft), year: (s.on ?? '').slice(0, 4), place,
     }])))
     .sort((a, b) => b.ft - a.ft || a.site.localeCompare(b.site));
   return {

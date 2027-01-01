@@ -1,5 +1,6 @@
 import { getCollection } from 'astro:content';
 import { tripIdOf, entrySlug } from './entries.ts';
+import { trekList } from '../data/treks.ts';
 import { beenTo } from '../data/been-to.ts';
 import { travelMetrics, type TravelMetrics } from './travel.ts';
 import { heritageMetrics, type HeritageMetrics } from './world-heritage.ts';
@@ -120,8 +121,8 @@ export async function computeMetrics(): Promise<Metrics> {
     .sort((a, b) => (b.data.leg!.elevationHighFt ?? 0) - (a.data.leg!.elevationHighFt ?? 0))[0];
   if (trekMiles > 0) {
     caveats.push(
-      "Miles trekked come from two treks: the Karakoram in 2024, logged day by day, and eight of the 13 days on the " +
-      "Annapurna Circuit in 2015, off a step counter. The other treks aren't added in, so the real total is higher.",
+      `Miles trekked are the ones the entries give: ${trekList()}. ` +
+      "Kilimanjaro's and the shorter hikes' aren't added in, so the real total is higher.",
     );
   }
 

@@ -21,7 +21,7 @@ export interface DiveSite {
   name: string;
   /** The deepest they went there, in feet. Left out where they didn't record it. */
   ft?: number;
-  /** The day of that dive, where there is one. Without it the chart shows no year. */
+  /** When that dive was: a day, or just the year. Without it the chart shows no year. */
   on?: string;
   /** Who gave the depth and when, for one that is in no entry. */
   told?: string;
@@ -68,10 +68,10 @@ const SILFRA = 'iceland-germany-austria-croatia-bosnia-2013/diving-between-tecto
 export const DIVES: DivePlace[] = [
   {
     id: 'great-blue-hole', name: 'Great Blue Hole', country: 'BZ', when: ['2008', '2012-07-06'],
-    // 135 ft is the 2012 entry's figure. He didn't say which visit the 152 was, so it has no year.
-    sites: [{ name: 'Great Blue Hole', ft: 152, told: 'Andy, 2027-01-01' }],
+    // 135 ft is the 2012 entry's figure; the 152 was on the 2008 visit.
+    sites: [{ name: 'Great Blue Hole', ft: 152, on: '2008', told: 'Andy, 2027-01-01' }],
     dives: 3,
-    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008. The 2012 entry gives 135 ft; the deepest dive here was 152.',
+    note: 'Andy went first, in 2008, and reached 152 ft. In 2012 they went together, to 135: down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye.',
     quote: {
       text: "I grabbed Andy's hand which made me feel better but had to take it back so he could monitor his depth.",
       entry: 'guatemalabelize2012/narcing-out-at-135ft',

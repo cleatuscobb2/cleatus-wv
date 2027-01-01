@@ -12,7 +12,7 @@ export interface Depth {
   site: string;
   ft: number;
   m: number;
-  /** '' where the day of the dive isn't known. */
+  /** '' where nobody said when the dive was. */
   year: string;
   place: DivePlace;
 }

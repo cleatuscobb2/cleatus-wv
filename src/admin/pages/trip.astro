@@ -14,13 +14,16 @@ import TripEditor from '../views/TripEditor.tsx';
 import '../grammar.css';
 import '../views/editor/editor.css';
 import '../views/trip-editor.css';
+import '../views/reel/picker.css';
 import { getStore } from '../store/index.ts';
 import { guard, notFound, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { loadTrips, outstanding, SUSPICIOUS_DAYS } from '../trips-data.ts';
 import { claudeConfigured } from '../grammar-claude.ts';
 import { isShowableImage } from '../trip-edit.ts';
-import { goneShot, reelPath, tripMedia, under } from '../reel-media.ts';
+import { goneShot, onesIn, reelPath, tripMedia, under } from '../reel-media.ts';
+import type { ReelMedia } from '../reel.ts';
+import { waiting } from '../views/trip-form.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { fmtDay } from '../entries-list.ts';
 
@@ -36,13 +39,23 @@ const store = getStore();
 const [trip] = await loadTrips(store, id);
 if (!trip) return notFound();
 
+/** What its reel can be made from. Without it the rest of the page is still there to be edited. */
+let media: ReelMedia[] | null = null;
+try { media = await tripMedia(store, id); } catch { /* the page then only links to the reel */ }
+
 /** A reel with a photo in it that has been taken off the site is off its page too, and this is where they'd find out. */
 let resting = 0;
+/** The pictures in the reel it has. */
+let inReel: string[] = [];
 try {
-  if ((await under(store, 'src/content/reels', '.json')).includes(reelPath(id))) {
-    resting = goneShot(JSON.parse((await store.read(reelPath(id))).text).shots, await tripMedia(store, id));
+  if (media && (await under(store, 'src/content/reels', '.json')).includes(reelPath(id))) {
+    const { shots } = JSON.parse((await store.read(reelPath(id))).text) as { shots: { src: string }[] };
+    resting = goneShot(shots, media);
+    inReel = onesIn(media, shots.map((s) => s.src));
   }
 } catch { /* the reel's own page says what is wrong with it */ }
+/** The ones chosen for its next reel. One that has left the trip since is left out. */
+const reelPhotos = waiting(media ? onesIn(media, trip.meta.reelPhotos) : trip.meta.reelPhotos, inReel);
 
 const m = trip.meta;
 // Sorted here, once: the page's script must list them in the same order the server drew.
@@ -65,7 +78,10 @@ const countries = Object.entries(COUNTRY_NAMES)
       title: m.title, shortTitle: m.shortTitle, dateStart: m.dateStart, dateEnd: m.dateEnd,
       countries: m.countries, regions: m.regions, summary: m.summary,
       summaryNeedsReview: m.summaryNeedsReview, hero: m.hero, startHere: m.startHere,
+      reelPhotos,
     }}
+    media={media}
+    inReel={inReel}
     entries={trip.entries.map((e) => ({
       slug: e.slug,
       title: e.title,

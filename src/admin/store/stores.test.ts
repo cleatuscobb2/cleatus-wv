@@ -144,7 +144,8 @@ test('laptop: when the commit fails, removed videos come back byte for byte', as
 // ---- the hosted store, against a pretend GitHub ----
 
 /** Answers as GitHub does for a repository holding `files`, and keeps every tree it is asked to make. */
-function github(files: string[]) {
+function github(files: string[], read: (n: number) => { oid: string; text: string } = () => ({ oid: 'tip', text: 'old' })) {
+  let asked = 0;
   const trees: { path: string; sha?: string | null; content?: string }[][] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -156,7 +157,8 @@ function github(files: string[]) {
       // Both as GitHub said them on 2026-12-30: a folder that isn't there, and a question it couldn't answer.
       if (body.variables.path === 'src/content/none') return say({ ...none, errors: [{ type: 'NOT_FOUND', path: ['repository', 'ref', 'target', 'file'], message: "Could not resolve file for path 'src/content/none'." }] });
       if (body.variables.path === 'src/content/down') return say({ data: null, errors: [{ message: 'Something went wrong while executing your query.' }] });
-      return say({ data: { repository: { ref: { target: { oid: 'tip', file: { object: { entries: [{ path: PAGE, object: { text: 'old' } }] } } } } } } });
+      const { oid, text } = read(asked += 1);
+      return say({ data: { repository: { ref: { target: { oid, file: { object: { entries: [{ path: PAGE, object: { text } }] } } } } } } });
     }
     if (path.includes('/contents/')) {
       const dir = decodeURIComponent(path.split('/contents/')[1]);
@@ -185,6 +187,28 @@ test('hosted: a video is added by its upload’s name in the same tree as the pi
     ]]);
     await assert.rejects(hosted().write([page, add(STILL)], 'again'), ConflictError);
   } finally { gh.done(); }
+});
+
+test('hosted: when somebody saves between the looks at two folders, what was looked at first is looked at again', async () => {
+  const reel: Edit = { path: 'src/content/reels/some-trip.json', text: '{}', baseVersion: null };
+  // They changed the page: nothing may be written over it.
+  const over = github([], (n) => (n === 1 ? { oid: 'tip', text: 'old' } : { oid: 'later', text: 'theirs' }));
+  try {
+    await assert.rejects(hosted().write([page, reel], 'Both'), ConflictError);
+    assert.deepEqual(over.trees, []);
+  } finally { over.done(); }
+  // They changed something else: both go in, once.
+  const beside = github([], (n) => ({ oid: n === 1 ? 'tip' : 'later', text: 'old' }));
+  try {
+    await hosted().write([page, reel], 'Both');
+    assert.deepEqual(beside.trees.map((t) => t.map((f) => f.path)), [[PAGE, reel.path]]);
+  } finally { beside.done(); }
+  // And it never settles: it says so, and writes nothing.
+  const restless = github([], (n) => ({ oid: `tip-${n}`, text: 'old' }));
+  try {
+    await assert.rejects(hosted().write([page, reel], 'Both'), /kept changing/);
+    assert.deepEqual(restless.trees, []);
+  } finally { restless.done(); }
 });
 
 test('hosted: a video’s files are removed when they are there, and left alone when they aren’t', async () => {

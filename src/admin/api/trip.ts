@@ -1,15 +1,17 @@
 /**
  * POST /api/admin/trip — save one trip's summary, names, dates, countries,
- * hero and "start here" as one commit.
+ * hero, "start here" and the pictures for its next reel as one commit.
  *
  * Body: { id, version, edit: TripEdit }
  *
  * The hero is checked against this trip's own photographs and "start here"
  * against its own entries, read fresh from the store — not trusted from the page.
+ * The pictures for the reel are held to what a reel of this trip can be made from (reel-media.ts).
  */
 import type { APIRoute } from 'astro';
 import { getStore, ConflictError } from '../store/index.ts';
 import { applyTripEdit, photosIn, readTrip, validateTripEdit, type TripMetaRead } from '../trip-edit.ts';
+import { tripMedia } from '../reel-media.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
 import { countHit } from '../kv.ts';
@@ -22,7 +24,7 @@ const SAVES_PER_HOUR = 60;
 const LABELS: Partial<Record<keyof TripMetaRead, string>> = {
   summary: 'summary', title: 'title', shortTitle: 'short title', dateStart: 'dates', dateEnd: 'dates',
   countries: 'countries', regions: 'regions', hero: 'hero', startHere: 'start here',
-  summaryNeedsReview: 'summary status',
+  summaryNeedsReview: 'summary status', reelPhotos: 'pictures for the reel',
 };
 
 export const POST: APIRoute = async ({ request }) => {
@@ -53,8 +55,15 @@ export const POST: APIRoute = async ({ request }) => {
     currentHero: readTrip(current.text).hero,
   };
 
+  // Looked through only when they were changed: a trip's pictures are in four places.
+  let reelMedia: string[] = [];
+  if ((body.edit as { reelPhotos?: unknown } | null)?.reelPhotos !== undefined) {
+    try { reelMedia = (await tripMedia(store, id)).map((m) => m.src); }
+    catch { return json({ error: 'the site couldn’t look through this trip’s photos — try again' }, 500); }
+  }
+
   let edit;
-  try { edit = validateTripEdit(body.edit, ctx); } catch (e) { return json({ error: (e as Error).message }, 400); }
+  try { edit = validateTripEdit(body.edit, { ...ctx, reelMedia }); } catch (e) { return json({ error: (e as Error).message }, 400); }
 
   const before = readTrip(current.text);
   const text = applyTripEdit(current.text, edit);

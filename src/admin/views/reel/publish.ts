@@ -25,7 +25,8 @@ export const STEPS: readonly Step[] = ['tall', 'wide', 'send', 'save'];
 export interface Along { step: Step; done: number }
 
 export interface Answer { commit?: string | null; versions?: Record<string, string>; reel?: Reel | null }
-export interface SaveBody { trip: string; version: string | null; plan: ReelPlan; tall: CutSent; wide: CutSent }
+/** `picked`: the pictures waiting in the trip's file, when the reel was made from them. */
+export interface SaveBody { trip: string; version: string | null; plan: ReelPlan; picked?: string[]; tall: CutSent; wide: CutSent }
 
 export interface Doing {
   make(plan: ReelPlan, shape: Shape, onProgress: (done: number) => void, signal: AbortSignal): Promise<MadeCut>;
@@ -51,7 +52,7 @@ export async function ask(body: SaveBody | { trip: string; version: string | nul
 const BOTH = ['tall', 'wide'] as const;
 
 export async function publish(
-  what: { trip: string; version: string | null; plan: ReelPlan }, kept: Kept, doing: Doing, onAlong: (a: Along) => void, signal: AbortSignal,
+  what: Omit<SaveBody, 'tall' | 'wide'>, kept: Kept, doing: Doing, onAlong: (a: Along) => void, signal: AbortSignal,
 ): Promise<Answer> {
   for (const shape of BOTH) {
     if (kept[shape]) continue;

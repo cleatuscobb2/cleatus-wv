@@ -121,6 +121,61 @@ test('a reel goes in whole: its file, both stills and every part, in one commit'
   assert.equal(messages[0], 'New trip reel for Some: 3 shots, 7 seconds');
 });
 
+/** The trip's file with these waiting for a reel. */
+const waiting = (text: string, ...names: string[]) => text.replace('countries:', `reelPhotos: [${names.map((n) => `"${A}/${n}.jpg"`).join(', ')}]\ncountries:`);
+const chosen = (...names: string[]) => names.map((n) => `${A}/${n}.jpg`);
+const inTree = (i: number) => trees[i].find((f) => f.path === TRIP)?.content;
+
+test('the pictures a reel was made from have been used once it is saved, and a reel taken off leaves the trip alone', async () => {
+  const plain = texts[TRIP];
+  texts[TRIP] = waiting(plain, '01-a', '02-b', '03-c');
+  const saved = await ask(sent({ picked: chosen('01-a', '02-b', '03-c') }));
+  assert.equal(saved.status, 200);
+  assert.equal(trees.length, 1, 'one commit for both');
+  assert.equal(trees[0].find((f) => f.path === TRIP)?.content, plain);
+  texts[REEL] = trees[0].find((f) => f.path === REEL)!.content!;
+  await ask({ trip: 'some-trip', version: versionOf(texts[REEL]), remove: true });
+  assert.equal(trees[1].some((f) => f.path === TRIP), false);
+});
+
+test('pictures chosen since the page was opened, or that the reel wasn’t made from, are left waiting', async () => {
+  texts[TRIP] = waiting(texts[TRIP], '01-a', '02-b', '03-c');
+  for (const picked of [undefined, chosen('01-a', '02-b'), chosen('02-b', '01-a', '03-c'), [], 'x', null, {}]) {
+    trees = [];
+    assert.equal((await ask(sent({ picked }))).status, 200, JSON.stringify(picked));
+    assert.equal(trees.length, 1);
+    assert.equal(inTree(0), undefined, JSON.stringify(picked));
+  }
+});
+
+test('a trip saved while its reel is on its way is no reason to refuse the reel, and keeps what was saved', async () => {
+  const plain = texts[TRIP];
+  const picked = chosen('01-a', '02-b', '03-c');
+  // Something else about the trip: the pictures have still been used.
+  texts[TRIP] = waiting(plain, '01-a', '02-b', '03-c');
+  const renamed = plain.replace('Some trip', 'Another name');
+  meanwhile = () => { texts[TRIP] = waiting(renamed, '01-a', '02-b', '03-c'); };
+  const out = await ask(sent({ picked }));
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.equal(trees.length, 1);
+  assert.equal(inTree(0), renamed);
+  // Other pictures: those wait for the next one.
+  texts[TRIP] = waiting(plain, '01-a', '02-b', '03-c');
+  trees = [];
+  meanwhile = () => { texts[TRIP] = waiting(plain, '01-a', '02-b'); };
+  assert.equal((await ask(sent({ picked }))).status, 200);
+  assert.equal(trees.length, 1);
+  assert.equal(inTree(0), undefined);
+  // And one saved again and again: the reel goes in, and the trip is left as it is.
+  texts[TRIP] = waiting(plain, '01-a', '02-b', '03-c');
+  trees = [];
+  let n = 0;
+  meanwhile = () => { texts[TRIP] = waiting(plain.replace('Some trip', `Name ${n += 1}`), '01-a', '02-b', '03-c'); };
+  assert.equal((await ask(sent({ picked }))).status, 200);
+  assert.equal(trees.length, 1);
+  assert.equal(inTree(0), undefined);
+});
+
 test('a second save takes the next numbers and clears the old videos, and only those', async () => {
   const text = await saved();
   files.push('assets/video/reels/other-trip/01-tall.mp4.p01', `${VIDEOS}/01-notes.mp4.p01`, `${VIDEOS}/readme.txt`);

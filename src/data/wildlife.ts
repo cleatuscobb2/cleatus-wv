@@ -7,10 +7,10 @@
  * same day, and say so (`byEye`), only as far as the photograph can settle it: a
  * genus or a family where the species can't be told, and no Latin where not even
  * that can. `said` is what he called it, where that is worth keeping.
- * Three of his own look like something else (the short-toed rock-thrush, the slender
- * mongoose, the long-legged millipede). He was asked on 2027-01-01 and said to keep his
- * names. His caption calls the Belize hawksbill a green turtle; its overlapping plates and
- * saw-toothed shell say otherwise.
+ * Four of his captions name something else, and the photograph was believed instead:
+ * the silverbird (he has a short-toed rock-thrush, which is grey-throated), the dwarf
+ * mongooses (slender mongoose, which lives alone), the long-legged centipede (millipede)
+ * and the Belize hawksbill (green turtle, whose shell has a smooth edge).
  *
  * `photo` must already be on the site: an Instagram photo (or the .mp4 of one of
  * its videos) or a photo in an entry. If that post or entry is ever taken down,
@@ -74,7 +74,7 @@ export const WILDLIFE: Sighting[] = [
   { kind: 'mammals', name: 'Cheetah brothers', latin: 'Acinonyx jubatus', byEye: true, place: 'Serengeti, Tanzania', country: 'TZ', photo: '/photos/instagram/17989247182010903/1.jpg' },
   { kind: 'mammals', name: 'Caracal', latin: 'Caracal caracal', byEye: true, place: 'Ngorongoro, Tanzania', country: 'TZ', photo: '/photos/instagram/17972339239104462/1.jpg' },
   { kind: 'mammals', name: 'Spotted hyena', latin: 'Crocuta crocuta', place: 'Serengeti, Tanzania', country: 'TZ', photo: '/photos/instagram/17958419197156741/1.jpg' },
-  { kind: 'mammals', name: 'Slender mongoose', latin: 'Galerella sanguinea', place: 'Tarangire, Tanzania', country: 'TZ', photo: '/photos/instagram/17971228267117155/1.jpg', alt: 'A family of mongooses on a red termite mound' },
+  { kind: 'mammals', name: 'Common dwarf mongoose family', latin: 'Helogale parvula', byEye: true, place: 'Tarangire, Tanzania', country: 'TZ', photo: '/photos/instagram/17971228267117155/1.jpg', alt: 'A family of mongooses on a red termite mound' },
   { kind: 'mammals', name: 'African bush elephant', latin: 'Loxodonta africana', place: 'Serengeti, Tanzania', country: 'TZ', photo: '/photos/instagram/17902254700254357/1.jpg', alt: 'A young elephant close against its mother' },
   { kind: 'mammals', name: 'Baby African bush elephant', latin: 'Loxodonta africana', byEye: true, place: 'Nairobi, Kenya', country: 'KE', photo: '/photos/africa-and-egypt-2018/baby-elephants-and-our-lovely-new/05-Baby_Elephant.jpg', alt: 'A baby elephant, red with dust' },
   { kind: 'mammals', name: 'Black rhino', latin: 'Diceros bicornis', byEye: true, place: 'Ngorongoro, Tanzania', country: 'TZ', photo: '/photos/instagram/17925004684214247/1.jpg' },
@@ -107,7 +107,7 @@ export const WILDLIFE: Sighting[] = [
   { kind: 'birds', name: 'Greater green leafbird', latin: 'Chloropsis sonnerati', place: 'Kinabatangan, Borneo', country: 'MY', photo: '/photos/instagram/18064113115621026/1.jpg' },
   { kind: 'birds', name: 'White-crowned shama', latin: 'Copsychus stricklandii', place: 'Kinabatangan, Borneo', country: 'MY', photo: '/photos/instagram/18018956870451508/1.jpg' },
   { kind: 'birds', name: 'Superb starling', latin: 'Lamprotornis superbus', place: 'Serengeti, Tanzania', country: 'TZ', photo: '/photos/instagram/17991128608011681/1.jpg' },
-  { kind: 'birds', name: 'Short-toed rock-thrush', latin: 'Monticola brevipes', place: 'Tarangire, Tanzania', country: 'TZ', photo: '/photos/instagram/17860278649295178/1.jpg', alt: 'A grey-headed bird with an orange breast on a thorny branch' },
+  { kind: 'birds', name: 'Silverbird', latin: 'Empidornis semipartitus', byEye: true, place: 'Tarangire, Tanzania', country: 'TZ', photo: '/photos/instagram/17860278649295178/1.jpg', alt: 'A grey-headed bird with an orange breast on a thorny branch' },
   { kind: 'birds', name: 'African hoopoe', latin: 'Upupa africana', place: 'Serengeti, Tanzania', country: 'TZ', photo: '/photos/instagram/17973598138099042/1.jpg' },
   { kind: 'birds', name: 'Speckled mousebirds', latin: 'Colius striatus', place: 'Rubanda, Uganda', country: 'UG', photo: '/photos/instagram/17926969267222321/1.jpg' },
   { kind: 'birds', name: 'Double-toothed barbet', latin: 'Lybius bidentatus', place: 'Queen Elizabeth National Park, Uganda', country: 'UG', photo: '/photos/instagram/17960030290158425/1.jpg' },
@@ -171,7 +171,7 @@ export const WILDLIFE: Sighting[] = [
   { kind: 'insects', name: 'Borneo tractor millipede', latin: 'Stenoniodes', place: 'Kinabatangan, Borneo', country: 'MY', photo: '/photos/instagram/17859303780182369/1.jpg' },
   { kind: 'insects', name: 'Rusty millipede', latin: 'Trigoniulus corallinus', place: 'Danum Valley, Borneo', country: 'MY', photo: '/photos/instagram/18033336634982532/1.mp4', alt: 'Video: a rust-red millipede on the forest floor' },
   { kind: 'insects', name: 'Yellow-banded millipede', latin: 'Rhinocricidae', byEye: true, place: 'Santa Marta, Colombia', country: 'CO', photo: '/photos/instagram/17859721894074021/1.jpg', said: 'Fantastic millipede' },
-  { kind: 'insects', name: 'Long-legged millipede', latin: 'Thereuopoda longicornis', place: 'Kinabatangan, Borneo', country: 'MY', photo: '/photos/instagram/18038458421090486/1.jpg', alt: 'A many-legged creature with very long striped legs' },
+  { kind: 'insects', name: 'Long-legged centipede', latin: 'Thereuopoda longicornis', place: 'Kinabatangan, Borneo', country: 'MY', photo: '/photos/instagram/18038458421090486/1.jpg', alt: 'A many-legged creature with very long striped legs' },
   { kind: 'insects', name: 'Giant centipede', latin: 'Scolopendra', byEye: true, place: 'Danum Valley, Borneo', country: 'MY', photo: '/photos/k2pakistanseasia2024/danum-valley-the-land-of-untouched-nature-incl-leeches/07-20240904_191733_Original.jpg', alt: 'A large shiny centipede on wet wood' },
   { kind: 'insects', name: 'Asian forest scorpion', latin: 'Heterometrus', byEye: true, place: 'Danum Valley, Borneo', country: 'MY', photo: '/photos/k2pakistanseasia2024/danum-valley-the-land-of-untouched-nature-incl-leeches/10-20240904_185150_Original.jpg', alt: 'A black scorpion on a tree trunk at night' },
   { kind: 'insects', name: 'Tiger leech', latin: 'Haemadipsa picta', place: 'Danum Valley, Borneo', country: 'MY', photo: '/photos/instagram/18000826079491737/1.jpg' },

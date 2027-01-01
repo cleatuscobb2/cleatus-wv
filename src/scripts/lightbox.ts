@@ -8,6 +8,9 @@
  *
  * A slide with `video` plays that file, with its own controls and sound. The file is
  * only fetched while its slide is the one showing, and let go of afterwards.
+ *
+ * Slides with a `name` (the Flora & Fauna cards) open as a window over the page instead
+ * of filling the screen: the picture, and beside it the card's words in full.
  */
 import '../styles/lightbox.css';
 
@@ -17,6 +20,8 @@ export interface Slide {
   alt?: string; caption?: string; meta?: string;
   /** The full video, and the picture shown until it starts. */
   video?: string; poster?: string;
+  /** What it is a picture of, its Latin name, and the page it is from. */
+  name?: string; latin?: string; from?: { href: string; text: string };
 }
 
 let dialog: HTMLDialogElement | null = null;
@@ -57,25 +62,27 @@ function show() {
   } else {
     img.src = s.src;
   }
-  const cap = part('.lb__cap');
-  cap.textContent = s.caption ?? '';
-  cap.hidden = !s.caption;
-  cap.scrollTop = 0;
-  const meta = part('.lb__meta');
-  meta.textContent = s.meta ?? '';
-  meta.hidden = !s.meta;
+  for (const [where, words] of [['name', s.name], ['latin', s.latin], ['cap', s.caption], ['meta', s.meta], ['from', s.from?.text]] as const) {
+    const el = part(`.lb__${where}`);
+    el.textContent = words ?? '';
+    el.hidden = !words;
+  }
+  if (s.from) part<HTMLAnchorElement>('.lb__from').href = s.from.href;
+  part('.lb__cap').scrollTop = 0;
+  part('.lb__text').scrollTop = 0;
   const many = slides.length > 1;
   part('.lb__count').textContent = many ? `${n + 1} / ${slides.length}` : '';
   const anyVideo = slides.some((x) => x.video);
   // Keeps the round buttons off a player's own controls (lightbox.css).
   dialog!.classList.toggle('lb--video', anyVideo);
+  dialog!.classList.toggle('lb--card', Boolean(s.name));
   const what = anyVideo ? '' : ' photo';
   for (const [side, word] of [['prev', 'Previous'], ['next', 'Next']]) {
     const b = part(`.lb__nav--${side}`);
     b.hidden = !many;
     b.setAttribute('aria-label', `${word}${what}`);
   }
-  dialog!.setAttribute('aria-label', s.video ? 'Video viewer' : 'Photo viewer');
+  dialog!.setAttribute('aria-label', s.name ?? (s.video ? 'Video viewer' : 'Photo viewer'));
   // Have the next one ready before it's asked for. Of a video, only the still.
   if (many) {
     const next = slides[(n + 1) % slides.length];
@@ -106,8 +113,11 @@ function build() {
       </div>
       <figcaption class="lb__text">
         <span class="lb__count" aria-live="polite"></span>
+        <h2 class="lb__name display" aria-live="polite"></h2>
+        <i class="lb__latin" lang="la"></i>
         <p class="lb__cap"></p>
         <p class="lb__meta"></p>
+        <a class="lb__from ui"></a>
       </figcaption>
     </figure>`;
   document.body.append(d);
@@ -129,9 +139,10 @@ function build() {
   part('.lb__close').addEventListener('click', () => d.close());
   part('.lb__nav--prev').addEventListener('click', () => step(-1));
   part('.lb__nav--next').addEventListener('click', () => step(1));
-  // A click anywhere but the photo, its words or a button closes it.
+  // A click anywhere but the photo, its words or a button closes it. As a window, a click outside it does.
   d.addEventListener('click', (e) => {
-    if (!(e.target as Element).closest('.lb__img, .lb__video, .lb__text, button')) d.close();
+    const inside = d.classList.contains('lb--card') ? '.lb__fig, button' : '.lb__img, .lb__video, .lb__text, button';
+    if (!(e.target as Element).closest(inside)) d.close();
   });
   d.addEventListener('keydown', (e) => {
     // On the player the arrows are its own: they move along the video.

@@ -20,7 +20,11 @@ test("a trip's high point is the highest of its entries", () => {
   for (const t of trips) assert.equal(t.stated, t.climbed, t.id);
 });
 
-test('the highest they have been is Kilimanjaro', () => {
-  const top = [...trips].sort((a, b) => b.climbed - a.climbed)[0];
-  assert.deepEqual([top.id, top.climbed], ['africa-and-egypt-2018', 19341]);
+test('Kilimanjaro, Gondogoro La, then Thorong La', () => {
+  const high = [...trips].sort((a, b) => b.climbed - a.climbed).slice(0, 3);
+  assert.deepEqual(high.map((t) => [t.id, t.climbed]), [
+    ['africa-and-egypt-2018', 19341],
+    ['k2pakistanseasia2024', 18500],
+    ['nepal-tibet-india-golden-triangle-2015', 17769],
+  ]);
 });

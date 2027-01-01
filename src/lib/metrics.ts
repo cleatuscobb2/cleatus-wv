@@ -121,8 +121,8 @@ export async function computeMetrics(): Promise<Metrics> {
   const walked = entries.filter((e) => e.data.leg?.distanceMi != null).length;
   if (walked > 0 && walked < entries.length) {
     caveats.push(
-      `Miles trekked come from the ${walked} entries that recorded them, all on ` +
-      'the 2024 Karakoram trek. Earlier trips, Kilimanjaro among them, did not log theirs, so the real total is higher.',
+      `Miles trekked come from the ${walked} entries on the 2024 Karakoram trek, which logged each day's route. ` +
+      "Earlier treks aren't in it, Kilimanjaro and the Annapurna Circuit among them, so the real total is higher.",
     );
   }
 

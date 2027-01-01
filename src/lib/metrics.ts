@@ -118,11 +118,10 @@ export async function computeMetrics(): Promise<Metrics> {
   const elevated = entries
     .filter((e) => e.data.leg?.elevationHighFt)
     .sort((a, b) => (b.data.leg!.elevationHighFt ?? 0) - (a.data.leg!.elevationHighFt ?? 0))[0];
-  const walked = entries.filter((e) => e.data.leg?.distanceMi != null).length;
-  if (walked > 0 && walked < entries.length) {
+  if (trekMiles > 0) {
     caveats.push(
-      `Miles trekked come from the ${walked} entries that recorded them, all on ` +
-      'the 2024 Karakoram trek. Earlier trips, Kilimanjaro among them, did not log theirs, so the real total is higher.',
+      "Miles trekked come from two treks: the Karakoram in 2024, logged day by day, and eight of the 13 days on the " +
+      "Annapurna Circuit in 2015, off a step counter. The other treks aren't added in, so the real total is higher.",
     );
   }
 

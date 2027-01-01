@@ -477,6 +477,8 @@ export interface Draft {
   picks?: { waiting: string[]; used: boolean };
 }
 export const draftText = (version: string | null, plan: ReelPlan, picks?: Draft['picks']) => JSON.stringify({ version, plan, picks } satisfies Draft);
+/** Whether a plan that was put by is made from the pictures waiting now. Others may have been chosen since, and those it hasn't used. */
+export const madeFrom = (waiting: readonly string[], picks: Draft['picks']): boolean => !!picks?.used && JSON.stringify(picks.waiting) === JSON.stringify(waiting);
 /** Read back as it was left: words half-typed, or a reel still too long, are no reason to lose it. */
 export function readDraft(text: string | null, flights: readonly Flight[] = []): Draft | null {
   let raw: unknown;

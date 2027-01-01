@@ -237,6 +237,11 @@ test('the page says where the pictures for the reel stand', () => {
   assert.match(say(['a', 'b', 'c'], [], false), /^3 pictures chosen\. Press “Review & publish”/);
   assert.match(say(['a', 'b', 'c']), /Open the trip reel/);
   assert.equal(say(['c', 'a', 'b'], ['a', 'b', 'c']), 'The 3 pictures in the trip’s reel.');
+  // Nothing unsaved goes without saying what to press: the way to the reel is shut until then.
+  for (const [chosen, inReel] of [[[], []], [[], ['a', 'b', 'c']], [['a'], []], [['a', 'b'], []], [['a', 'b', 'c'], ['a', 'b', 'c']]]) {
+    assert.match(say(chosen, inReel, false), /\. Press “Review & publish” below to keep (it|them|it that way), then open the trip reel\.$/);
+    assert.doesNotMatch(say(chosen, inReel), /Press/);
+  }
   // One of its photos has been taken off the trip since.
   assert.equal(say(['a', 'b'], ['a', 'b']), 'The 2 pictures in the trip’s reel.');
 });

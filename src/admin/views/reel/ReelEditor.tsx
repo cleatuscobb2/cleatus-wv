@@ -20,7 +20,7 @@ import { Filters } from './Filters.tsx';
 import { Picker, Ticks } from './Picker.tsx';
 import { ask, failureOf, nothingKept, publish, publishedNote, removedNote, type Kept } from './publish.ts';
 import {
-  addShot, canAdd, canRemove, changeShot, draftText, flownPart, footLine, grounded, lookLabel, mediaOf, moveShot, pickedMedia, planKey, playable, problems, putBackShot, readDraft,
+  addShot, canAdd, canRemove, changeShot, draftText, flownPart, footLine, grounded, lookLabel, madeFrom, mediaOf, moveShot, pickedMedia, planKey, playable, problems, putBackShot, readDraft,
   removeShot, repick, reviewChanges, same, settle, stillAt, suggest, swapShot, wholeSecs, type Taken,
 } from './reel-form.ts';
 import { Saving, type Phase } from './Saving.tsx';
@@ -150,7 +150,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     let from: ReelPlan = typed != null && typed !== first.current!.title ? { ...first.current!, title: typed } : first.current!;
     const draft = readDraft(drafts.read(), flights);
     if (draft && !same(draft.plan, first.current!)) {
-      const was = { plan: draft.plan, base: draft.version, restored: draft.version === firstVersion ? 'same' as const : 'newer' as const, used: !!draft.picks?.used };
+      const was = { plan: draft.plan, base: draft.version, restored: draft.version === firstVersion ? 'same' as const : 'newer' as const, used: madeFrom(trip.picked, draft.picks) };
       // Pictures chosen since it was put by are what they came for: it opens with those, and what was put by is there to be brought back.
       if (fromPicked && JSON.stringify(draft.picks?.waiting ?? []) !== JSON.stringify(trip.picked)) setDropped(was);
       else {
@@ -158,6 +158,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
         base.current = was.base;
         usesPicked.current = was.used;
         setRestored(was.restored);
+        setSaid({ text: '' }); // that was about the reel it would have opened with
       }
     }
     if (from !== first.current) setPlan(from);
@@ -333,6 +334,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     setRestored(was.restored);
     setDropped(null);
     setPicked(null);
+    setSaid({ text: '' });
     setPlan(was.plan);
     playAll();
   }

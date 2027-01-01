@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIMITS, readPlan, reelSecs, timeline, type Flight, type ReelMedia, type ReelPlan } from '../../reel.ts';
 import {
-  SHOTS, addShot, changeShot, cropOf, dayWords, draftText, flownPart, footLine, groupMedia, grounded, moveShot, pickedMedia, planKey, playable, problems, putBackShot, readDraft, readSaved, removeShot, repick, reviewChanges,
+  SHOTS, addShot, changeShot, cropOf, dayWords, draftText, flownPart, footLine, groupMedia, grounded, madeFrom, moveShot, pickedMedia, planKey, playable, problems, putBackShot, readDraft, readSaved, removeShot, repick, reviewChanges,
   same, settle, stillAt, suggest, swapShot, tick, ticksLine, wholeSecs,
 } from './reel-form.ts';
 
@@ -228,6 +228,9 @@ test('a draft comes back as it was left, half-typed or too long and all, and a b
   const picks = { waiting: ['/photos/t/a/1.jpg'], used: true };
   assert.deepEqual(readDraft(draftText('v1', plan, picks)), { version: 'v1', plan, picks });
   assert.deepEqual(readDraft(JSON.stringify({ version: 'v1', plan, picks: 'x' })), { version: 'v1', plan });
+  // Brought back once others are waiting, it hasn't used those.
+  assert.equal(madeFrom(picks.waiting, picks), true);
+  for (const [now, was] of [[['/photos/t/a/2.jpg'], picks], [[], picks], [picks.waiting, { ...picks, used: false }], [picks.waiting, undefined]] as const) assert.equal(madeFrom(now, was), false);
   for (const bad of [null, '', '{', '{}', '{"version":1,"plan":{}}', JSON.stringify({ version: 'v', plan: { ...plan, shots: [{ src: 1 }] } })]) assert.equal(readDraft(bad), null);
 });
 

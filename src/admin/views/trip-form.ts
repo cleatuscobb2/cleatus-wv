@@ -195,12 +195,12 @@ export function reelLine({ chosen, inReel, saved, least, button }: {
   button: string;
 }): string {
   const n = chosen.length;
-  if (!n) return inReel.length ? 'None chosen, so the reel stays as it is.' : 'None chosen yet, so the site picks them for you when you open the trip reel.';
-  if (sameOnes(chosen, inReel)) return `The ${pictures(n)} in the trip’s reel.`;
-  if (n < least) return `${pictures(n)} chosen. A reel needs at least ${least}, so ${n === 1 ? 'it isn’t' : 'they aren’t'} used yet.`;
-  return saved
-    ? `${pictures(n)} chosen. Open the trip reel to see them move, and to put it on the trip’s page.`
-    : `${pictures(n)} chosen. Press “${button}” below to keep them, then open the trip reel.`;
+  // The way to the reel is shut until they are saved, so that is always said.
+  const first = saved ? '' : ` Press “${button}” below to keep ${n === 1 ? 'it' : n ? 'them' : 'it that way'}, then open the trip reel.`;
+  if (!n) return (inReel.length ? 'None chosen, so the reel stays as it is.' : 'None chosen yet, so the site picks them for you when you open the trip reel.') + first;
+  if (sameOnes(chosen, inReel)) return `The ${pictures(n)} in the trip’s reel.${first}`;
+  if (n < least) return `${pictures(n)} chosen. A reel needs at least ${least}, so ${n === 1 ? 'it isn’t' : 'they aren’t'} used yet.${first}`;
+  return `${pictures(n)} chosen.${first || ' Open the trip reel to see them move, and to put it on the trip’s page.'}`;
 }
 
 /** The foot's line: how much is waiting to be saved. */

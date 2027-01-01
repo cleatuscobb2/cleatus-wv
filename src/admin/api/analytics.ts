@@ -44,6 +44,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     const titles = new Map<string, string>([
       ['/', 'Home'], ['/map/', 'Map'], ['/numbers/', 'By the numbers'], ['/archive/', 'Archive'], ['/about/', 'About'],
       ['/search/', 'Search'], ['/trips/', 'All trips'], ['/places/', 'Places'], ['/tags/', 'Tags'], ['/beth-cried-here/', 'Beth cried here'],
+      ['/diving/', 'Diving'], ['/fauna-and-flora/', 'Fauna and flora'],
       ...trips.map((t) => [`/${t.id}/`, t.data.title] as [string, string]),
       ...entries.map((e) => [`/${e.data.trip.id}/${e.id.split('/').pop()}/`, e.data.title] as [string, string]),
     ]);

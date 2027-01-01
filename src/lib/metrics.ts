@@ -3,6 +3,7 @@ import { tripIdOf, entrySlug } from './entries.ts';
 import { beenTo } from '../data/been-to.ts';
 import { travelMetrics, type TravelMetrics } from './travel.ts';
 import { heritageMetrics, type HeritageMetrics } from './world-heritage.ts';
+import { diveMetrics, type DiveMetrics } from './dives.ts';
 
 /**
  * Everything on the overview page is computed here, from the content itself.
@@ -40,6 +41,8 @@ export interface Metrics {
   tagged: number;
   /** UNESCO World Heritage sites they've been to (src/data/world-heritage.ts). */
   heritage: HeritageMetrics;
+  /** Where they've dived and how deep (src/data/dives.ts and the travel log). */
+  dives: DiveMetrics;
   caveats: string[];
 }
 
@@ -193,6 +196,7 @@ export async function computeMetrics(): Promise<Metrics> {
     bethCried: entries.filter((e) => e.data.bethCried).length,
     tagged: entries.filter((e) => e.data.tags.length > 0).length,
     heritage: heritageMetrics(),
+    dives: diveMetrics((await getCollection('places')).map((p) => ({ id: p.id, ...p.data }))),
     caveats,
   };
 }

@@ -10,7 +10,8 @@
  * plays them all: src/lib/sequence.ts), an
  * 1800px one for the pictures shown large, and a 240px one of each photograph
  * on the map for the home page's reel, into public/covers/ (generated, not
- * committed). The originals are never touched.
+ * committed). The originals are never touched. The entry photographs in the
+ * fauna and flora gallery and on the diving page get the 960px one too.
  *
  * It also settles which picture a trip shows large. A cover chosen for a small
  * card can be a 180px thumbnail from the old blog; for the big frame the trip
@@ -28,6 +29,8 @@ import sharp from 'sharp';
 import { stagePick } from '../src/lib/stage-photo.ts';
 import { firstStill } from '../src/lib/entry-media.ts';
 import { inEntries } from '../src/lib/sequence.ts';
+import { WILDLIFE } from '../src/data/wildlife.ts';
+import { DIVES } from '../src/data/dives.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PHOTOS = join(ROOT, 'assets');           // a src of /photos/x lives at assets/photos/x
@@ -89,8 +92,12 @@ if (existsSync(PICTURES)) {
   }
 }
 
+// The gallery and the diving page. A post from Instagram has a small copy of its own.
+const gathered = [...WILDLIFE.map((s) => s.photo), ...DIVES.flatMap((p) => p.photos.map((ph) => ph.src))]
+  .filter((src) => !src.startsWith('/photos/instagram/'));
+
 // ---- measure them ----
-const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...played, ...pictureShots]);
+const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...played, ...pictureShots, ...gathered]);
 const sizes = new Map<string, { w: number; h: number; file: string; key: string }>();
 for (const src of all) {
   const file = join(PHOTOS, decodeURIComponent(src));

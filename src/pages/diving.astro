@@ -1,0 +1,372 @@
+---
+/**
+ * Everywhere they've scuba dived: how deep, what was down there and where it is
+ * written up. The places and depths are in src/data/dives.ts; a place ticked
+ * "dived" in the admin and not written up there is listed with no story.
+ */
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import ZoomTile from '../components/ZoomTile.astro';
+import { tripIdOf, entrySlug, fmtDate } from '../lib/entries.ts';
+import { chartFloor, countryName, deepest, diveMetrics, metres, whenText } from '../lib/dives.ts';
+import { photoFinder } from '../lib/content-photos.ts';
+
+const log = await getCollection('places');
+const d = diveMetrics(log.map((p) => ({ id: p.id, ...p.data })));
+const find = await photoFinder();
+const published = new Map(
+  (await getCollection('entries', ({ data }) => !data.draft)).map((e) => [`${tripIdOf(e)}/${entrySlug(e)}`, e]),
+);
+
+const places = d.places.map((p) => {
+  const quoted = p.quote && published.get(p.quote.entry);
+  return {
+    ...p,
+    deep: deepest(p),
+    when: whenText(p.when),
+    entries: p.entries.flatMap((id) => {
+      const e = published.get(id);
+      return e ? [{ href: `/${id}/`, title: e.data.title, date: fmtDate(e.data.date) }] : [];
+    }),
+    // Only while the entry still says it, word for word.
+    quote: p.quote && quoted && (quoted.body ?? '').includes(p.quote.text)
+      ? { text: p.quote.text, href: `/${p.quote.entry}/`, title: quoted.data.title }
+      : null,
+    photos: p.photos.flatMap((ph) => {
+      const pic = find(ph.src);
+      return pic ? [{ ...ph, pic }] : [];
+    }),
+  };
+});
+
+const rows = [
+  ...places.map((p) => ({ name: p.name, country: p.country, href: `#${p.id}`, deep: p.deep, when: p.when })),
+  ...d.logged.map((l) => ({ name: l.name, country: l.country, href: null, deep: null, when: whenText(l.when ? [l.when] : []) })),
+];
+
+const top = d.depths[0];
+const headline = [
+  top && { value: `${top.ft} ft`, label: `deepest, ${top.m} m` },
+  { value: String(d.placeCount), label: 'places' },
+  { value: String(d.countries), label: 'countries' },
+  { value: String(d.writtenDives), label: 'dives in the entries' },
+].filter((x) => !!x) as { value: string; label: string }[];
+
+const floor = chartFloor(d.depths);
+const marks = Array.from({ length: floor / 30 + 1 }, (_, i) => i * 30);
+/** "Maldives, Maldives" says it once. */
+const where = (name: string, country: string) => (countryName(country) === name ? '' : countryName(country));
+---
+
+<Base
+  title="Diving"
+  description={`Where Andy and Beth have scuba dived: ${d.placeCount} places in ${d.countries} countries${top ? `, the deepest ${top.ft} ft at ${top.site}` : ''}, and what was down there.`}
+  ogImage="/og/site.png"
+>
+  <header class="head">
+    <h1 class="display">Diving</h1>
+    <p class="head__note">
+      Where they've been under with a tank on their travels, how deep they went and what was down
+      there. The trips before 2009 were Andy's, before they met. A depth is here only if one of
+      them wrote it down.
+    </p>
+  </header>
+
+  <section class="panel" aria-label="How deep">
+    <dl class="headline">
+      {headline.map((h) => (
+        <div>
+          <dd class="mono headline__v">{h.value}</dd>
+          <dt class="ui headline__l">{h.label}</dt>
+        </div>
+      ))}
+    </dl>
+
+    {d.depths.length > 0 && (
+      <Fragment>
+        <h2 class="ui panel__head">The deepest dives</h2>
+        <div class="chart" style={`--n:${d.depths.length};--marks:${floor / 30}`}>
+          <div class="chart__axis" aria-hidden="true">
+            {marks.map((ft) => <span class="mono" style={`--at:${ft / floor}`}>{ft === 0 ? 'surface' : `${ft} ft`}</span>)}
+          </div>
+          <ol class="chart__cols">
+            {d.depths.map((x, i) => (
+              <li class:list={[{ 'is-deepest': i === 0 }]}>
+                <a href={`#${x.place.id}`}>
+                  <span class="chart__name">
+                    <span class="ui">{x.site}</span>
+                    <span class="chart__where">{x.place.name === x.site ? countryName(x.place.country) : x.place.name}, {x.year}</span>
+                  </span>
+                  <span class="chart__drop" style={`--at:${x.ft / floor}`}>
+                    <span class="mono chart__ft">{x.ft} ft <span class="chart__m">{x.m} m</span></span>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Fragment>
+    )}
+  </section>
+
+  <section class="band" aria-labelledby="every-place">
+    <h2 class="ui band__head" id="every-place">Place by place, deepest first</h2>
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Place</th><th scope="col">Deepest</th><th scope="col">When</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr>
+            <th scope="row">
+              {r.href ? <a href={r.href}>{r.name}</a> : r.name}
+              {where(r.name, r.country) && <span class="table__where">{where(r.name, r.country)}</span>}
+            </th>
+            <td>
+              {r.deep
+                ? <span class="mono table__ft">{r.deep.ft} ft <span class="table__m">{metres(r.deep.ft)} m</span></span>
+                : <span class="table__none">not logged</span>}
+            </td>
+            <td class="table__when">{r.when}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+
+  {places.map((p) => (
+    <section class="band place" id={p.id} aria-labelledby={`${p.id}-h`}>
+      <div class="place__side">
+        <h2 class="display place__name" id={`${p.id}-h`}>{p.name}</h2>
+        <p class="readout place__meta">
+          {where(p.name, p.country) && <span>{where(p.name, p.country)}</span>}
+          <span>{p.when}</span>
+          {p.dives && <span>{p.dives} dives</span>}
+        </p>
+        <h3 class="ui place__label">{p.sites.length === 1 ? 'Site' : 'Sites'}</h3>
+        <ul class="sites">
+          {p.sites.map((s) => (
+            <li>
+              <span>{s.name}</span>
+              {s.ft != null && <span class="mono sites__ft">{s.ft} ft <span class="table__m">{metres(s.ft)} m</span></span>}
+            </li>
+          ))}
+        </ul>
+        {!p.deep && <p class="place__none">Depth not logged.</p>}
+      </div>
+
+      <div class="place__main">
+        <p class="place__note">{p.note}</p>
+        {p.quote && (
+          <blockquote class="place__quote">
+            <p>{p.quote.text}</p>
+            <footer>From <a href={p.quote.href}>{p.quote.title}</a></footer>
+          </blockquote>
+        )}
+        {(p.saw.length > 0 || p.water) && (
+          <dl class="place__facts">
+            {p.saw.length > 0 && <div><dt class="ui">Saw</dt><dd>{p.saw.join(', ')}</dd></div>}
+            {p.water && <div><dt class="ui">Water</dt><dd>{p.water}</dd></div>}
+          </dl>
+        )}
+        {p.entries.length > 0 && (
+          <Fragment>
+            <h3 class="ui place__label">{p.entries.length === 1 ? 'The entry' : 'The entries'}</h3>
+            <ul class="place__entries">
+              {p.entries.map((e) => <li><a href={e.href}>{e.title}</a> <span class="mono">{e.date}</span></li>)}
+            </ul>
+          </Fragment>
+        )}
+        {p.photos.length > 0 && (
+          <ul class="place__photos">
+            {p.photos.map((ph) => (
+              <li>
+                <ZoomTile pic={ph.pic} alt={ph.alt} caption={ph.caption} meta={`${p.name}, ${ph.pic.year}`}>{ph.caption}</ZoomTile>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  ))}
+
+  <p class="band ui more">
+    <a href="/fauna-and-flora/#underwater">More of what was in the water</a>
+  </p>
+</Base>
+
+<style>
+  .head {
+    max-width: 60rem; margin: 0 auto;
+    padding: clamp(2rem, 5vw, 3.5rem) clamp(1rem, 4vw, 3rem) 0;
+  }
+  .head h1 { font-size: clamp(2.2rem, 6vw, 3.75rem); margin: 0; }
+  .head__note { color: var(--color-stone); margin: 0.7rem 0 0; max-width: 54ch; }
+
+  .panel {
+    margin: clamp(1.75rem, 4vw, 2.75rem) 0 0;
+    padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1rem, 4vw, 3rem);
+    background: var(--color-ink);
+    color: var(--color-snow);
+  }
+  /* In line with the text above and below, whose 60rem includes its side padding. */
+  .panel > * { max-width: calc(60rem - 2 * clamp(1rem, 4vw, 3rem)); margin-inline: auto; }
+  .headline {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 1.75rem 2rem;
+    margin-block: 0;
+  }
+  .headline__v { margin: 0; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1; letter-spacing: -0.01em; }
+  .headline__l { margin-top: 0.45rem; font-size: var(--text-step--1); color: var(--color-stone-on-dark); }
+  .panel__head { margin-block: clamp(2rem, 5vw, 3rem) 1.25rem; font-size: var(--text-step-1); }
+
+  /*
+   * The chart hangs from the surface. --at is a depth as a share of the plot; the
+   * axis and the drops both use it, so a label and its line can't disagree.
+   */
+  .chart {
+    --plot: clamp(17rem, 42vw, 24rem);
+    --names: 5rem;
+    --step: calc(var(--plot) / var(--marks));
+    display: grid;
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+    column-gap: 0.75rem;
+    position: relative;
+  }
+  .chart__axis { position: relative; height: calc(var(--names) + var(--plot)); }
+  .chart__axis span {
+    position: absolute;
+    top: calc(var(--names) + var(--at) * var(--plot));
+    right: 0;
+    transform: translateY(-50%);
+    font-size: 0.75rem;
+    color: var(--color-stone-on-dark);
+    white-space: nowrap;
+  }
+  .chart__cols {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(4.5rem, 1fr));
+    overflow-x: auto;
+    /* One rule every 30 ft, drawn from the surface down. */
+    background:
+      linear-gradient(var(--color-stone-on-dark), var(--color-stone-on-dark)) 0 var(--names) / 100% 1px no-repeat local,
+      repeating-linear-gradient(to bottom, var(--color-rule-dark) 0 1px, transparent 1px var(--step)) 0 var(--names) / 100% calc(var(--plot) + 1px) no-repeat local;
+  }
+  .chart__cols li { height: calc(var(--names) + var(--plot) + 1px); }
+  .chart__cols a { display: block; height: 100%; color: var(--color-snow); text-decoration: none; }
+  .chart__name {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: var(--names);
+    padding: 0 0.5rem 0.6rem 0;
+    line-height: 1.2;
+    font-size: var(--text-step--1);
+  }
+  .chart__where { color: var(--color-stone-on-dark); font-size: 0.75rem; margin-top: 0.15rem; }
+  .chart__drop {
+    position: relative;
+    display: block;
+    height: calc(var(--at) * var(--plot));
+    border-left: 2px solid var(--beam);
+    margin-left: 4px;
+  }
+  .chart__drop::after {
+    content: '';
+    position: absolute;
+    left: -6px;
+    bottom: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--beam);
+  }
+  .chart__ft {
+    position: absolute;
+    left: 0.7rem;
+    bottom: -0.65rem;
+    padding: 0 0.3rem;
+    background: var(--color-ink);
+    line-height: 1.3;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+  .chart__m { color: var(--color-stone-on-dark); font-size: 0.75rem; }
+  .chart__cols li { --beam: var(--color-rime); }
+  .chart__cols .is-deepest { --beam: var(--color-headlamp); }
+  .chart__cols a:hover .ui { text-decoration: underline; }
+
+  .band {
+    max-width: 60rem; margin: clamp(2.25rem, 5vw, 3.25rem) auto 0;
+    padding-inline: clamp(1rem, 4vw, 3rem);
+  }
+  .band__head { color: var(--color-stone); font-size: var(--text-step-1); margin: 0 0 1rem; }
+
+  .table { width: 100%; border-collapse: collapse; }
+  .table th, .table td {
+    text-align: left;
+    vertical-align: baseline;
+    font-weight: 400;
+    padding: 0.6rem 1rem 0.6rem 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .table th:last-child, .table td:last-child { padding-right: 0; }
+  .table thead th { font-family: var(--font-display); font-size: var(--text-step--1); color: var(--color-stone); }
+  .table th a { text-decoration-line: underline; }
+  .table__where { display: block; color: var(--color-stone); font-size: 0.9375rem; }
+  .table__ft { white-space: nowrap; font-size: 1rem; }
+  .table__m { color: var(--color-stone); font-size: 0.8125rem; }
+  .table__none, .table__when { color: var(--color-stone); font-size: 0.9375rem; }
+
+  .place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 1rem clamp(1.5rem, 4vw, 3rem);
+    scroll-margin-top: 1.5rem;
+  }
+  .place::before { content: ''; grid-column: 1 / -1; border-top: 1px solid var(--color-rule); margin-bottom: 1rem; }
+  .place__name { font-size: var(--text-step-2); line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
+  .place__meta { color: var(--color-stone); font-size: 0.9375rem; margin: 0.5rem 0 0; }
+  .place__label { color: var(--color-stone); font-size: var(--text-step--1); margin: 1.25rem 0 0.25rem; }
+  .sites { list-style: none; margin: 0; padding: 0; font-size: 1rem; }
+  .sites li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; align-items: baseline; padding: 0.15rem 0; }
+  .sites__ft { white-space: nowrap; }
+  .place__none { color: var(--color-stone); font-size: 0.9375rem; margin: 0.35rem 0 0; }
+  .place__note { margin: 0; max-width: 62ch; }
+  .place__quote { margin: 1.1rem 0 0; padding: 0; max-width: 58ch; }
+  .place__quote p { margin: 0; font-style: italic; font-size: 1.125rem; }
+  .place__quote p::before { content: '“'; }
+  .place__quote p::after { content: '”'; }
+  .place__quote footer { margin-top: 0.3rem; color: var(--color-stone); font-size: 0.9375rem; }
+  .place__quote a, .place__entries a { text-decoration-line: underline; }
+  .place__facts { margin: 1.1rem 0 0; display: grid; gap: 0.35rem; }
+  .place__facts div { display: grid; grid-template-columns: 4rem 1fr; gap: 0.75rem; align-items: baseline; }
+  .place__facts dt { color: var(--color-stone); font-size: var(--text-step--1); }
+  .place__facts dd { margin: 0; font-size: 1rem; max-width: 56ch; }
+  .place__entries { list-style: none; margin: 0; padding: 0; font-size: 1rem; }
+  .place__entries li { padding: 0.15rem 0; }
+  .place__entries .mono { color: var(--color-stone); margin-left: 0.5em; white-space: nowrap; }
+  .place__photos {
+    list-style: none; margin: 1.5rem 0 0; padding: 0;
+    display: grid; gap: 1.25rem 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    color: var(--color-stone); font-size: 0.9375rem; line-height: 1.35;
+  }
+  .more a { text-decoration-line: underline; }
+
+  @media (max-width: 720px) {
+    .place { grid-template-columns: minmax(0, 1fr); }
+    .chart { grid-template-columns: 3.1rem minmax(0, 1fr); column-gap: 0.5rem; }
+    .chart__axis span { font-size: 0.6875rem; }
+    .chart__ft { left: 0.45rem; padding: 0 0.15rem; font-size: 0.8125rem; }
+    .chart__m { display: block; }
+  }
+  /* On the smallest phones the metres go under the feet, so the table keeps its margin. */
+  @media (max-width: 360px) {
+    .table__ft .table__m { display: block; }
+  }
+</style>

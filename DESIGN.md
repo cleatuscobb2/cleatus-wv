@@ -415,3 +415,19 @@ these are the rules the page keeps (`src/components/TripReel.astro`).
   entry has been made a draft since takes the reel off the page. Otherwise the trip has the hero it had, byte for byte, and the build says
   why. `scripts/verify-build.ts` checks each page with a reel: its files are there, its still
   comes first, and no video would be fetched before the page is up.
+
+## 12. Diving, and fauna and flora
+
+Andy asked for more about the dive sites, the deepest dive at each, and a gallery of the
+animals and plants (January 2027). Both pages gather what is already on the site:
+`/diving/` from `src/data/dives.ts`, `/fauna-and-flora/` from `src/data/wildlife.ts`.
+
+- **A depth is a record, never a guess.** It is on the page only if one of them wrote it
+  down. Everywhere else says "not logged", and the chart leaves it out.
+- **The chart hangs from the surface**, one line a dive, on the dark panel because it is data.
+  Every line is labelled with its feet and metres, so nothing has to be read off the axis.
+  The deepest is the one in headlamp. It is HTML and CSS: no JavaScript.
+- **Names are theirs.** An animal has the name from Andy's caption, with the Latin one where
+  he gave it. With no name given it gets an everyday word ("Monkey"), not a guessed species.
+- **Nothing outlives its source.** Take down a post or an entry and its photos and quotes
+  leave both pages too, and the build carries on.

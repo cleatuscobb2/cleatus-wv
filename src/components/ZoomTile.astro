@@ -1,0 +1,62 @@
+---
+/**
+ * One small picture that opens in the photo viewer, for pages of them
+ * (/diving/, /fauna-and-flora/). What is in the slot is its caption. The link is
+ * the photo or the video file itself, so it still opens with no JavaScript.
+ */
+import type { SitePhoto } from '../lib/site-photo.ts';
+import { cover } from '../lib/covers.ts';
+
+interface Props {
+  pic: SitePhoto;
+  alt: string;
+  /** What the viewer says under it. */
+  caption: string;
+  meta?: string;
+}
+const { pic, alt, caption, meta } = Astro.props;
+// An Instagram photo comes with a 480px copy; the one cover() has for it is the 240px one for the map's reel.
+const small = pic.thumb.startsWith('/photos/instagram/') ? pic.thumb : cover(pic.thumb);
+---
+
+<figure class="tile">
+  <a
+    href={pic.href}
+    data-zoom
+    data-poster={pic.poster}
+    data-caption={caption}
+    data-meta={meta}
+    aria-label={pic.poster ? `Play ${alt.replace(/^Video: /, 'video: ')}` : `Enlarge photo: ${alt}`}
+  >
+    <img src={small} alt={alt} loading="lazy" decoding="async" width="480" height="480" />
+    {pic.poster && <span class="ui tile__video" aria-hidden="true">Video</span>}
+  </a>
+  <figcaption><slot /></figcaption>
+</figure>
+
+<script>
+  import '../scripts/photo-zoom.ts';
+</script>
+
+<style>
+  .tile { margin: 0; }
+  a { position: relative; display: block; cursor: zoom-in; }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    background: var(--color-rule);
+  }
+  .tile__video {
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.5rem;
+    padding: 0.15rem 0.5rem;
+    background: var(--color-ink);
+    color: var(--color-snow);
+    font-size: var(--text-step--1);
+  }
+  figcaption { margin-top: 0.5rem; }
+</style>

@@ -1,0 +1,87 @@
+---
+/**
+ * The animals and plants they've photographed, by kind. Which ones, and their
+ * names, are in src/data/wildlife.ts; the words in the photo viewer are Andy's
+ * own captions.
+ */
+import Base from '../layouts/Base.astro';
+import ZoomTile from '../components/ZoomTile.astro';
+import { photoFinder } from '../lib/content-photos.ts';
+import { countAll, gallery, type Seen } from '../lib/wildlife.ts';
+
+const groups = gallery(await photoFinder());
+const count = countAll(groups);
+/** The name, then what he said about it. */
+const caption = (s: Seen) => [s.latin ? `${s.name} (${s.latin})` : s.name, s.words].filter(Boolean).join('\n');
+---
+
+<Base
+  title="Fauna and flora"
+  description={`${count.photos} photographs of the animals and plants Andy and Beth have met, in ${count.countries} countries.`}
+  ogImage="/og/site.png"
+>
+  <header class="head">
+    <h1 class="display">Fauna and flora</h1>
+    <p class="head__note">
+      Everything that crawled, flew, swam or grew in front of the camera. Open one for its story.
+    </p>
+    <p class="readout head__meta">
+      <span><span class="mono">{count.photos}</span> photographs</span>
+      <span><span class="mono">{count.countries}</span> countries</span>
+    </p>
+    <nav class="ui jump" aria-label="Kinds">
+      {groups.map((g) => <a href={`#${g.kind}`}>{g.label} <span class="mono">{g.items.length}</span></a>)}
+    </nav>
+  </header>
+
+  {groups.map((g) => (
+    <section class="group" id={g.kind} aria-labelledby={`${g.kind}-h`}>
+      <h2 class="display group__head" id={`${g.kind}-h`}>{g.label}</h2>
+      <ul class="grid">
+        {g.items.map((s) => (
+          <li>
+            <ZoomTile pic={s.pic} alt={s.alt ?? s.name} caption={caption(s)} meta={`${s.place}, ${s.pic.year}`}>
+              <span class="name">{s.name}</span>
+              {s.latin && <i class="latin" lang="la">{s.latin}</i>}
+              <span class="where">
+                {s.pic.from
+                  ? <a href={s.pic.from.href}>{s.place}<span class="sr-only">: {s.pic.from.title}</span></a>
+                  : s.place}
+              </span>
+            </ZoomTile>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</Base>
+
+<style>
+  .head { max-width: 74rem; margin: 0 auto; padding: clamp(2rem, 5vw, 3.5rem) clamp(1rem, 4vw, 3rem) 0; }
+  .head h1 { font-size: clamp(2.2rem, 6vw, 3.75rem); margin: 0; }
+  .head__note { color: var(--color-stone); margin: 0.7rem 0 0; max-width: 54ch; }
+  .head__meta { color: var(--color-stone); margin: 0.9rem 0 0; }
+  .jump { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 1.25rem 0 0; }
+  .jump a { padding: 0.45rem 0; text-decoration-line: underline; }
+  .jump .mono { color: var(--color-stone); }
+
+  .group {
+    max-width: 74rem; margin: clamp(2.25rem, 5vw, 3.25rem) auto 0;
+    padding-inline: clamp(1rem, 4vw, 3rem);
+    scroll-margin-top: 1rem;
+  }
+  .group__head { font-size: var(--text-step-3); line-height: 1.15; margin: 0 0 1.1rem; }
+  .grid {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; gap: 1.75rem 1.25rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 44%), 1fr));
+  }
+  .name { display: block; font-size: 1.0625rem; line-height: 1.3; }
+  .latin { display: block; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.35; }
+  .where { display: block; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.4; margin-top: 0.1rem; }
+  .where a { color: inherit; text-decoration-line: underline; }
+
+  @media (min-width: 60rem) {
+    .grid { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
+  }
+</style>

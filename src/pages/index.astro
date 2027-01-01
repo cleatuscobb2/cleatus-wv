@@ -29,6 +29,8 @@ import { sequence } from '../lib/sequence.ts';
 import { published } from '../lib/pictures.ts';
 import { travelMetrics } from '../lib/travel.ts';
 import { computeMetrics } from '../lib/metrics.ts';
+import { photoFinder } from '../lib/content-photos.ts';
+import { countAll, gallery } from '../lib/wildlife.ts';
 import { beenTo } from '../data/been-to.ts';
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
 import { TAGS, TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, METERS, METER_ICONS, METER_LABELS, METER_LEVELS, type Meter } from '../data/tags.ts';
@@ -144,13 +146,17 @@ const cried = entries.filter((e) => e.data.bethCried).length;
  * already. A figure the archive can't answer is left out.
  */
 const m = await computeMetrics();
-const dived = travel.flags.find((f) => f.key === 'scuba')?.places.length ?? 0;
+const dived = m.dives.countries;
+const deepestDive = m.dives.depths[0];
+const creatures = countAll(gallery(await photoFinder())).photos;
 const figures = [
   m.heritage.sites > 0 && { v: String(m.heritage.sites), href: '/tags/unesco/', link: 'World Heritage sites', rest: ` in ${m.heritage.countries} countries` },
   m.highestEntry && { v: `${m.maxElevationFt.toLocaleString('en-US')} ft`, before: 'the highest point, ', href: m.highestEntry.href, link: m.highestEntry.title },
   m.trekMiles > 0 && { v: `${m.trekMiles.toLocaleString('en-US')} miles`, href: '/tags/trekking/', link: 'trekked', rest: ', counting only the ones that were logged' },
   m.longestTrip && { v: `${m.longestTrip.days} days`, before: 'the longest trip, ', href: m.longestTrip.href, link: m.longestTrip.title },
-  dived > 0 && { v: `${dived} countries`, href: '/tags/diving/', link: "we've dived in" },
+  dived > 0 && { v: `${dived} countries`, href: '/diving/', link: "we've dived in" },
+  deepestDive && { v: `${deepestDive.ft} ft`, before: 'the deepest dive, ', href: `/diving/#${deepestDive.place.id}`, link: deepestDive.site },
+  creatures > 0 && { v: `${creatures} photos`, before: 'of ', href: '/fauna-and-flora/', link: "the animals and plants we've met" },
   travel.busiestYear && { v: `${travel.busiestYear.countries} countries`, before: `in ${travel.busiestYear.year}, the busiest year` },
 ].filter((f) => !!f) as { v: string; before?: string; href?: string; link?: string; rest?: string }[];
 

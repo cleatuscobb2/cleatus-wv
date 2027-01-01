@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
 import { DIVES } from '../data/dives.ts';
-import { KINDS, WILDLIFE } from '../data/wildlife.ts';
+import { KINDS, WILDLIFE, type Sighting } from '../data/wildlife.ts';
 import { sitePhotos, type EntryLike, type PostLike } from './site-photo.ts';
 import { captionWords, countAll, gallery } from './wildlife.ts';
 
@@ -35,10 +35,35 @@ test('no picture is there twice, and every one is filled in', () => {
   }
 });
 
-test('a Latin name is in the caption of the photo it is on', () => {
-  const simple = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
-  for (const s of WILDLIFE.filter((x) => x.latin)) {
-    const caption = simple(posts.find((p) => p.media.some((m) => m.src === s.photo))?.caption ?? '');
+const simple = (x: string) => x.toLowerCase().replace(/[^a-z]/g, '');
+const captionOf = (s: Sighting) => simple(posts.find((p) => p.media.some((m) => m.src === s.photo))?.caption ?? '');
+
+test('every animal has a Latin name', () => {
+  // "Neon green algae" is under the water, but no animal.
+  const without = WILDLIFE.filter((s) => s.kind !== 'plants' && !s.latin).map((s) => s.name);
+  assert.deepEqual(without, ['Neon green algae']);
+  for (const s of WILDLIFE) {
+    for (const latin of s.latin?.split(', ') ?? []) assert.match(latin, /^[A-Z][a-z]+( [a-z]+){0,2}$/, s.name);
+    // Only a Latin name can have been worked out from the photo.
+    assert.ok(s.latin || !s.byEye, s.name);
+  }
+});
+
+test('the same Latin name is never two different animals', () => {
+  // A family or a genus can hold several; a species is one.
+  const plain = (name: string) => name.toLowerCase().replace(/[^a-z ]/g, '').split(' ');
+  const first = new Map<string, string[]>();
+  for (const s of WILDLIFE.filter((x) => x.latin?.includes(' ') && !x.latin.includes(','))) {
+    const before = first.get(s.latin!);
+    if (!before) { first.set(s.latin!, plain(s.name)); continue; }
+    assert.ok(plain(s.name).some((w) => before.some((b) => b.replace(/s$/, '') === w.replace(/s$/, ''))), `${s.latin}: ${s.name} / ${before.join(' ')}`);
+  }
+});
+
+test('a name taken from his caption is in it, and so are the few words quoted from one', () => {
+  for (const s of WILDLIFE.filter((x) => x.said)) assert.ok(captionOf(s).includes(simple(s.said!)), `${s.name}: "${s.said}" isn't in the caption`);
+  for (const s of WILDLIFE.filter((x) => x.latin && !x.byEye)) {
+    const caption = captionOf(s);
     for (const latin of s.latin!.split(', ')) {
       // His slips, put right here: "Panthers leo", "Platelea alba".
       const said = { 'Panthera leo': 'Panthers leo', 'Platalea alba': 'Platelea Alba' }[latin] ?? latin;
@@ -62,6 +87,16 @@ test('a photo goes from the gallery when its post or entry does, or when it is t
   assert.deepEqual(groups([], [['africa/gorillas', entry]]).map((g) => g.kind), ['mammals']);
   assert.deepEqual(groups([post], []).map((g) => g.kind), ['birds']);
   assert.deepEqual(groups([post], [['africa/gorillas', { ...entry, body: 'No photo now.' }]]).map((g) => g.kind), ['birds']);
+});
+
+test('his few words for it are shown when his caption is no story', () => {
+  const post: PostLike = { id: 'p', date: '2017-12-20', caption: 'Little dude #colombia', media: [{ src: '/photos/instagram/p/1.jpg', thumb: '/photos/instagram/p/1-thumb.jpg' }] };
+  const toad = { kind: 'reptiles', name: 'Young toad', place: 'X', country: 'CO', photo: '/photos/instagram/p/1.jpg', said: 'Little dude' } as const;
+  const words = (caption: string, s: Sighting) => gallery(sitePhotos([{ ...post, caption }], new Map(), new Map()), [s])[0].items[0].words;
+  assert.equal(words(post.caption, toad), '“Little dude”');
+  const story = 'This little dude sat still for a whole hour while we ate our lunch.';
+  assert.equal(words(story, toad), story);
+  assert.equal(words(post.caption, { ...toad, said: undefined }), '');
 });
 
 test('a video opens as a video, with its still', () => {

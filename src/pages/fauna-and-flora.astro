@@ -20,9 +20,6 @@ import '../styles/tools.css';
 const groups = gallery(await photoFinder());
 const count = countAll(groups);
 
-/** The name, then what he said about it. */
-const caption = (s: Seen) => [s.latin ? `${s.name} (${s.latin})` : s.name, s.words].filter(Boolean).join('\n');
-
 /**
  * The picture at two sizes. Each is described by its shorter side, because the card shows a
  * square out of the middle: that side is the one that has to be sharp.
@@ -121,9 +118,7 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
             class="card__link"
             data-zoom
             data-poster={c.s.pic.poster}
-            data-caption={caption(c.s)}
-            data-meta={`${c.s.place}, ${c.when}`}
-            aria-label={`${c.s.pic.poster ? 'Play video' : 'Enlarge photo'}: ${c.s.name}`}
+            aria-label={`${c.s.pic.poster ? 'Play video' : 'Open photo'}: ${c.s.name}`}
           >
             <span class="card__media" data-clip={c.s.pic.clip}>
               <img
@@ -140,7 +135,7 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
             {c.s.latin && <i class="card__latin" lang="la">{c.s.latin}</i>}
           </a>
           {c.s.words && <p class="card__words">{c.s.words}</p>}
-          <p class="readout card__facts">
+          <p class="readout card__facts" data-meta={`${c.s.place}, ${c.when}`}>
             <span>{c.s.place}</span>
             <span><span class="mono">{c.when}</span></span>
           </p>
@@ -158,7 +153,7 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
 </Base>
 
 <script>
-  import '../scripts/photo-zoom.ts';
+  import { openLightbox, plainClick, type Slide } from '../scripts/lightbox.ts';
   import { counts, fold, isSort, matches, order, type Card, type Choice, type Sort } from '../lib/wildlife-filter.ts';
 
   const grid = document.querySelector<HTMLOListElement>('[data-grid]')!;
@@ -299,10 +294,36 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
   // It came for one kind: the page opens on it, not wherever that card was.
   if (kinds.has(hash)) tools.scrollIntoView();
 
+  // ---- a card opens as a window, which steps through every card that matches ----
+  const slide = (li: HTMLLIElement): Slide => {
+    const a = li.querySelector<HTMLAnchorElement>('.card__link')!;
+    const from = li.querySelector<HTMLAnchorElement>('.card__more');
+    const poster = a.dataset.poster;
+    return {
+      src: poster ?? a.href,
+      ...(poster ? { video: a.href } : {}),
+      alt: li.querySelector('img')!.alt,
+      name: li.dataset.name!,
+      latin: li.querySelector('.card__latin')?.textContent ?? '',
+      caption: li.querySelector('.card__words')?.textContent ?? '',
+      meta: li.querySelector<HTMLElement>('.card__facts')!.dataset.meta,
+      ...(from ? { from: { href: from.href, text: from.textContent! } } : {}),
+    };
+  };
+  grid.addEventListener('click', (e) => {
+    const li = (e.target as Element).closest('.card__link')?.closest<HTMLLIElement>('.card');
+    if (!li || !plainClick(e)) return;
+    e.preventDefault();
+    const all = [...grid.querySelectorAll<HTMLLIElement>('.card:not([hidden])')];
+    openLightbox(all.map(slide), all.indexOf(li));
+  });
+
   // ---- a video plays its few silent seconds under the pointer ----
   grid.querySelectorAll<HTMLElement>('.card__media[data-clip]').forEach((media) => {
     const stop = () => media.querySelector('video')?.remove();
-    media.addEventListener('pointerenter', () => {
+    // The link, because it lies over the whole card.
+    const link = media.closest('.card__link')!;
+    link.addEventListener('pointerenter', () => {
       if (!mouse.matches || calm.matches) return;
       stop();
       const v = document.createElement('video');
@@ -317,7 +338,7 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
       media.querySelector('img')!.after(v);
       v.play().catch(() => {});
     });
-    media.addEventListener('pointerleave', stop);
+    link.addEventListener('pointerleave', stop);
   });
 </script>
 
@@ -356,9 +377,11 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
     grid-auto-flow: dense;
     gap: clamp(1.75rem, 2.5vw, 2.25rem) clamp(1.25rem, 2.5vw, 2.25rem);
   }
-  .card { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 1rem; }
+  .card { position: relative; display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 1rem; }
   .card[hidden], .card.is-waiting { display: none; }
-  .card__link { display: block; color: inherit; text-decoration: none; cursor: zoom-in; }
+  .card__link { display: block; color: inherit; text-decoration: none; }
+  /* Anywhere on the card opens it, words and all. Only the link to the entry lies above. */
+  .card__link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
   .card__media {
     position: relative;
     display: block;
@@ -404,7 +427,7 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
   }
   .card__link:hover .card__name { text-decoration: underline; text-underline-offset: 0.18em; }
   .card__latin { display: block; margin-top: 0.15rem; color: var(--color-stone); font-size: 1rem; line-height: 1.35; }
-  /* The start of what he said; the rest is in the viewer. */
+  /* The start of what he said; the rest is in the window the card opens. */
   .card__words {
     margin: 0.5rem 0 0;
     font-size: 1rem;
@@ -418,6 +441,8 @@ const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
   .card__facts { margin: 0.5rem 0 0; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.4; }
   .card__facts .mono { font-size: 0.75rem; }
   .card__more {
+    position: relative;
+    z-index: 2;
     align-self: flex-start;
     margin-top: 0.15rem;
     padding: 0.3rem 0;

@@ -4,7 +4,7 @@ import type { SitePhoto } from './site-photo.ts';
 
 export interface Seen extends Sighting {
   pic: SitePhoto;
-  /** What he said about it, if it was more than its name. */
+  /** What he said about it, if it was more than its name; else his few words for it, in quotes. */
   words: string;
 }
 export interface Group { kind: Kind; label: string; items: Seen[] }
@@ -44,7 +44,7 @@ export function gallery(find: (src: string) => SitePhoto | null, list: Sighting[
       items: list.flatMap((s) => {
         if (s.kind !== kind) return [];
         const pic = find(s.photo);
-        return pic ? [{ ...s, pic, words: captionWords(pic.caption, s.latin) }] : [];
+        return pic ? [{ ...s, pic, words: captionWords(pic.caption, s.latin) || (s.said ? `“${s.said}”` : '') }] : [];
       }),
     }))
     .filter((g) => g.items.length > 0);

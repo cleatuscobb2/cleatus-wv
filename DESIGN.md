@@ -427,8 +427,14 @@ animals and plants (January 2027). Both pages gather what is already on the site
 - **The chart hangs from the surface**, one line a dive, on the dark panel because it is data.
   Every line is labelled with its feet and metres, so nothing has to be read off the axis.
   The deepest is the one in headlamp. It is HTML and CSS: no JavaScript.
-- **Names are theirs.** An animal has the name from Andy's caption, with the Latin one where
-  he gave it. With no name given it gets an everyday word ("Monkey"), not a guessed species.
+- **Every animal has its real common name and its Latin one.** From Andy's caption where he
+  gave them; otherwise worked out from the photograph and the place, and marked `byEye` in the
+  list. No further than the photograph can settle: a genus or a family where the species can't
+  be told. What he called it himself ("Little dude") stays, in quotes, as the card's words.
+- **A card opens as a window over the page**, from a click anywhere on it: the picture on one
+  side, its name, Latin, whole story, place, date and entry on the other. It is the photo viewer
+  (`src/scripts/lightbox.ts`) given a name to show, so arrows, swipes, Esc and videos work the
+  same. It keeps one size from picture to picture, and its buttons lie over neither half.
 - **Flora & Fauna is the trips page's sister**: the same full width, the same cards and the same
   chips (`src/styles/tools.css`), with square pictures, because most of the photographs are. The
   date sits with the place under the picture, never over it: Andy asked for it there, then took

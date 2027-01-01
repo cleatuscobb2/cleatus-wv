@@ -10,8 +10,9 @@
  * plays them all: src/lib/sequence.ts), an
  * 1800px one for the pictures shown large, and a 240px one of each photograph
  * on the map for the home page's reel, into public/covers/ (generated, not
- * committed). The originals are never touched. The entry photographs in the
- * fauna and flora gallery and on the diving page get the 960px one too.
+ * committed). The originals are never touched. The photographs in the Flora &
+ * Fauna gallery, and the entry photographs on the diving page, get the 960px
+ * one too.
  *
  * It also settles which picture a trip shows large. A cover chosen for a small
  * card can be a 180px thumbnail from the old blog; for the big frame the trip
@@ -92,9 +93,18 @@ if (existsSync(PICTURES)) {
   }
 }
 
-// The gallery and the diving page. A post from Instagram has a small copy of its own.
-const gathered = [...WILDLIFE.map((s) => s.photo), ...DIVES.flatMap((p) => p.photos.map((ph) => ph.src))]
-  .filter((src) => !src.startsWith('/photos/instagram/'));
+// The gallery and the diving page. A post from Instagram has a 480px copy of its own, which is
+// enough for the small tiles of the diving page but not for the gallery's cards. A video is its still.
+const stills = new Map<string, string>();
+if (existsSync(POSTS)) {
+  for (const post of JSON.parse(await readFile(POSTS, 'utf8')) as { media: { src: string; poster?: string; video?: boolean }[] }[]) {
+    for (const m of post.media) if (m.video && m.poster) stills.set(m.src, m.poster);
+  }
+}
+const gathered = [
+  ...WILDLIFE.map((s) => stills.get(s.photo) ?? s.photo).filter((src) => !src.endsWith('.mp4')),
+  ...DIVES.flatMap((p) => p.photos.map((ph) => ph.src)).filter((src) => !src.startsWith('/photos/instagram/')),
+];
 
 // ---- measure them ----
 const all = new Set<string>([...heroes.values(), ...[...byTrip.values()].flat().map((p) => p.src), ...played, ...pictureShots, ...gathered]);

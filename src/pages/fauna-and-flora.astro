@@ -1,87 +1,445 @@
 ---
 /**
- * The animals and plants they've photographed, by kind. Which ones, and their
- * names, are in src/data/wildlife.ts; the words in the photo viewer are Andy's
- * own captions.
+ * The animals and plants they've photographed, as cards like the trips'. Which
+ * ones, and their names, are in src/data/wildlife.ts; the words are Andy's own
+ * captions.
+ *
+ * With no JavaScript it is every card, kind by kind, each picture a link to the
+ * photo. The script adds the chips, the search and the sorting, and brings a
+ * phone the cards a screenful or two at a time. The first card of each kind has
+ * the kind's name as its id, so a link to #underwater works either way.
  */
 import Base from '../layouts/Base.astro';
-import ZoomTile from '../components/ZoomTile.astro';
+import { COUNTRY_CONTINENT, COUNTRY_NAMES } from '../data/trip-meta.ts';
 import { photoFinder } from '../lib/content-photos.ts';
+import { cover, coverSize } from '../lib/covers.ts';
+import { fmtDate } from '../lib/entries.ts';
 import { countAll, gallery, type Seen } from '../lib/wildlife.ts';
+import '../styles/tools.css';
 
 const groups = gallery(await photoFinder());
 const count = countAll(groups);
+
 /** The name, then what he said about it. */
 const caption = (s: Seen) => [s.latin ? `${s.name} (${s.latin})` : s.name, s.words].filter(Boolean).join('\n');
+
+/**
+ * The picture at two sizes. Each is described by its shorter side, because the card shows a
+ * square out of the middle: that side is the one that has to be sharp.
+ */
+function picture(s: Seen) {
+  const still = s.pic.poster ?? s.pic.href;
+  const size = coverSize(still);
+  const big = cover(still);
+  const own = s.pic.thumb.startsWith('/photos/instagram/') ? s.pic.thumb : null;
+  if (!size) return { src: own ?? big, srcset: undefined, sharp: false };
+  const shape = Math.min(size.w, size.h) / Math.max(size.w, size.h);
+  const bigSide = Math.round(Math.min(960, size.w, size.h, 960 * shape));
+  // Instagram's small copies are 480 wide, whatever their shape.
+  const ownSide = Math.round(480 * Math.min(1, size.h / size.w));
+  return {
+    src: big,
+    srcset: own && ownSide < bigSide ? `${own} ${ownSide}w, ${big} ${bigSide}w` : undefined,
+    sharp: bigSide >= 700,
+  };
+}
+
+const cards = groups.flatMap((g) => g.items.map((s, i) => ({
+  s,
+  id: i === 0 ? g.kind : undefined,
+  where: COUNTRY_CONTINENT[s.country] ?? '',
+  when: s.pic.dateLabel ?? fmtDate(new Date(s.pic.date)),
+  // A trip is /trip/, an entry /trip/entry/.
+  more: s.pic.from && (s.pic.from.href.split('/').length > 3 ? `Read “${s.pic.from.title}”` : `Open the trip: ${s.pic.from.title}`),
+  ...picture(s),
+})));
+const continents = [...new Set(cards.map((c) => c.where))].filter(Boolean)
+  .map((name) => ({ name, n: cards.filter((c) => c.where === name).length }))
+  .sort((a, b) => b.n - a.n);
+const SIZES = '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
 ---
 
 <Base
-  title="Fauna and flora"
+  title="Flora & Fauna"
   description={`${count.photos} photographs of the animals and plants Andy and Beth have met, in ${count.countries} countries.`}
   ogImage="/og/site.png"
 >
-  <header class="head">
-    <h1 class="display">Fauna and flora</h1>
-    <p class="head__note">
-      Everything that crawled, flew, swam or grew in front of the camera. Open one for its story.
-    </p>
-    <p class="readout head__meta">
-      <span><span class="mono">{count.photos}</span> photographs</span>
-      <span><span class="mono">{count.countries}</span> countries</span>
-    </p>
-    <nav class="ui jump" aria-label="Kinds">
-      {groups.map((g) => <a href={`#${g.kind}`}>{g.label} <span class="mono">{g.items.length}</span></a>)}
-    </nav>
-  </header>
+  <div class="page">
+    <header class="head">
+      <h1 class="display">Flora &amp; Fauna</h1>
+      <p class="head__note">
+        Everything that crawled, flew, swam or grew in front of the camera. Open one for its story.
+      </p>
+      <p class="readout head__meta">
+        <span><span class="mono">{count.photos}</span> photographs</span>
+        <span><span class="mono">{count.countries}</span> countries</span>
+      </p>
+    </header>
 
-  {groups.map((g) => (
-    <section class="group" id={g.kind} aria-labelledby={`${g.kind}-h`}>
-      <h2 class="display group__head" id={`${g.kind}-h`}>{g.label}</h2>
-      <ul class="grid">
-        {g.items.map((s) => (
-          <li>
-            <ZoomTile pic={s.pic} alt={s.alt ?? s.name} caption={caption(s)} meta={`${s.place}, ${s.pic.year}`}>
-              <span class="name">{s.name}</span>
-              {s.latin && <i class="latin" lang="la">{s.latin}</i>}
-              <span class="where">
-                {s.pic.from
-                  ? <a href={s.pic.from.href}>{s.place}<span class="sr-only">: {s.pic.from.title}</span></a>
-                  : s.place}
-              </span>
-            </ZoomTile>
-          </li>
+    <div class="tools" data-tools hidden>
+      <div class="chips" role="group" aria-label="Show">
+        <button type="button" class="chip ui" data-kind="" aria-pressed="true">Everything <span class="chip__n mono">{cards.length}</span></button>
+        {groups.map((g) => (
+          <button type="button" class="chip ui" data-kind={g.kind} aria-pressed="false">{g.label} <span class="chip__n mono">{g.items.length}</span></button>
         ))}
-      </ul>
-    </section>
-  ))}
+      </div>
+      <div class="chips" role="group" aria-label="Seen in">
+        <button type="button" class="chip ui" data-where="" aria-pressed="true">Everywhere <span class="chip__n mono">{cards.length}</span></button>
+        {continents.map((c) => (
+          <button type="button" class="chip ui" data-where={c.name} aria-pressed="false">{c.name} <span class="chip__n mono">{c.n}</span></button>
+        ))}
+      </div>
+      <input class="find" type="search" data-find aria-label="Find an animal, a plant or a place" placeholder="Find an animal or a place" autocomplete="off" enterkeyhint="search" />
+      <label class="sort ui">
+        Sort
+        <select data-sort>
+          <option value="kind">By kind</option>
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="name">A to Z</option>
+          <option value="shuffled">Shuffled</option>
+        </select>
+      </label>
+      <button type="button" class="chip ui" data-shuffle>🎲 Shuffle</button>
+      <p class="tools__count mono" aria-live="polite" data-count></p>
+    </div>
+
+    <ol class="grid" data-grid>
+      {cards.map((c, i) => (
+        <li
+          id={c.id}
+          class:list={['card', { 'is-lead': i === 0 && c.sharp }]}
+          data-kind={c.s.kind}
+          data-where={c.where}
+          data-date={c.s.pic.date}
+          data-name={c.s.name}
+          data-more={[c.s.alt, COUNTRY_NAMES[c.s.country]].filter(Boolean).join(' ') || undefined}
+          data-sharp={c.sharp ? '1' : undefined}
+        >
+          <a
+            href={c.s.pic.href}
+            class="card__link"
+            data-zoom
+            data-poster={c.s.pic.poster}
+            data-caption={caption(c.s)}
+            data-meta={`${c.s.place}, ${c.when}`}
+            aria-label={`${c.s.pic.poster ? 'Play video' : 'Enlarge photo'}: ${c.s.name}`}
+          >
+            <span class="card__media" data-clip={c.s.pic.clip}>
+              <img
+                src={c.src}
+                srcset={c.srcset}
+                sizes={c.srcset ? (i === 0 && c.sharp ? '(min-width: 64rem) 50vw, 100vw' : SIZES) : undefined}
+                alt={c.s.alt ?? c.s.name}
+                loading={i < 3 ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+              {c.s.pic.poster && <span class="ui card__video" aria-hidden="true">Video</span>}
+            </span>
+            <span class="display card__name">{c.s.name}</span>
+            {c.s.latin && <i class="card__latin" lang="la">{c.s.latin}</i>}
+          </a>
+          {c.s.words && <p class="card__words">{c.s.words}</p>}
+          <p class="readout card__facts">
+            <span>{c.s.place}</span>
+            <span><span class="mono">{c.when}</span></span>
+          </p>
+          {c.s.pic.from && <a href={c.s.pic.from.href} class="ui card__more">{c.more}</a>}
+        </li>
+      ))}
+    </ol>
+    <p class="none" data-none hidden>
+      Nothing matches that. <button type="button" class="ui" data-clear>Show everything</button>
+    </p>
+    <p class="rest" data-rest hidden>
+      <button type="button" class="chip ui" data-show-more></button>
+    </p>
+  </div>
 </Base>
 
+<script>
+  import '../scripts/photo-zoom.ts';
+  import { counts, fold, isSort, matches, order, type Card, type Choice, type Sort } from '../lib/wildlife-filter.ts';
+
+  const grid = document.querySelector<HTMLOListElement>('[data-grid]')!;
+  const tools = document.querySelector<HTMLElement>('[data-tools]')!;
+  const find = tools.querySelector<HTMLInputElement>('[data-find]')!;
+  const sortBox = tools.querySelector<HTMLSelectElement>('[data-sort]')!;
+  const count = tools.querySelector<HTMLElement>('[data-count]')!;
+  const none = document.querySelector<HTMLElement>('[data-none]')!;
+  const rest = document.querySelector<HTMLElement>('[data-rest]')!;
+  const more = rest.querySelector<HTMLButtonElement>('[data-show-more]')!;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const phone = matchMedia('(max-width: 40rem)');
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+
+  const items = [...grid.querySelectorAll<HTMLLIElement>('.card')];
+  const cards: Card[] = items.map((li) => ({
+    kind: li.dataset.kind!, where: li.dataset.where!, date: li.dataset.date!, name: li.dataset.name!,
+    text: fold(`${li.textContent} ${li.dataset.more ?? ''}`),
+  }));
+  const kinds = new Set(cards.map((c) => c.kind));
+  const places = new Set(cards.map((c) => c.where));
+
+  // ---- what is chosen, kept in the address so a view can be shared ----
+  const q = new URLSearchParams(location.search);
+  const hash = location.hash.slice(1);
+  const wanted = <T extends string>(v: string | null, ok: (s: string) => boolean) => (v && ok(v) ? v : '') as T;
+  const state: Choice = {
+    kind: kinds.has(hash) ? hash : wanted(q.get('kind'), (s) => kinds.has(s)),
+    where: wanted(q.get('where'), (s) => places.has(s)),
+    find: q.get('find') ?? '',
+  };
+  let sort: Sort = wanted<Sort>(q.get('sort'), isSort) || 'kind';
+  let sequence = order(cards, sort);
+  /** A phone gets this many at a time: one column of them all is a very long way to scroll. */
+  const STEP = 20;
+  let room = STEP;
+
+  function apply() {
+    let shown = 0;
+    for (const i of sequence) {
+      const li = items[i];
+      const on = matches(cards[i], state);
+      li.hidden = !on;
+      // The first of them gets the big place, if its picture is sharp enough to fill it.
+      const lead = on && shown === 0 && li.dataset.sharp === '1';
+      li.classList.toggle('is-lead', lead);
+      const img = li.querySelector('img')!;
+      if (img.srcset) img.sizes = lead ? '(min-width: 64rem) 50vw, 100vw' : '(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw';
+      if (on) shown++;
+      // Still one of the photos the viewer steps through, so not `hidden`.
+      li.classList.toggle('is-waiting', on && phone.matches && shown > room);
+      grid.append(li);
+    }
+    const waiting = phone.matches ? Math.max(0, shown - room) : 0;
+    rest.hidden = waiting === 0;
+    more.textContent = `Show ${Math.min(STEP, waiting)} more`;
+    count.textContent = shown === cards.length ? '' : `${shown} of ${cards.length} photographs`;
+    none.hidden = shown > 0;
+    for (const by of ['kind', 'where'] as const) {
+      const n = counts(cards, state, by);
+      tools.querySelectorAll<HTMLButtonElement>(`[data-${by}]`).forEach((b) => {
+        const value = b.dataset[by]!;
+        const pressed = value === state[by];
+        b.setAttribute('aria-pressed', String(pressed));
+        b.querySelector('.chip__n')!.textContent = String(n.get(value) ?? 0);
+        b.disabled = !pressed && value !== '' && !n.get(value);
+      });
+    }
+    sortBox.value = sort;
+    if (find.value !== state.find) find.value = state.find;
+    const out = new URLSearchParams();
+    if (state.kind) out.set('kind', state.kind);
+    if (state.where) out.set('where', state.where);
+    if (state.find.trim()) out.set('find', state.find.trim());
+    if (sort !== 'kind') out.set('sort', sort);
+    const qs = out.toString();
+    history.replaceState(history.state, '', `${location.pathname}${qs ? `?${qs}` : ''}`);
+  }
+
+  // Cards slide to their new places, where the browser can. Only the ones on the
+  // screen before or after are named: a hundred and fifty moving at once would stutter.
+  const named = new Set<HTMLElement>();
+  const name = () => items.forEach((li, i) => {
+    if (li.hidden || named.has(li)) return;
+    const r = li.getBoundingClientRect();
+    if (r.height === 0 || r.bottom < 0 || r.top > innerHeight) return;
+    li.style.viewTransitionName = `card-${i}`;
+    named.add(li);
+  });
+  let run = 0;
+  const change = (fn: () => void) => {
+    fn();
+    room = STEP;
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+    if (!doc.startViewTransition || calm.matches) { apply(); return; }
+    const mine = ++run;
+    name();
+    doc.startViewTransition(() => { apply(); name(); }).finished.catch(() => {}).then(() => {
+      // A newer change is still using the names.
+      if (mine !== run) return;
+      named.forEach((li) => { li.style.viewTransitionName = ''; });
+      named.clear();
+    });
+  };
+  const sortBy = (s: Sort) => change(() => { sort = s; sequence = order(cards, sort); });
+
+  tools.addEventListener('click', (ev) => {
+    const b = (ev.target as Element).closest<HTMLButtonElement>('button');
+    if (!b) return;
+    if (b.dataset.kind !== undefined) change(() => { state.kind = b.dataset.kind!; });
+    if (b.dataset.where !== undefined) change(() => { state.where = b.dataset.where!; });
+    if (b.dataset.shuffle !== undefined) sortBy('shuffled');
+  });
+  sortBox.addEventListener('change', () => sortBy(sortBox.value as Sort));
+  let typing = 0;
+  find.addEventListener('input', () => {
+    clearTimeout(typing);
+    typing = window.setTimeout(() => change(() => { state.find = find.value; }), 200);
+  });
+  none.querySelector('[data-clear]')!.addEventListener('click', () => {
+    change(() => { state.kind = ''; state.where = ''; state.find = ''; });
+    find.focus();
+  });
+  more.addEventListener('click', () => {
+    const first = items[sequence.filter((i) => !items[i].hidden)[room]];
+    room += STEP;
+    apply();
+    first?.querySelector<HTMLElement>('.card__link')?.focus({ preventScroll: true });
+  });
+  phone.addEventListener('change', apply);
+  addEventListener('hashchange', () => {
+    const kind = location.hash.slice(1);
+    if (kinds.has(kind)) change(() => { state.kind = kind; });
+  });
+
+  tools.hidden = false;
+  apply();
+  // It came for one kind: the page opens on it, not wherever that card was.
+  if (kinds.has(hash)) tools.scrollIntoView();
+
+  // ---- a video plays its few silent seconds under the pointer ----
+  grid.querySelectorAll<HTMLElement>('.card__media[data-clip]').forEach((media) => {
+    const stop = () => media.querySelector('video')?.remove();
+    media.addEventListener('pointerenter', () => {
+      if (!mouse.matches || calm.matches) return;
+      stop();
+      const v = document.createElement('video');
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.tabIndex = -1;
+      v.setAttribute('aria-hidden', 'true');
+      v.src = media.dataset.clip!;
+      // Over the still only once there is something to see.
+      v.addEventListener('playing', () => v.classList.add('is-on'), { once: true });
+      media.querySelector('img')!.after(v);
+      v.play().catch(() => {});
+    });
+    media.addEventListener('pointerleave', stop);
+  });
+</script>
+
 <style>
-  .head { max-width: 74rem; margin: 0 auto; padding: clamp(2rem, 5vw, 3.5rem) clamp(1rem, 4vw, 3rem) 0; }
+  .page {
+    --gutter: clamp(1rem, 4vw, 4rem);
+    max-width: 120rem;
+    margin: 0 auto;
+    padding: clamp(2rem, 5vw, 3.5rem) var(--gutter) clamp(2rem, 5vw, 4rem);
+  }
   .head h1 { font-size: clamp(2.2rem, 6vw, 3.75rem); margin: 0; }
   .head__note { color: var(--color-stone); margin: 0.7rem 0 0; max-width: 54ch; }
   .head__meta { color: var(--color-stone); margin: 0.9rem 0 0; }
-  .jump { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 1.25rem 0 0; }
-  .jump a { padding: 0.45rem 0; text-decoration-line: underline; }
-  .jump .mono { color: var(--color-stone); }
 
-  .group {
-    max-width: 74rem; margin: clamp(2.25rem, 5vw, 3.25rem) auto 0;
-    padding-inline: clamp(1rem, 4vw, 3rem);
-    scroll-margin-top: 1rem;
+  /* 16px, or an iPhone zooms the page in when it is tapped. */
+  .find {
+    flex: 0 1 17rem;
+    min-width: 0;
+    padding: 0.3rem 0.7rem;
+    font: inherit;
+    font-size: 1rem;
+    color: var(--color-ink);
+    background: var(--color-paper);
+    border: 1px solid var(--color-rule);
+    border-radius: 2px;
   }
-  .group__head { font-size: var(--text-step-3); line-height: 1.15; margin: 0 0 1.1rem; }
+  .find::placeholder { color: var(--color-stone); opacity: 1; }
+  .chip:disabled { opacity: 0.45; cursor: default; }
+
   .grid {
-    list-style: none; margin: 0; padding: 0;
-    display: grid; gap: 1.75rem 1.25rem;
-    grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 44%), 1fr));
+    list-style: none;
+    margin: clamp(1.25rem, 3vw, 2rem) 0 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+    grid-auto-flow: dense;
+    gap: clamp(1.75rem, 2.5vw, 2.25rem) clamp(1.25rem, 2.5vw, 2.25rem);
   }
-  .name { display: block; font-size: 1.0625rem; line-height: 1.3; }
-  .latin { display: block; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.35; }
-  .where { display: block; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.4; margin-top: 0.1rem; }
-  .where a { color: inherit; text-decoration-line: underline; }
+  .card { display: flex; flex-direction: column; min-width: 0; scroll-margin-top: 1rem; }
+  .card[hidden], .card.is-waiting { display: none; }
+  .card__link { display: block; color: inherit; text-decoration: none; cursor: zoom-in; }
+  .card__media {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+    background: var(--color-rule);
+    transition: box-shadow 150ms ease, transform 150ms ease;
+  }
+  .card__link:hover .card__media,
+  .card__link:focus-visible .card__media {
+    box-shadow: 0 0.9rem 1.75rem -0.9rem rgb(18 22 28 / 0.55);
+    transform: translateY(-3px);
+  }
+  .card__media img, .card__media :global(video) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .card__media img { transition: transform 300ms ease; }
+  .card__link:hover .card__media img { transform: scale(1.03); }
+  .card__media :global(video) { opacity: 0; transition: opacity 150ms ease; }
+  .card__media :global(video.is-on) { opacity: 1; }
+  .card__video {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    padding: 0.3rem 0.55rem;
+    background: var(--color-ink);
+    color: var(--color-snow);
+    font-size: 0.6875rem;
+  }
 
-  @media (min-width: 60rem) {
-    .grid { grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); }
+  .card__name {
+    display: block;
+    margin-top: 0.7rem;
+    font-size: 1.35rem;
+    font-stretch: 112%;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .card__link:hover .card__name { text-decoration: underline; text-underline-offset: 0.18em; }
+  .card__latin { display: block; margin-top: 0.15rem; color: var(--color-stone); font-size: 1rem; line-height: 1.35; }
+  /* The start of what he said; the rest is in the viewer. */
+  .card__words {
+    margin: 0.5rem 0 0;
+    font-size: 1rem;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .card__facts { margin: 0.5rem 0 0; color: var(--color-stone); font-size: 0.9375rem; line-height: 1.4; }
+  .card__facts .mono { font-size: 0.75rem; }
+  .card__more {
+    align-self: flex-start;
+    margin-top: 0.15rem;
+    padding: 0.3rem 0;
+    font-size: var(--text-step--1);
+    text-decoration-line: underline;
+  }
+
+  .rest { margin: 2rem 0 0; }
+  .rest .chip { width: 100%; min-height: 2.75rem; font-size: var(--text-step--1); }
+
+  @media (min-width: 64rem) {
+    .card.is-lead { grid-column: span 2; grid-row: span 2; }
+    /* All of it on a laptop's screen at once, and all of what he said under it. */
+    .card.is-lead .card__media { width: 100%; max-height: 76vh; min-height: 22rem; }
+    .card.is-lead .card__name { font-size: clamp(1.6rem, 2.4vw, 2.3rem); }
+    .card.is-lead .card__words { -webkit-line-clamp: 8; line-clamp: 8; max-width: 62ch; }
+  }
+  @media (max-width: 40rem) {
+    .find { flex: 1 1 100%; min-height: 2.75rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card__media, .card__media img { transition: none; }
+    .card__link:hover .card__media, .card__link:focus-visible .card__media, .card__link:hover .card__media img { transform: none; }
   }
 </style>

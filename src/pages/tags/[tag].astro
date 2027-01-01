@@ -36,7 +36,7 @@ const label = TAG_LABELS[tag];
 /** A theme with a page of its own beyond this list. */
 const more = ({
   diving: { href: '/diving/', text: "Where they've dived, and how deep" },
-  wildlife: { href: '/fauna-and-flora/', text: 'The fauna and flora gallery' },
+  wildlife: { href: '/fauna-and-flora/', text: 'The Flora & Fauna gallery' },
 } as Partial<Record<Tag, { href: string; text: string }>>)[tag];
 const spanned = new Set(entries.map((e) => tripIdOf(e))).size;
 ---

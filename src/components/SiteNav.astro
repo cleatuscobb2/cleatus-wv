@@ -1,6 +1,6 @@
 ---
 /**
- * §7.1 — the global nav, collapsed from fourteen trip links to four
+ * §7.1 — the global nav, collapsed from fourteen trip links to five
  * destinations, and rendered exactly once in the DOM. The trip list lives on
  * /trips, which is the only place it can grow without breaking anything.
  */
@@ -8,6 +8,7 @@ const path = Astro.url.pathname;
 const items = [
   { href: '/trips/', label: 'Trips' },
   { href: '/map/', label: 'Map' },
+  { href: '/fauna-and-flora/', label: 'Flora & Fauna' },
   { href: '/archive/', label: 'Archive' },
   { href: '/about/', label: 'About' },
 ];
@@ -40,7 +41,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(href);
         </li>
       ))}
       <!--
-        Search sits apart from the four destinations rather than becoming a fifth
+        Search sits apart from the five destinations rather than becoming a sixth
         one: it is an action, not a place. `/` focuses it from anywhere (§7.5).
       -->
       <li class="nav__search">
@@ -129,5 +130,11 @@ const isCurrent = (href: string) => path === href || path.startsWith(href);
   }
   @media (max-width: 620px) {
     .nav__search kbd { display: none; }
+  }
+  /* On a phone the menu has the row to itself, and six names fill it. */
+  @media (max-width: 480px) {
+    .nav nav { width: 100%; }
+    .nav ul { flex-wrap: wrap; justify-content: space-between; gap: 0.35rem 0.5rem; }
+    .nav nav a { font-size: 0.875rem; white-space: nowrap; }
   }
 </style>

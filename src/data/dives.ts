@@ -71,7 +71,7 @@ export const DIVES: DivePlace[] = [
     // 135 ft is the 2012 entry's figure. He didn't say which visit the 152 was, so it has no year.
     sites: [{ name: 'Great Blue Hole', ft: 152, told: 'Andy, 2027-01-01' }],
     dives: 3,
-    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008. The entry puts that day at 135 ft; the deepest dive here was 152.',
+    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008. The 2012 entry gives 135 ft; the deepest dive here was 152.',
     quote: {
       text: "I grabbed Andy's hand which made me feel better but had to take it back so he could monitor his depth.",
       entry: 'guatemalabelize2012/narcing-out-at-135ft',

@@ -20,7 +20,7 @@ export const KINDS = {
   mammals: 'Mammals',
   birds: 'Birds',
   reptiles: 'Reptiles and frogs',
-  insects: 'Insects, spiders and other crawlers',
+  insects: 'Creepy-crawlies',
   underwater: 'In the water',
   plants: 'Plants and fungi',
 } as const;

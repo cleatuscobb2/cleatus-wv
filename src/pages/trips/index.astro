@@ -14,6 +14,7 @@ import Base from '../../layouts/Base.astro';
 import { fmtRange, chronological, tripIdOf, entrySlug } from '../../lib/entries.ts';
 import { firstPhoto } from '../../lib/journey.ts';
 import { focusTrip } from '../../lib/now.ts';
+import '../../styles/tools.css';
 import { cover, coverSize, stagePhoto } from '../../lib/covers.ts';
 import { COUNTRY_CONTINENT, COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { TAG_ICONS, TAG_LABELS, BETH_CRIED_ICON, type Tag } from '../../data/tags.ts';
@@ -1384,67 +1385,6 @@ const soonText = (c: (typeof cards)[number]) =>
     margin: 0 auto;
     padding: 0 var(--gutter) clamp(2rem, 5vw, 4rem);
   }
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem 1.25rem;
-    margin-top: clamp(1.25rem, 2.5vw, 2rem);
-  }
-  .tools[hidden] {
-    display: none;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-  }
-  .chip {
-    padding: 0.35rem 0.7rem;
-    border: 1px solid var(--color-rule);
-    background: var(--color-paper);
-    color: var(--color-ink);
-    font-size: 0.6875rem;
-    cursor: pointer;
-    border-radius: 999px;
-  }
-  .chip:hover {
-    border-color: var(--color-stone);
-  }
-  .chip[aria-pressed='true'] {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
-    color: var(--color-snow);
-  }
-  .chip__n {
-    color: var(--color-stone);
-    margin-left: 0.2rem;
-    font-size: inherit;
-  }
-  .chip[aria-pressed='true'] .chip__n {
-    color: var(--color-headlamp);
-  }
-  .sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--text-step--1);
-    color: var(--color-stone);
-  }
-  .sort select {
-    font: inherit;
-    color: var(--color-ink);
-    background: var(--color-paper);
-    border: 1px solid var(--color-rule);
-    padding: 0.3rem 0.5rem;
-    border-radius: 2px;
-  }
-  .tools__count {
-    margin: 0 0 0 auto;
-    font-size: 0.6875rem;
-    color: var(--color-stone);
-  }
-
   /* ---- the cards ---- */
   .grid {
     display: grid;
@@ -1675,20 +1615,6 @@ const soonText = (c: (typeof cards)[number]) =>
     text-underline-offset: 0.18em;
   }
 
-  .none {
-    margin-top: 2rem;
-    color: var(--color-stone);
-  }
-  .none button {
-    font-size: 0.75rem;
-    background: none;
-    border: 0;
-    border-bottom: 1px solid currentColor;
-    color: var(--color-ink);
-    cursor: pointer;
-    padding: 0;
-  }
-
   /* The buttons no longer fit on one line: the dice starts the next one. */
   @media (max-width: 90rem) {
     .dice {
@@ -1762,21 +1688,6 @@ const soonText = (c: (typeof cards)[number]) =>
     }
     .ribbon__year:nth-child(5n + 1) {
       font-size: 0.5625rem;
-    }
-    .tools__count {
-      margin-left: 0;
-    }
-    /* One swipeable row each, rather than five rows of chips before the first trip. */
-    .chips {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      max-width: 100%;
-      scrollbar-width: none;
-      margin-inline: calc(-1 * var(--gutter));
-      padding-inline: var(--gutter);
-    }
-    .chip {
-      flex: none;
     }
   }
 </style>

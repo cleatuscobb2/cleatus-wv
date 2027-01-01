@@ -10,9 +10,11 @@
 export interface PostLike {
   id: string;
   date: string;
+  /** Said instead of the date when only the days around it are known ("5–6 Jan 2026"). */
+  dateLabel?: string;
   caption: string;
   trip?: string;
-  media: { src: string; thumb: string; poster?: string; video?: boolean }[];
+  media: { src: string; thumb: string; poster?: string; clip?: string; video?: boolean }[];
 }
 /** A published entry, by trip/slug. */
 export interface EntryLike { date: string; title: string; body: string }
@@ -24,6 +26,12 @@ export interface SitePhoto {
   thumb: string;
   /** Set for a video: its still, at full size. */
   poster?: string;
+  /** A video's few silent seconds, where it has them. */
+  clip?: string;
+  /** When it was taken, ISO. */
+  date: string;
+  /** Said instead, when only the days around it are known. */
+  dateLabel?: string;
   year: string;
   /** His caption, where it is about this one picture: a post of ten has one caption for them all. */
   caption: string;
@@ -44,6 +52,9 @@ export function sitePhotos(posts: PostLike[], entries: Map<string, EntryLike>, t
         href: src,
         thumb: media.thumb,
         ...(media.video ? { poster: media.poster ?? media.thumb } : {}),
+        ...(media.video && media.clip ? { clip: media.clip } : {}),
+        date: post.date,
+        ...(post.dateLabel ? { dateLabel: post.dateLabel } : {}),
         year: post.date.slice(0, 4),
         caption: post.media.length === 1 ? post.caption : '',
         from: title ? { href: `/${post.trip}/`, title } : null,
@@ -52,6 +63,9 @@ export function sitePhotos(posts: PostLike[], entries: Map<string, EntryLike>, t
     const id = src.match(/^\/photos\/([^/]+\/[^/]+)\/[^/]+$/)?.[1];
     const entry = id ? entries.get(id) : undefined;
     if (!id || !entry || !entry.body.includes(src)) return null;
-    return { href: src, thumb: src, year: entry.date.slice(0, 4), caption: '', from: { href: `/${id}/`, title: entry.title } };
+    return {
+      href: src, thumb: src, date: entry.date, year: entry.date.slice(0, 4),
+      caption: '', from: { href: `/${id}/`, title: entry.title },
+    };
   };
 }

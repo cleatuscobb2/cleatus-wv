@@ -416,7 +416,7 @@ these are the rules the page keeps (`src/components/TripReel.astro`).
   why. `scripts/verify-build.ts` checks each page with a reel: its files are there, its still
   comes first, and no video would be fetched before the page is up.
 
-## 12. Diving, and fauna and flora
+## 12. Diving, and Flora & Fauna
 
 Andy asked for more about the dive sites, the deepest dive at each, and a gallery of the
 animals and plants (January 2027). Both pages gather what is already on the site:
@@ -429,5 +429,13 @@ animals and plants (January 2027). Both pages gather what is already on the site
   The deepest is the one in headlamp. It is HTML and CSS: no JavaScript.
 - **Names are theirs.** An animal has the name from Andy's caption, with the Latin one where
   he gave it. With no name given it gets an everyday word ("Monkey"), not a guessed species.
+- **Flora & Fauna is the trips page's sister**: the same full width, the same cards and the same
+  chips (`src/styles/tools.css`), with square pictures, because most of the photographs are. The
+  date sits with the place under the picture, never over it: Andy asked for it there, then took
+  it back. The chips count what they would show with the other choices kept, and one that would
+  show nothing is switched off. The tools appear only when their script runs; without it, the
+  page is every card, kind by kind, and `#underwater` still lands on the first of its kind.
+- **A phone gets twenty cards at a time.** One column of 156 is too far to scroll. The photo
+  viewer still steps through every card that matches, shown yet or not.
 - **Nothing outlives its source.** Take down a post or an entry and its photos and quotes
   leave both pages too, and the build carries on.

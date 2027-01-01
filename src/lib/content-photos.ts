@@ -10,7 +10,7 @@ export async function photoFinder() {
     getCollection('trips'),
   ]);
   return sitePhotos(
-    posts.map((p) => ({ id: p.id, date: p.data.date, caption: p.data.caption, trip: p.data.trip, media: p.data.media })),
+    posts.map((p) => ({ id: p.id, date: p.data.date, dateLabel: p.data.dateLabel, caption: p.data.caption, trip: p.data.trip, media: p.data.media })),
     new Map(entries.map((e) => [`${tripIdOf(e)}/${entrySlug(e)}`, {
       date: e.data.date.toISOString().slice(0, 10), title: e.data.title, body: e.body ?? '',
     }])),

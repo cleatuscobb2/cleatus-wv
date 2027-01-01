@@ -4,22 +4,27 @@
  * Read on 2027-01-01 out of every entry tagged 'diving', the travel log's dived
  * places (src/content/places/visited.json) and the captions on the map's photos.
  * Two rules:
- *   - A depth is here only if they wrote it down. No site gets a guessed one;
- *     a site without `ft` shows as "not logged".
+ *   - A depth is here only if they recorded it: in an entry, or told by one of them
+ *     (`told`). No site gets a guessed one; a site without `ft` shows as "not logged".
  *   - `quote` is word for word from the entry it names (dives.test.ts checks).
  *
  * To add a depth: put `ft` on the site (feet, the deepest they went there) and
  * the chart, the table and the figures follow. A place newly ticked "dived" in
  * the admin shows up by itself, with no story, until it is written up here and
  * its id is added to `log`.
+ *
+ * Andy, 2027-01-01: Roatán in December 2012 was a dive trip of its own, as well as
+ * Utila, so it stays in the list though no entry tells it. Monterey is from him too.
  */
 
 export interface DiveSite {
   name: string;
   /** The deepest they went there, in feet. Left out where they didn't record it. */
   ft?: number;
-  /** The day of that dive, where there is one. */
+  /** When that dive was: a day, or just the year. Without it the chart shows no year. */
   on?: string;
+  /** Who gave the depth and when, for one that is in no entry. */
+  told?: string;
 }
 
 export interface DivePhoto {
@@ -34,7 +39,7 @@ export interface DivePlace {
   name: string;
   /** ISO alpha-2. */
   country: string;
-  /** When they dived there: 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', oldest first. */
+  /** When they dived there: 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', oldest first. Empty where nobody wrote it down. */
   when: string[];
   /** The named sites, in the order they dived them. */
   sites: DiveSite[];
@@ -63,9 +68,10 @@ const SILFRA = 'iceland-germany-austria-croatia-bosnia-2013/diving-between-tecto
 export const DIVES: DivePlace[] = [
   {
     id: 'great-blue-hole', name: 'Great Blue Hole', country: 'BZ', when: ['2008', '2012-07-06'],
-    sites: [{ name: 'Great Blue Hole', ft: 135, on: '2012-07-06' }],
+    // 135 ft is the 2012 entry's figure; the 152 was on the 2008 visit.
+    sites: [{ name: 'Great Blue Hole', ft: 152, on: '2008', told: 'Andy, 2027-01-01' }],
     dives: 3,
-    note: 'Down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye. Andy had already been there in 2008.',
+    note: 'Andy went first, in 2008, and reached 152 ft. In 2012 they went together, to 135: down through a cold layer, past huge stalactites and on through a cave, with stops at 60 and 15 ft on the way back up. The narcosis reached Beth just past 90 ft and Andy at 132. Two more dives followed the same day, either side of lunch at Half Moon Caye.',
     quote: {
       text: "I grabbed Andy's hand which made me feel better but had to take it back so he could monitor his depth.",
       entry: 'guatemalabelize2012/narcing-out-at-135ft',
@@ -291,5 +297,15 @@ export const DIVES: DivePlace[] = [
       { src: `${IG}/manual-belize-2006-eagle-ray/1.jpg`, alt: 'An eagle ray gliding over a reef', caption: 'Eagle ray off the coast of Belize' },
     ],
     log: ['san-pedro-ambergris-caye-bz', 'san-pedro-ambergris-caye-bz-2'],
+  },
+  {
+    id: 'monterey', name: 'Monterey', country: 'US', when: [],
+    sites: [{ name: 'Monterey' }],
+    note: 'They have both dived here. Until Koh Phi Phi in 2011 it was the only place Beth had.',
+    quote: { text: 'Wish me luck tomorrow- first warm water scuba dive- it HAS to be better than Monterey right??!!', entry: 'china-2011/i-not-american' },
+    saw: [],
+    entries: ['china-2011/i-not-american'],
+    photos: [],
+    log: [],
   },
 ];

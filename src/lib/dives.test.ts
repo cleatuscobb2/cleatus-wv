@@ -20,9 +20,9 @@ test('every entry named exists, and every quote is in it word for word', () => {
   }
 });
 
-test('every recorded depth is a number written in one of its entries', () => {
+test('every recorded depth is a number written in one of its entries, or says who told it', () => {
   for (const p of DIVES) {
-    for (const s of p.sites.filter((x) => x.ft != null)) {
+    for (const s of p.sites.filter((x) => x.ft != null && !x.told)) {
       assert.ok(p.entries.some((e) => new RegExp(`\\b${s.ft}(?!\\d)`).test(entry(e).replace(/^---[\s\S]*?\n---/, ''))), `${p.id}: ${s.ft} ft isn't in an entry`);
     }
   }
@@ -35,11 +35,11 @@ test('the photos are all on the site', () => {
   }
 });
 
-test('the countries are the same ones the scuba stamp counts', () => {
+test('the countries are the ones the scuba stamp counts, and the United States, which the travel log never does', () => {
   const m = diveMetrics(log);
   const ours = new Set([...m.places, ...m.logged].map((p) => p.country));
-  assert.deepEqual([...ours].sort(), [...FLAGS.scuba].sort());
-  assert.equal(m.countries, FLAGS.scuba.length);
+  assert.deepEqual([...ours].sort(), [...FLAGS.scuba, 'US'].sort());
+  assert.equal(m.countries, FLAGS.scuba.length + 1);
   for (const c of ours) assert.ok(COUNTRY_NAMES[c], c);
 });
 
@@ -64,6 +64,7 @@ test('depths run deepest first, and the places follow them', () => {
   const m = diveMetrics(log);
   assert.deepEqual(m.depths.map((d) => d.ft), [...m.depths.map((d) => d.ft)].sort((a, b) => b - a));
   assert.equal(m.places[0].id, m.depths[0].place.id);
+  assert.deepEqual([m.depths[0].site, m.depths[0].ft, m.depths[0].m, m.depths[0].year], ['Great Blue Hole', 152, 46, '2008']);
   const first = m.places.findIndex((p) => !deepest(p));
   assert.ok(m.places.slice(first).every((p) => !deepest(p)), 'a logged depth comes after one that has none');
 });
@@ -82,4 +83,5 @@ test('whenText reads as a person would say it', () => {
   assert.equal(whenText(['2011-05-30', '2011-06-05']), 'May to June 2011');
   assert.equal(whenText(['2008-01', '2011-04-02', '2011-04-03']), 'January 2008 and April 2011');
   assert.equal(whenText(['2006-08']), 'August 2006');
+  assert.equal(whenText([]), '');
 });

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CONFLICT, LABEL, NO_HERO, changes, collapse, current, dayLine, daysBetween, photoKey, pickedHero, rewritten, savedNote, show,
-  startBoxes, startPick, unsavedLine,
+  CONFLICT, LABEL, NO_HERO, changes, collapse, current, dayLine, daysBetween, photoKey, pickedHero, reelLine, rewritten, savedNote, show,
+  startBoxes, startPick, toSend, unsavedLine,
 } from './trip-form.ts';
 import type { Boxes, PhotoGroup, State } from './trip-form.ts';
 import { daysBetween as serverDays, validateTripEdit } from '../trip-edit.ts';
@@ -15,7 +15,7 @@ const entries = [
 const saved: State = {
   title: 'Vietnam! Here we ngo!', shortTitle: 'Vietnam', dateStart: '2026-12-23', dateEnd: '2027-01-06',
   countries: ['VN', 'JP'], regions: ['Ha Noi', 'Sa Pa'], summary: 'North first, then we see.', summaryNeedsReview: false,
-  hero: '/photos/vietnam/day-1/lake.jpg', startHere: 'day-1-hanoi',
+  hero: '/photos/vietnam/day-1/lake.jpg', startHere: 'day-1-hanoi', reelPhotos: [],
 };
 const groups: PhotoGroup[] = [
   { slug: 'day-1-hanoi', title: 'Hanoi, at last', date: '2026-12-23', photos: [
@@ -55,10 +55,11 @@ test('the boxes are tidied the way the trip is kept', () => {
 });
 
 test('what the form sends is what the server accepts, field for field', () => {
-  const edit = current(untouched(), saved);
+  const edit = toSend(saved, current(untouched(), saved));
+  assert.equal('reelPhotos' in edit, false, 'nothing is said of pictures nobody changed');
   const ctx = { photos: groups.flatMap((g) => g.photos.map((p) => p.src)), entrySlugs: entries.map((e) => e.slug), currentHero: saved.hero };
   assert.deepEqual(validateTripEdit(edit, ctx), edit);
-  assert.deepEqual(Object.keys(edit), Object.keys(LABEL));
+  assert.deepEqual([...Object.keys(edit), 'reelPhotos'], Object.keys(LABEL));
 });
 
 test('a hero that cannot be shown is kept until another is chosen', () => {
@@ -183,4 +184,36 @@ test('the words after a save', () => {
   assert.equal(savedNote(true, null), 'Nothing needed saving.');
   assert.equal(savedNote(false, undefined), 'Nothing needed saving.');
   assert.match(CONFLICT, /^Nothing was saved: someone else changed this trip since the page loaded\./);
+});
+
+test('the pictures for the reel are sent only when they were changed, in the trip’s order', () => {
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((n) => `/photos/vietnam/day-1/${n}.jpg`);
+  const cur = current({ ...untouched(), reelPhotos: [a, c, d] }, saved);
+  const edit = toSend(saved, cur);
+  assert.deepEqual(edit.reelPhotos, [a, c, d]);
+  const ctx = { photos: [saved.hero!], entrySlugs: entries.map((e) => e.slug), reelMedia: [a, b, c, d] };
+  assert.deepEqual(validateTripEdit({ ...edit, reelPhotos: [d, a, c] }, ctx).reelPhotos, [a, c, d]);
+  assert.deepEqual(changes(saved, cur, names, entries), [{ k: 'reelPhotos', label: 'Pictures for the reel', from: '(none)', to: '3 pictures' }]);
+  // One out and another in leaves as many as there were: the review still says something happened.
+  const swapped = current({ ...untouched(), reelPhotos: [a, b, d] }, saved);
+  assert.deepEqual(changes(cur, swapped, names, entries).map((x) => [x.from, x.to]), [['3 pictures', '3 pictures, 1 of them new']]);
+});
+
+test('a trip with a reel starts from what is in it, and unticking them all changes nothing', () => {
+  const inReel = ['/photos/vietnam/day-1/a.jpg', '/photos/vietnam/day-1/b.jpg', '/photos/vietnam/day-1/c.jpg'];
+  const has = { ...saved, reelPhotos: inReel };
+  const boxes = { ...startBoxes(has, entries), hero: pickedHero(startPick(has.hero, groups), groups) };
+  assert.deepEqual(changes(has, current(boxes, has, inReel), names, entries), []);
+  assert.deepEqual(changes(has, current({ ...boxes, reelPhotos: [] }, has, inReel), names, entries), []);
+});
+
+test('the page says where the pictures for the reel stand', () => {
+  const say = (chosen: string[], inReel: string[] = [], isSaved = true) => reelLine({ chosen, inReel, saved: isSaved, least: 3, button: 'Review & publish' });
+  assert.match(say([]), /^None chosen yet, so the site picks/);
+  assert.match(say([], ['a', 'b', 'c']), /stays as it is/);
+  assert.equal(say(['a']), '1 picture chosen. A reel needs at least 3, so it isn’t used yet.');
+  assert.equal(say(['a', 'b']), '2 pictures chosen. A reel needs at least 3, so they aren’t used yet.');
+  assert.match(say(['a', 'b', 'c'], [], false), /^3 pictures chosen\. Press “Review & publish”/);
+  assert.match(say(['a', 'b', 'c']), /Open the trip reel/);
+  assert.equal(say(['c', 'a', 'b'], ['a', 'b', 'c']), 'The 3 pictures in the trip’s reel.');
 });

@@ -108,6 +108,9 @@ export async function tripFlights(store: ContentStore, trip: string): Promise<Fl
 /** The first shot (from 1) whose photo is off the site, 0 when there is none: a page doesn't show a reel that has one (src/lib/reel.ts). */
 export const goneShot = (shots: readonly { src: string }[], media: readonly ReelMedia[]): number => shots.findIndex((s) => !media.some((m) => m.src === s.src)) + 1;
 
+/** Which of the trip's pictures these are, each once and in the order it has them. */
+export const onesIn = (media: readonly ReelMedia[], srcs: readonly string[]): string[] => media.filter((m) => srcs.includes(m.src)).map((m) => m.src);
+
 async function postsOf(store: ContentStore): Promise<Post[]> {
   const path = 'src/content/instagram/posts.json';
   if (!(await under(store, 'src/content/instagram', '.json')).includes(path)) return [];

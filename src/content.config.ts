@@ -33,6 +33,8 @@ const trips = defineCollection({
     startHere: z.string().optional(),
     /** Set where a summary is still auto-derived and wants a human rewrite. */
     summaryNeedsReview: z.boolean().default(false),
+    /** Chosen in /admin/trips for the trip's next reel. They wait here until a reel is saved, which then holds its own. */
+    reelPhotos: z.array(z.string()).optional(),
     /** A person has edited this trip (via /admin/trips); gen-trips keeps their edits. */
     handEdited: z.boolean().default(false),
   }),

@@ -1,22 +1,29 @@
 /**
- * Every photo and video of the trip, by the entry it is in, to choose one from. Some trips have
- * two hundred and more, so it is built only when it is opened, a group that is off the screen
+ * Every photo and video of the trip, by the entry it is in: to choose one from (`Picker`), or to
+ * tick all the ones a reel is to be made of (`Ticks`). Some trips have two hundred and more, so it is built only when it is opened, a group that is off the screen
  * isn't laid out (reel.css), and a picture is fetched as it comes into view.
  */
 import { memo, useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { ReelMedia } from '../../reel.ts';
-import { Button, Dialog, Field, Select } from '../../ui/index.ts';
+import { LIMITS } from '../../reel.ts';
+import { Button, Dialog, Field, Select, Status, TextButton } from '../../ui/index.ts';
 import { Thumb } from '../editor/Thumb.tsx';
-import { dayWords, groupMedia } from './reel-form.ts';
+import { dayWords, groupMedia, tick, ticksLine } from './reel-form.ts';
 
 /** With this many entries it is a long way down: there is a list to jump by. */
 const LONG = 8;
 
-const Photos = memo(function Photos({ media, current, used, onPick }: {
+const NONE: ReadonlySet<string> = new Set<string>();
+
+const Photos = memo(function Photos({ media, pressed, used = NONE, full, onPick }: {
   media: readonly ReelMedia[];
-  current: string | null;
-  used: ReadonlySet<string>;
+  /** The ones chosen. */
+  pressed: ReadonlySet<string>;
+  /** The ones to mark as in the reel already. */
+  used?: ReadonlySet<string>;
+  /** There is no room for another: the ones that aren't chosen can't be. */
+  full?: boolean;
   onPick(m: ReelMedia): void;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -70,7 +77,8 @@ const Photos = memo(function Photos({ media, current, used, onPick }: {
             <div className="re-photos">
               {g.items.map((m, i) => (
                 <button
-                  key={`${i}:${m.src}`} type="button" className="re-photo" aria-pressed={m.src === current} onClick={() => onPick(m)}
+                  key={`${i}:${m.src}`} type="button" className="re-photo" aria-pressed={pressed.has(m.src)} onClick={() => onPick(m)}
+                  aria-disabled={full && !pressed.has(m.src) ? true : undefined}
                   aria-label={`${g.title}, ${m.video ? 'video' : 'photo'} ${i + 1} of ${g.items.length}${used.has(m.src) ? ', in the reel' : ''}`}
                 >
                   <Thumb src={m.src} />
@@ -96,9 +104,44 @@ export function Picker({ open, title, media, current, used, onPick, onClose }: {
   onPick(m: ReelMedia): void;
   onClose(): void;
 }) {
+  const pressed = useMemo(() => new Set(current ? [current] : []), [current]);
   return (
     <Dialog open={open} onClose={onClose} title={title} actions={<Button onClick={onClose}>Cancel</Button>}>
-      {open ? <div className="re-pick"><Photos media={media} current={current} used={used} onPick={onPick} /></div> : null}
+      {open ? <div className="re-pick"><Photos media={media} pressed={pressed} used={used} onPick={onPick} /></div> : null}
+    </Dialog>
+  );
+}
+
+/** Tick as many as a reel takes. The ticks are the page's own, kept as they are made, so closing it any way at all loses none. */
+export function Ticks({ open, media, chosen, most = LIMITS.shots.max, least = 0, note, onChange, onClose }: {
+  open: boolean;
+  media: readonly ReelMedia[];
+  /** The ones ticked, by their address. */
+  chosen: readonly string[];
+  most?: number;
+  /** With fewer than this, "Done" can't be pressed. */
+  least?: number;
+  /** Anything more to say of what is here. */
+  note?: string;
+  onChange(chosen: string[]): void;
+  /** `done` is false when it was closed some other way than with "Done". */
+  onClose(done: boolean): void;
+}) {
+  const pressed = useMemo(() => new Set(chosen), [chosen]);
+  return (
+    <Dialog
+      open={open} onClose={() => onClose(false)} title="Choose the pictures"
+      actions={<>
+        {chosen.length ? <TextButton onClick={() => onChange([])}>Untick all</TextButton> : null}
+        <Button variant="primary" disabled={chosen.length < least} onClick={() => onClose(true)}>Done</Button>
+      </>}
+    >
+      {open ? (
+        <div className="re-pick re-pick--many">
+          <div className="re-ticks"><Status>{ticksLine(chosen.length, most)}</Status>{note ? <p>{note}</p> : null}</div>
+          <Photos media={media} pressed={pressed} full={chosen.length >= most} onPick={(m) => onChange(tick(chosen, m.src, media, most))} />
+        </div>
+      ) : null}
     </Dialog>
   );
 }

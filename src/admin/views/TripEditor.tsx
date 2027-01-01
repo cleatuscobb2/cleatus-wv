@@ -1,6 +1,6 @@
 /**
- * /admin/trips/<id> — one trip's summary, names, dates, countries, "start here" and hero, the
- * hero picked from every photograph in the trip.
+ * /admin/trips/<id> — one trip's summary, names, dates, countries, "start here", hero, and the
+ * pictures for its reel: both picked from every photograph in the trip.
  *
  * Nothing is saved until the review is confirmed. The review lists exactly what will change,
  * and the whole edit is one commit. What the boxes add up to is worked out in trip-form.ts;
@@ -12,8 +12,11 @@ import {
   EditorFoot, GrammarAbout, GrammarButton, GrammarList, GrammarStatus, ReviewDialog, useGrammar, useKeptTyping, useLeaveWarning,
 } from './editor/index.ts';
 import type { Change } from './editor/index.ts';
+import { Thumb } from './editor/Thumb.tsx';
+import { LIMITS, type ReelMedia } from '../reel.ts';
+import { Ticks } from './reel/Picker.tsx';
 import {
-  CONFLICT, NO_HERO, changes, current, dayLine, photoKey, pickedHero, rewritten, savedNote, startBoxes, startPick, unsavedLine,
+  CONFLICT, NO_HERO, changes, current, dayLine, photoKey, pickedHero, reelLine, rewritten, savedNote, startBoxes, startPick, toSend, unsavedLine,
 } from './trip-form.ts';
 import type { Boxes, PhotoGroup, State } from './trip-form.ts';
 
@@ -47,6 +50,10 @@ export interface TripEditorProps {
   initial: State;
   /** The trip's entries, oldest first. */
   entries: TripEntry[];
+  /** Everything a reel of the trip can be made from; null when the site couldn't look just now. */
+  media: ReelMedia[] | null;
+  /** The pictures in the reel the trip has; empty when it has none. */
+  inReel: string[];
 }
 
 type Typed = Omit<Boxes, 'hero'>;
@@ -116,7 +123,7 @@ const HeroPicker = memo(function HeroPicker({ groups, pick, onPick }: {
 });
 
 export default function TripEditor({
-  hosted, claude, id, version: firstVersion, countries: allCountries, suspiciousDays, todo, initial, entries,
+  hosted, claude, id, version: firstVersion, countries: allCountries, suspiciousDays, todo, initial, entries, media, inReel,
 }: TripEditorProps) {
   const saveLabel = hosted ? 'Review & publish' : 'Review & save';
   const names = useMemo(() => Object.fromEntries(allCountries.map((c) => [c.code, c.name])), [allCountries]);
@@ -133,6 +140,7 @@ export default function TripEditor({
   const [pick, setPick] = useState(() => startPick(initial.hero, groups));
   const change = (part: Partial<Typed>) => setBoxes((b) => ({ ...b, ...part }));
 
+  const [choosing, setChoosing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const reviewOpen = useRef(false);
   /** What the review lists: worked out when it opens. */
@@ -177,10 +185,11 @@ export default function TripEditor({
       summary: summaryBox.current?.value ?? b.summary,
       needs: needsBox.current?.checked ?? b.needs,
       startHere: startHereBox.current?.value ?? b.startHere,
+      reelPhotos: b.reelPhotos,
     }));
   }, []);
 
-  const cur = current({ ...boxes, hero: pickedHero(pick, groups) }, orig);
+  const cur = current({ ...boxes, hero: pickedHero(pick, groups) }, orig, inReel);
   const diff = changes(orig, cur, names, entries);
   const unsaved = diff.length > 0;
   const days = dayLine(cur.dateStart, cur.dateEnd, suspiciousDays);
@@ -214,7 +223,7 @@ export default function TripEditor({
     setError('');
     try {
       const out = await adminPost<{ commit?: string | null; versions?: Record<string, string> }>(
-        '/api/admin/trip', { id, version: version.current, edit },
+        '/api/admin/trip', { id, version: version.current, edit: toSend(orig, edit) },
       );
       const next = out.versions?.[`src/content/trips/${id}.mdx`];
       if (next) version.current = next;
@@ -259,7 +268,30 @@ export default function TripEditor({
       ) : null}
 
       <Panel title="Trip reel" note="A short moving opener for the top of the trip’s page, made from its own photos and videos.">
-        <LinkButton href={`/admin/trips/${id}/reel`}>Open the trip reel</LinkButton>
+        {media && media.length < LIMITS.shots.min ? (
+          <p className="te-reel__line">
+            A reel needs at least {LIMITS.shots.min} photos or videos, and this trip has {media.length || 'none'}. Add some to one of its entries, or as pictures with this trip chosen.
+          </p>
+        ) : null}
+        {media && media.length >= LIMITS.shots.min ? (
+          <>
+            {boxes.reelPhotos.length ? (
+              <ul className="te-reel" aria-label="Chosen for the reel">
+                {boxes.reelPhotos.map((src) => <li key={src}><Thumb src={src} /></li>)}
+              </ul>
+            ) : null}
+            <p className="te-reel__line" role="status">
+              {reelLine({
+                chosen: boxes.reelPhotos, inReel, least: LIMITS.shots.min, button: saveLabel,
+                saved: JSON.stringify(cur.reelPhotos) === JSON.stringify(orig.reelPhotos),
+              })}
+            </p>
+          </>
+        ) : null}
+        <div className="ad-row">
+          {media && media.length >= LIMITS.shots.min ? <Button onClick={() => setChoosing(true)}>Choose the pictures</Button> : null}
+          <LinkButton href={`/admin/trips/${id}/reel`}>Open the trip reel</LinkButton>
+        </div>
       </Panel>
 
       {/* Nothing here is sent by the browser: a form so that a reload starts from the saved trip, not from old typing. */}
@@ -357,6 +389,12 @@ export default function TripEditor({
       <EditorFoot line={unsavedLine(diff.length)} note={note.bad ? <span className="ad-bad">{note.text}</span> : note.text}>
         <Button variant="primary" disabled={!unsaved} onClick={review}>{saveLabel}</Button>
       </EditorFoot>
+
+      <Ticks
+        open={choosing} media={media ?? []} chosen={boxes.reelPhotos}
+        note={entries.some((e) => e.draft && e.photos.length) ? 'Photos in a draft are here once it is published.' : undefined}
+        onChange={(reelPhotos) => change({ reelPhotos })} onClose={() => setChoosing(false)}
+      />
 
       <ReviewDialog
         open={reviewing}

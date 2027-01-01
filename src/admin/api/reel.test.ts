@@ -121,6 +121,18 @@ test('a reel goes in whole: its file, both stills and every part, in one commit'
   assert.equal(messages[0], 'New trip reel for Some: 3 shots, 7 seconds');
 });
 
+test('the pictures that waited for a reel have been used once it is saved, and a reel taken off leaves the trip alone', async () => {
+  const plain = texts[TRIP];
+  texts[TRIP] = plain.replace('countries:', `reelPhotos: ["${A}/01-a.jpg", "${A}/02-b.jpg"]\ncountries:`);
+  const saved = await ask(sent());
+  assert.equal(saved.status, 200);
+  assert.equal(trees.length, 1, 'one commit for both');
+  assert.equal(trees[0].find((f) => f.path === TRIP)?.content, plain);
+  texts[REEL] = trees[0].find((f) => f.path === REEL)!.content!;
+  await ask({ trip: 'some-trip', version: versionOf(texts[REEL]), remove: true });
+  assert.equal(trees[1].some((f) => f.path === TRIP), false);
+});
+
 test('a second save takes the next numbers and clears the old videos, and only those', async () => {
   const text = await saved();
   files.push('assets/video/reels/other-trip/01-tall.mp4.p01', `${VIDEOS}/01-notes.mp4.p01`, `${VIDEOS}/readme.txt`);

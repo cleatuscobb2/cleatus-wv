@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LIMITS, readPlan, reelSecs, timeline, type Flight, type ReelMedia, type ReelPlan } from '../../reel.ts';
 import {
-  SHOTS, addShot, changeShot, cropOf, dayWords, draftText, flownPart, footLine, groupMedia, grounded, moveShot, planKey, playable, problems, putBackShot, readDraft, readSaved, removeShot, reviewChanges,
-  same, settle, stillAt, suggest, swapShot, wholeSecs,
+  SHOTS, addShot, changeShot, cropOf, dayWords, draftText, flownPart, footLine, groupMedia, grounded, moveShot, pickedMedia, planKey, playable, problems, putBackShot, readDraft, readSaved, removeShot, repick, reviewChanges,
+  same, settle, stillAt, suggest, swapShot, tick, ticksLine, wholeSecs,
 } from './reel-form.ts';
 
 const TRIP = { title: 'Vietnam! Here we ngo!', hero: null };
@@ -438,4 +438,87 @@ test('a photo beside a flight is framed within what the flight shows of it', () 
     const screen = shape === 'tall' ? 816 / 1088 : 1280 / 720;
     assert.ok(Math.abs((seen.w * 1.5) / seen.h - screen) < 1e-6);
   }
+});
+
+/* ---- the pictures picked for it ---- */
+
+test('a reel of picked pictures has every one of them and no others, however many', () => {
+  const media = entries(Array.from({ length: 28 }, () => 7));
+  for (const n of [3, 4, 10, 14]) {
+    const mine = Array.from({ length: n }, (_, i) => media[i * 13 + 2].src);
+    const plan = suggest(media, { ...TRIP, hero: media[0].src }, [], [...mine].reverse());
+    assert.deepEqual(readPlan(plan, media), plan);
+    assert.deepEqual(problems(plan, media), []);
+    assert.deepEqual(plan.shots.map((s) => s.src), mine, 'in the order of the trip, whatever order they were ticked in');
+  }
+});
+
+test('with fewer picked than a reel takes, or ones that have gone, it is suggested as it always was', () => {
+  const media = entries([4, 4, 4, 4]);
+  const asEver = suggest(media, TRIP);
+  assert.ok(same(suggest(media, TRIP, [], []), asEver));
+  assert.ok(same(suggest(media, TRIP, [], [media[3].src, media[9].src]), asEver));
+  assert.ok(same(suggest(media, TRIP, [], [media[3].src, media[9].src, '/photos/t/gone.jpg']), asEver));
+  assert.deepEqual(pickedMedia(media, [media[3].src, media[9].src]), []);
+});
+
+test('a picked video opens the reel, and one that wasn’t picked doesn’t', () => {
+  const media = entries([3, 3, 3]);
+  media[4] = { ...media[4], video: '/video/t/entry-2/02-a.mp4' };
+  media[7] = { ...media[7], video: '/video/t/entry-3/02-a.mp4' };
+  assert.deepEqual(suggest(media, TRIP, [], [0, 2, 7].map((i) => media[i].src)).shots.map((s) => s.src), [7, 0, 2].map((i) => media[i].src));
+});
+
+test('a picked reel flies where it can, and never drops a picked photo to do it', () => {
+  const media = entries([5]);
+  const whole = { x: 0, y: 0, w: 1, h: 1 };
+  const flights: Flight[] = [{ video: '/video/flights/t/01.mp4', from: media[0].src, fromPart: whole, to: media[2].src, toPart: whole }];
+  const between = suggest(media, TRIP, flights, media.slice(0, 4).map((m) => m.src));
+  assert.deepEqual(between.shots.map((s) => s.src), media.slice(0, 4).map((m) => m.src));
+  assert.ok(between.shots.every((s) => s.join !== 'fly'));
+  const beside = suggest(media, TRIP, flights, [0, 2, 3].map((i) => media[i].src));
+  assert.deepEqual(beside.shots.map((s) => s.join === 'fly'), [false, true, false]);
+});
+
+test('picking again keeps what was done to the shots that stay, and puts the new ones where the trip has them', () => {
+  const media = entries([4, 4, 4]);
+  const at = (...i: number[]) => i.map((n) => media[n].src);
+  const was = changeShot(suggest(media, TRIP, [], at(0, 5, 6, 11)), 1, { words: 'Our words', focus: [0.1, 0.9], secs: 4 });
+  const now = repick(was, media, at(0, 2, 5, 11));
+  assert.deepEqual(now.shots.map((s) => s.src), at(0, 2, 5, 11));
+  assert.deepEqual(now.shots[2], was.shots[1]);
+  assert.deepEqual(now.shots[0], was.shots[0]);
+  assert.deepEqual(problems(now, media), []);
+  now.shots.forEach((s, i) => { if (i) assert.notEqual(s.join, now.shots[i - 1].join); });
+  // The same ones, or too few: nothing is touched.
+  assert.equal(repick(was, media, at(11, 6, 5, 0)), was);
+  assert.equal(repick(was, media, at(0, 5)), was);
+  // None of the old ones: a new start, under the same title and filter.
+  const fresh = repick({ ...was, title: 'Mine', look: 'camcorder' }, media, at(1, 2, 3));
+  assert.deepEqual([fresh.title, fresh.look, ...fresh.shots.map((s) => s.src)], ['Mine', 'camcorder', ...at(1, 2, 3)]);
+});
+
+test('a reel put in an order of its own keeps it when a picture is added, and its opening video stays first', () => {
+  const media = entries([4, 4, 4]);
+  media[8] = { ...media[8], video: '/video/t/entry-3/01-a.mp4' };
+  const at = (...i: number[]) => i.map((n) => media[n].src);
+  const was = suggest(media, TRIP, [], at(1, 5, 8, 9));
+  assert.deepEqual(was.shots.map((s) => s.src), at(8, 1, 5, 9));
+  assert.deepEqual(repick(was, media, at(0, 1, 5, 8, 9)).shots.map((s) => s.src), at(8, 0, 1, 5, 9));
+  const turned = moveShot(was, 3, 1);
+  assert.deepEqual(repick(turned, media, at(1, 5, 8, 9, 11)).shots.map((s) => s.src).filter((s) => s !== media[11].src), turned.shots.map((s) => s.src));
+});
+
+test('a tap ticks and unticks, in the trip’s order, and stops at the most a reel takes', () => {
+  const media = entries([10, 10]);
+  const src = media.map((m) => m.src);
+  assert.deepEqual(tick([src[5]], src[2], media), [src[2], src[5]]);
+  assert.deepEqual(tick([src[2], src[5]], src[2], media), [src[5]]);
+  const full = src.slice(0, LIMITS.shots.max);
+  assert.deepEqual(tick(full, src[19], media), full);
+  assert.equal(tick(full, src[0], media).length, LIMITS.shots.max - 1);
+  assert.match(ticksLine(0), /Choose 3 to 14/);
+  assert.match(ticksLine(2), /at least 3/);
+  assert.match(ticksLine(5), /room for 9 more/);
+  assert.match(ticksLine(14), /the most/);
 });

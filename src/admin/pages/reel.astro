@@ -10,6 +10,7 @@ import AdminLayout from '../AdminLayout.astro';
 import ReelEditor, { NoReel } from '../views/reel/ReelEditor.tsx';
 import '../views/editor/editor.css';
 import '../views/reel/reel.css';
+import '../views/reel/picker.css';
 import { getStore } from '../store/index.ts';
 import { guard, notFound, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -29,7 +30,7 @@ const id = Astro.params.trip ?? '';
 if (!/^[a-z0-9-]+$/.test(id)) return notFound();
 let meta;
 try { meta = readTrip((await store.read(`src/content/trips/${id}.mdx`)).text); } catch { return notFound(); }
-const trip = { id, title: meta.title, short: meta.shortTitle, hero: meta.hero };
+const trip = { id, title: meta.title, short: meta.shortTitle, hero: meta.hero, picked: meta.reelPhotos };
 const media = await tripMedia(store, id);
 const flights = await tripFlights(store, id);
 

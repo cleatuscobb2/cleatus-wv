@@ -235,14 +235,27 @@ function pick(items: readonly ReelMedia[], n: number, hero: string | null | unde
   return out.map((m) => (m === nearest ? items[star] : m));
 }
 
-/** The reel a trip starts with. With fewer than three photos it is too short to save: the page says so instead. */
-export function suggest(media: readonly ReelMedia[], trip: { title: string; hero?: string | null }, flights: readonly Flight[] = []): ReelPlan {
+/** Each photo once, where it first comes. */
+function onlyOnce(media: readonly ReelMedia[]): ReelMedia[] {
   const seen = new Set<string>();
-  const once = media.filter((m) => !seen.has(m.src) && seen.add(m.src));
+  return media.filter((m) => !seen.has(m.src) && seen.add(m.src));
+}
+
+/**
+ * The reel a trip starts with: of the pictures `picked` for it, every one of them, when there are
+ * enough for a reel; otherwise of ones taken from all over the trip. With fewer than three photos
+ * in the trip it is too short to save: the page says so instead.
+ */
+export function suggest(
+  media: readonly ReelMedia[], trip: { title: string; hero?: string | null }, flights: readonly Flight[] = [], picked: readonly string[] = [],
+): ReelPlan {
+  const mine = pickedMedia(media, picked);
+  const from = mine.length ? mine : onlyOnce(media);
   // Something moving catches the eye first.
-  const lead = once.find((m) => m.video);
-  const rest = once.filter((m) => m !== lead);
-  const chosen = [...(lead ? [lead] : []), ...withFlights(choose(rest, SHOTS - (lead ? 1 : 0), trip.hero), rest, flights, trip.hero)];
+  const lead = from.find((m) => m.video);
+  const rest = from.filter((m) => m !== lead);
+  // A flight is flown between two picked photos that come one after the other, and never costs the reel one of them.
+  const chosen = [...(lead ? [lead] : []), ...(mine.length ? rest : withFlights(choose(rest, SHOTS - (lead ? 1 : 0), trip.hero), rest, flights, trip.hero))];
   const shots = chosen.map((m, i) => shotOf(m, TURNS[i % TURNS.length], ENDS));
   shots.forEach((s, i) => { if (flightInto(shots[i - 1], s, flights)) s.join = 'fly'; });
   const plan = settle({ title: shorten(trip.title, LIMITS.title), look: FIRST_LOOK, shots }, flights);
@@ -252,6 +265,53 @@ export function suggest(media: readonly ReelMedia[], trip: { title: string; hero
     plan.shots.forEach((s, i) => { if (i && i < shots.length - 1) s.secs = Math.round(each * 10) / 10; });
   }
   return plan;
+}
+
+/* ---- the pictures picked for it ------------------------------------------------------------ */
+
+/** The pictures picked for a reel, in the order of the trip; none when there are too few to make one of. */
+export function pickedMedia(media: readonly ReelMedia[], picked: readonly string[]): ReelMedia[] {
+  const mine = new Set(picked);
+  const list = onlyOnce(media).filter((m) => mine.has(m.src)).sort(tripOrder(media)).slice(0, LIMITS.shots.max);
+  return list.length < LIMITS.shots.min ? [] : list;
+}
+
+/** The ticks after a tap on `src`, in the order `media` has them. With `most` of them already, another isn't taken. */
+export function tick(picked: readonly string[], src: string, media: readonly ReelMedia[], most: number = LIMITS.shots.max): string[] {
+  const mine = new Set(picked);
+  if (!mine.delete(src)) { if (mine.size >= most) return [...picked]; mine.add(src); }
+  return onlyOnce(media).filter((m) => mine.has(m.src)).map((m) => m.src);
+}
+
+/** What the picker says of how many there are. */
+export function ticksLine(n: number, most: number = LIMITS.shots.max): string {
+  const { min } = LIMITS.shots;
+  if (!n) return `None chosen yet. Choose ${min} to ${most}.`;
+  if (n < min) return `${n} chosen. A reel needs at least ${min}.`;
+  return n < most ? `${n} chosen. There is room for ${most - n} more.` : `${n} chosen, the most a reel takes. To add another, tap one of them to take it out.`;
+}
+
+/**
+ * The reel made of the pictures picked and no others. A shot whose picture stays keeps all that was
+ * done to it, and its place; a new one goes in where the trip has it, and what opens the reel stays
+ * the opening when it is a video. Nothing changes when they are the ones it has.
+ */
+export function repick(plan: ReelPlan, media: readonly ReelMedia[], picked: readonly string[]): ReelPlan {
+  const want = pickedMedia(media, picked);
+  if (!want.length) return plan;
+  const kept = plan.shots.filter((s) => want.some((m) => m.src === s.src));
+  if (!kept.length) return { ...suggest(media, plan, [], picked), title: plan.title, look: plan.look };
+  const added = want.filter((m) => !kept.some((s) => s.src === m.src));
+  if (!added.length && kept.length === plan.shots.length) return plan;
+  const order = tripOrder(media);
+  const shots = [...kept];
+  for (const m of added) {
+    let at = shots[0].video ? 1 : 0;
+    shots.forEach((s, i) => { const was = mediaOf(s, media); if (was && order(was, m) < 0) at = Math.max(at, i + 1); });
+    const beside = [shots[at - 1]?.join, shots[at]?.join];
+    shots.splice(at, 0, shotOf(m, TURNS.find((j) => !beside.includes(j)) ?? 'melt', at && at < shots.length ? 1.5 : ENDS));
+  }
+  return withShots(plan, shots);
 }
 
 /* ---- changing it --------------------------------------------------------------------------- */

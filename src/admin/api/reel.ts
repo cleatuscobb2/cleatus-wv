@@ -18,6 +18,9 @@
  *   409 { error: 'conflict', paths }  the reel has changed since it was loaded
  *   429                               too many saves
  *
+ * Pictures chosen for it on the trip's own page (`reelPhotos` in the trip's file) have then been
+ * used, and a save takes that line away in the same commit: from there on the reel says what is in it.
+ *
  * On a poor connection a save can land and its answer be lost, and the page then asks again. The
  * same save asked for twice is answered as done, with no second commit: `commit` is null.
  */
@@ -27,7 +30,7 @@ import { readPlan, reelSecs, SHAPES, type Flight, type Reel, type ReelFile, type
 import { cutStill, nextCut, reelPath, stillFolder, tripFlights, tripMedia, under, videoFolder } from '../reel-media.ts';
 import { readReceipt } from '../receipt.ts';
 import { showLocally } from '../show-videos.ts';
-import { readTrip } from '../trip-edit.ts';
+import { readTrip, reelPhotosUsed } from '../trip-edit.ts';
 import { MAX_FULL_BYTES, MAX_PARTS, videoPaths } from '../video-rules.ts';
 import { guard, json, userOf } from '../guard.ts';
 import { HOSTED } from '../mode.ts';
@@ -55,11 +58,15 @@ export const POST: APIRoute = async ({ request }) => {
   const path = reelPath(trip);
   let name: string;
   let current: Stored | null;
+  /** The trip's file without the pictures that were waiting for a reel, when there were any. */
+  let used: Edit[];
   try {
     // By the folder's list, so that GitHub being down for a moment isn't taken for a file that isn't there.
     const at = `src/content/trips/${trip}.mdx`;
     if (!(await under(store, 'src/content/trips', '.mdx')).includes(at)) return json({ error: 'not a trip' }, 404);
-    name = shortName((await store.read(at)).text) || trip;
+    const file = await store.read(at);
+    name = shortName(file.text) || trip;
+    used = withoutWaiting(at, file);
     current = await storedReel(store, trip);
   } catch { return json({ error: 'the site couldn’t look at this trip just now — try again' }, 500); }
 
@@ -120,7 +127,7 @@ export const POST: APIRoute = async ({ request }) => {
   const reel: Reel = { ...plan, tall: tall.file, wide: wide.file };
   if (changed) return isSame(current!.text, reel) ? done(current!) : conflict();
   return commit(
-    [{ path, text: `${JSON.stringify(reel, null, 2)}\n`, baseVersion: current?.version ?? null }, ...tall.edits, ...wide.edits, ...old],
+    [{ path, text: `${JSON.stringify(reel, null, 2)}\n`, baseVersion: current?.version ?? null }, ...tall.edits, ...wide.edits, ...old, ...used],
     `${current ? 'Edit the' : 'New'} trip reel for ${name}: ${plan.shots.length} shots, ${Math.round(reelSecs(plan))} seconds`,
     reel,
   );
@@ -154,6 +161,14 @@ function isSame(text: string, reel: Reel): boolean {
 /** What the save calls the trip in its message. One that can't be made out goes by its id. */
 function shortName(text: string): string {
   try { return readTrip(text).shortTitle; } catch { return ''; }
+}
+
+/** A trip's file that can't be made out is left as it is: it is no reason to refuse a reel. */
+function withoutWaiting(path: string, file: Stored): Edit[] {
+  try {
+    const text = reelPhotosUsed(file.text);
+    return text === file.text ? [] : [{ path, text, baseVersion: file.version }];
+  } catch { return []; }
 }
 
 interface Cut { file: ReelFile; edits: Edit[] }

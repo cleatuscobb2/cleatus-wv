@@ -9,6 +9,7 @@
  */
 import { COUNTRY_NAMES } from '../data/trip-meta.ts';
 import { jsonOr, line, list, replaceLine, splitFrontmatter } from './frontmatter.ts';
+import { LIMITS } from './reel.ts';
 
 export interface TripMetaRead {
   title: string;
@@ -22,6 +23,8 @@ export interface TripMetaRead {
   summaryNeedsReview: boolean;
   hero: string | null;
   startHere: string | null;
+  /** The pictures chosen for the trip's next reel; empty when none are waiting. */
+  reelPhotos: string[];
   days: number;
   entries: number;
   handEdited: boolean;
@@ -38,6 +41,8 @@ export interface TripEdit {
   summaryNeedsReview: boolean;
   hero: string | null;
   startHere: string | null;
+  /** Left out when they weren't changed: what the trip has then stays as it is. */
+  reelPhotos?: string[];
 }
 
 const str = (raw: string | null) => (raw == null || raw === 'null' ? null : raw.startsWith('"') ? jsonOr(raw, raw) : raw);
@@ -56,11 +61,14 @@ export function readTrip(text: string): TripMetaRead {
     summaryNeedsReview: line(head, 'summaryNeedsReview') !== 'false',
     hero: str(line(head, 'hero')),
     startHere: str(line(head, 'startHere')),
+    reelPhotos: srcs(jsonOr<unknown>(line(head, 'reelPhotos'), [])),
     days: Number(line(head, '  days')) || 0,
     entries: Number(line(head, '  entries')) || 0,
     handEdited: line(head, 'handEdited') === 'true',
   };
 }
+
+const srcs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -80,11 +88,12 @@ export const isShowableImage = (src: string) => /\.(jpe?g|png|gif|webp|avif)$/i.
 
 /**
  * Validate against the schema's rules and against this trip's own content:
- * the hero must be one of the trip's photographs, startHere one of its entries.
+ * the hero must be one of the trip's photographs, startHere one of its entries,
+ * and the pictures for the reel among what a reel of it can be made from (`reelMedia`, tripMedia's).
  */
 export function validateTripEdit(
   raw: unknown,
-  ctx: { photos: string[]; entrySlugs: string[]; currentHero?: string | null },
+  ctx: { photos: string[]; entrySlugs: string[]; currentHero?: string | null; reelMedia?: readonly string[] },
 ): TripEdit {
   const v = (raw ?? {}) as Record<string, unknown>;
 
@@ -113,6 +122,16 @@ export function validateTripEdit(
   const startHere = v.startHere == null || v.startHere === '' ? null : String(v.startHere);
   if (startHere && !ctx.entrySlugs.includes(startHere)) throw new Error('“start here” must be one of this trip’s entries');
 
+  let reelPhotos: string[] | undefined;
+  if (v.reelPhotos !== undefined) {
+    const chosen = new Set(srcs(v.reelPhotos));
+    if (!Array.isArray(v.reelPhotos) || chosen.size !== v.reelPhotos.length) throw new Error('the pictures for the reel didn’t arrive as they should — try again');
+    if (chosen.size > LIMITS.shots.max) throw new Error(`a reel takes at most ${LIMITS.shots.max} pictures`);
+    // In the trip's own order, whatever order they were ticked in.
+    reelPhotos = (ctx.reelMedia ?? []).filter((src) => chosen.has(src));
+    if (reelPhotos.length < chosen.size) throw new Error('a picture chosen for the reel isn’t among this trip’s any more — reload the page and choose again');
+  }
+
   return {
     title: oneLine(v.title, 120, 'the title'),
     shortTitle: oneLine(v.shortTitle, 40, 'the short title'),
@@ -124,6 +143,7 @@ export function validateTripEdit(
     summaryNeedsReview: v.summaryNeedsReview === true,
     hero,
     startHere,
+    ...(reelPhotos ? { reelPhotos } : {}),
   };
 }
 
@@ -142,9 +162,18 @@ export function applyTripEdit(text: string, e: TripEdit): string {
   h = replaceLine(h, '  days', String(daysBetween(e.dateStart, e.dateEnd)));
   h = replaceLine(h, '  countriesCount', String(e.countries.length));
   h = e.startHere ? upsertLine(h, 'startHere', JSON.stringify(e.startHere)) : h.replace(/\nstartHere:.*$/m, '');
+  if (e.reelPhotos) h = e.reelPhotos.length ? upsertLine(h, 'reelPhotos', list(e.reelPhotos)) : noReelPhotos(h);
   // Marks the trip as touched by a person, so gen-trips keeps these edits.
   h = upsertLine(h, 'handEdited', 'true');
   return h + rest;
+}
+
+const noReelPhotos = (head: string) => head.replace(/\nreelPhotos:.*$/m, '');
+
+/** The trip's file once its reel has been saved: the pictures that were waiting for one are in it. The same text when there were none. */
+export function reelPhotosUsed(text: string): string {
+  const { head, rest } = splitFrontmatter(text);
+  return noReelPhotos(head) + rest;
 }
 
 /** Replace a top-level line, or add it at the end of the frontmatter if absent. */

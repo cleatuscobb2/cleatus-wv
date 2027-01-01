@@ -112,8 +112,11 @@ export function Picker({ open, title, media, current, used, onPick, onClose }: {
   );
 }
 
-/** Tick as many as a reel takes. The ticks are the page's own, kept as they are made, so closing it any way at all loses none. */
-export function Ticks({ open, media, chosen, most = LIMITS.shots.max, least = 0, note, onChange, onClose }: {
+/**
+ * Tick as many as a reel takes. The ticks are the page's own, kept as they are made: where there is
+ * nothing to cancel (no `onCancel`), closing it any way at all loses none.
+ */
+export function Ticks({ open, media, chosen, most = LIMITS.shots.max, least = 0, note, onChange, onDone, onCancel }: {
   open: boolean;
   media: readonly ReelMedia[];
   /** The ones ticked, by their address. */
@@ -124,16 +127,18 @@ export function Ticks({ open, media, chosen, most = LIMITS.shots.max, least = 0,
   /** Anything more to say of what is here. */
   note?: string;
   onChange(chosen: string[]): void;
-  /** `done` is false when it was closed some other way than with "Done". */
-  onClose(done: boolean): void;
+  onDone(): void;
+  /** A way out that changes nothing: a button for it, and what Escape does. */
+  onCancel?(): void;
 }) {
   const pressed = useMemo(() => new Set(chosen), [chosen]);
   return (
     <Dialog
-      open={open} onClose={() => onClose(false)} title="Choose the pictures"
+      open={open} onClose={onCancel ?? onDone} title="Choose the pictures"
       actions={<>
         {chosen.length ? <TextButton onClick={() => onChange([])}>Untick all</TextButton> : null}
-        <Button variant="primary" disabled={chosen.length < least} onClick={() => onClose(true)}>Done</Button>
+        {onCancel ? <Button onClick={onCancel}>Cancel</Button> : null}
+        <Button variant="primary" disabled={chosen.length < least} onClick={onDone}>Done</Button>
       </>}
     >
       {open ? (

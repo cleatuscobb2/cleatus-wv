@@ -207,15 +207,25 @@ export class GitHubStore implements ContentStore {
         return dirs.get(dir)!.includes(path.slice(dir.length + 1));
       };
       const edits: Edit[] = [];
+      /** The commit the first file was checked at, and whether the tip has moved on since: reading another folder finds that out. */
+      let at: string | null = null;
+      let moved = false;
       for (const e of asked) {
         // A video file that has already gone needs no removing, and GitHub refuses a commit that tries.
         if (e.remove && e.baseVersion === null) { if (await there(e.path)) edits.push(e); continue; }
         edits.push(e);
         if (editKind(e) === 'upload') { if (await there(e.path)) stale.push(e.path); continue; }
         const cur = await this.read(e.path).catch(() => null);
+        moved ||= at !== null && this.head !== at;
+        at = this.head;
         if (e.baseVersion === null ? cur !== null : !cur || cur.version !== e.baseVersion) stale.push(e.path);
       }
       if (stale.length) throw new ConflictError(stale);
+      // The ones checked before it moved may not be the same any more, and this would be written over them.
+      if (moved) {
+        if (attempt < MAX_ATTEMPTS) continue;
+        throw new Error('the site kept changing while this was being saved — try again');
+      }
       if (!edits.length) throw new Error('nothing to write');
 
       const parent = this.head ?? ref.object.sha;

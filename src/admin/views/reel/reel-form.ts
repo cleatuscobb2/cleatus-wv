@@ -294,7 +294,8 @@ export function ticksLine(n: number, most: number = LIMITS.shots.max): string {
 /**
  * The reel made of the pictures picked and no others. A shot whose picture stays keeps all that was
  * done to it, and its place; a new one goes in where the trip has it, and what opens the reel stays
- * the opening when it is a video. Nothing changes when they are the ones it has.
+ * the opening when it is a video. Nothing changes when they are the ones it has. A photo that is in
+ * it twice stays so while there is room.
  */
 export function repick(plan: ReelPlan, media: readonly ReelMedia[], picked: readonly string[]): ReelPlan {
   const want = pickedMedia(media, picked);
@@ -304,7 +305,8 @@ export function repick(plan: ReelPlan, media: readonly ReelMedia[], picked: read
   const added = want.filter((m) => !kept.some((s) => s.src === m.src));
   if (!added.length && kept.length === plan.shots.length) return plan;
   const order = tripOrder(media);
-  const shots = [...kept];
+  let over = kept.length + added.length - LIMITS.shots.max;
+  const shots = kept.filter((s, i) => !(kept.findIndex((o) => o.src === s.src) < i && over-- > 0));
   for (const m of added) {
     let at = shots[0].video ? 1 : 0;
     shots.forEach((s, i) => { const was = mediaOf(s, media); if (was && order(was, m) < 0) at = Math.max(at, i + 1); });
@@ -471,8 +473,10 @@ export interface Draft {
   /** The version of the reel it was made from; null when there was none. */
   version: string | null;
   plan: ReelPlan;
+  /** The pictures that were waiting in the trip's file then, and whether the plan was made from them. */
+  picks?: { waiting: string[]; used: boolean };
 }
-export const draftText = (version: string | null, plan: ReelPlan) => JSON.stringify({ version, plan } satisfies Draft);
+export const draftText = (version: string | null, plan: ReelPlan, picks?: Draft['picks']) => JSON.stringify({ version, plan, picks } satisfies Draft);
 /** Read back as it was left: words half-typed, or a reel still too long, are no reason to lose it. */
 export function readDraft(text: string | null, flights: readonly Flight[] = []): Draft | null {
   let raw: unknown;
@@ -484,7 +488,8 @@ export function readDraft(text: string | null, flights: readonly Flight[] = []):
   // Everything else about each shot has to be what a shot has: asked of three of it, with no words, so that nothing else is in question.
   const fits = (s: object) => readSaved({ ...plan, title: '', shots: Array(LIMITS.shots.min).fill({ ...s, words: '', small: '' }) });
   if (!plan.shots.every(fits)) return null;
-  return { version, plan: settle(plan as unknown as ReelPlan, flights) };
+  const picks = isObject(raw.picks) && Array.isArray(raw.picks.waiting) ? { waiting: raw.picks.waiting.map(String), used: raw.picks.used === true } : undefined;
+  return { version, plan: settle(plan as unknown as ReelPlan, flights), ...(picks ? { picks } : {}) };
 }
 
 /* ---- playing it ---------------------------------------------------------------------------- */

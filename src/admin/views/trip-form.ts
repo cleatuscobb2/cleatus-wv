@@ -15,7 +15,7 @@ export interface State {
   summaryNeedsReview: boolean;
   hero: string | null;
   startHere: string | null;
-  /** The pictures for its reel: the ones chosen for the next, or else the ones in the reel it has. */
+  /** The pictures waiting for its next reel. None are when the ones ticked are the ones in the reel it has. */
   reelPhotos: string[];
 }
 
@@ -36,6 +36,7 @@ export interface Boxes {
   hero: string | null;
   /** The chosen entry's slug; `''` for "(none)". */
   startHere: string;
+  /** The pictures ticked for the reel. */
   reelPhotos: readonly string[];
 }
 
@@ -51,7 +52,7 @@ export const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
 /**
  * What the boxes add up to. With no radio chosen the hero is one that can't be picked (a HEIC,
  * say): it is kept as saved. "No hero" is a separate choice, made on purpose.
- * With no picture ticked a trip that has a reel (`inReel`) keeps to what is in that.
+ * `inReel` is the pictures in the reel the trip has.
  */
 export function current(b: Boxes, saved: Pick<State, 'hero'>, inReel: readonly string[] = []): State {
   return {
@@ -65,12 +66,16 @@ export function current(b: Boxes, saved: Pick<State, 'hero'>, inReel: readonly s
     summaryNeedsReview: b.needs,
     hero: b.hero === null ? saved.hero : b.hero || null,
     startHere: b.startHere || null,
-    reelPhotos: [...(b.reelPhotos.length ? b.reelPhotos : inReel)],
+    reelPhotos: waiting(b.reelPhotos, inReel),
   };
 }
 
-/** The boxes as the page first draws them, hero aside (see `startPick`). */
-export function startBoxes(saved: State, entries: readonly EntryName[]): Omit<Boxes, 'hero'> {
+const sameOnes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((src) => b.includes(src));
+/** Of the pictures chosen, the ones that wait for a reel to be made: none, when it is the reel there is. */
+export const waiting = (chosen: readonly string[], inReel: readonly string[]): string[] => (sameOnes(chosen, inReel) ? [] : [...chosen]);
+
+/** The boxes as the page first draws them, hero aside (see `startPick`). With no pictures waiting, the ones in its reel are ticked. */
+export function startBoxes(saved: State, entries: readonly EntryName[], inReel: readonly string[] = []): Omit<Boxes, 'hero'> {
   return {
     title: saved.title,
     shortTitle: saved.shortTitle,
@@ -82,7 +87,7 @@ export function startBoxes(saved: State, entries: readonly EntryName[]): Omit<Bo
     needs: saved.summaryNeedsReview,
     // An entry that has since gone can't be shown in the list: the list says "(none)", and so does this.
     startHere: saved.startHere !== null && entries.some((e) => e.slug === saved.startHere) ? saved.startHere : '',
-    reelPhotos: saved.reelPhotos,
+    reelPhotos: saved.reelPhotos.length ? saved.reelPhotos : inReel,
   };
 }
 
@@ -143,13 +148,13 @@ export const LABEL: Record<keyof State, string> = {
 const pictures = (n: number) => `${n} ${n === 1 ? 'picture' : 'pictures'}`;
 
 /** One field's value in the review's words. */
-export function show(k: keyof State, v: unknown, names: Readonly<Record<string, string>>, entries: readonly EntryName[]): string {
+export function show(k: keyof State, v: unknown, names: Readonly<Record<string, string>>, entries: readonly EntryName[], inReel: readonly string[] = []): string {
   if (v == null || v === '') return '(none)';
   if (k === 'countries') return (v as string[]).map((c) => names[c] ?? c).join(', ');
   if (k === 'regions') return (v as string[]).join(', ') || '(none)';
   if (k === 'summaryNeedsReview') return v ? 'still a placeholder' : 'written';
   if (k === 'hero') return String(v).split('/').slice(-2).join('/');
-  if (k === 'reelPhotos') return (v as string[]).length ? pictures((v as string[]).length) : '(none)';
+  if (k === 'reelPhotos') return (v as string[]).length ? pictures((v as string[]).length) : inReel.length ? `the ${inReel.length} in its reel` : '(none)';
   if (k === 'startHere') return entries.find((e) => e.slug === v)?.title ?? String(v);
   return String(v);
 }
@@ -157,19 +162,20 @@ export function show(k: keyof State, v: unknown, names: Readonly<Record<string, 
 export interface FieldChange { k: keyof State; label: string; from: string; to: string }
 
 /** Every field that differs from what is saved, in the form's order. */
-export function changes(orig: State, cur: State, names: Readonly<Record<string, string>>, entries: readonly EntryName[]): FieldChange[] {
+export function changes(orig: State, cur: State, names: Readonly<Record<string, string>>, entries: readonly EntryName[], inReel: readonly string[] = []): FieldChange[] {
   return (Object.keys(LABEL) as (keyof State)[])
     .filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(orig[k]))
-    .map((k) => ({ k, label: LABEL[k], from: show(k, orig[k], names, entries), to: show(k, cur[k], names, entries) + (k === 'reelPhotos' ? fresh(orig, cur) : '') }));
+    .map((k) => ({ k, label: LABEL[k], from: show(k, orig[k], names, entries, inReel), to: show(k, cur[k], names, entries, inReel) + (k === 'reelPhotos' ? fresh(orig, cur, inReel) : '') }));
 }
 
 /** How many of the pictures weren't there before: as many can go as come, and the count alone wouldn't say so. */
-function fresh(orig: State, cur: State): string {
-  const n = cur.reelPhotos.filter((src) => !orig.reelPhotos.includes(src)).length;
-  return n && orig.reelPhotos.length ? `, ${n} of them new` : '';
+function fresh(orig: State, cur: State, inReel: readonly string[]): string {
+  const before = orig.reelPhotos.length ? orig.reelPhotos : inReel;
+  const n = cur.reelPhotos.filter((src) => !before.includes(src)).length;
+  return n && before.length ? `, ${n} of them new` : '';
 }
 
-/** What is sent to be saved. The pictures for the reel go only when they were changed: the ones a reel already has aren't waiting for one. */
+/** What is sent to be saved. The pictures for the reel go only when they were changed, so that a save about something else leaves them alone. */
 export function toSend(orig: State, cur: State): Omit<State, 'reelPhotos'> & Partial<Pick<State, 'reelPhotos'>> {
   if (JSON.stringify(orig.reelPhotos) !== JSON.stringify(cur.reelPhotos)) return cur;
   const { reelPhotos: _, ...rest } = cur;
@@ -190,8 +196,8 @@ export function reelLine({ chosen, inReel, saved, least, button }: {
 }): string {
   const n = chosen.length;
   if (!n) return inReel.length ? 'None chosen, so the reel stays as it is.' : 'None chosen yet, so the site picks them for you when you open the trip reel.';
+  if (sameOnes(chosen, inReel)) return `The ${pictures(n)} in the trip’s reel.`;
   if (n < least) return `${pictures(n)} chosen. A reel needs at least ${least}, so ${n === 1 ? 'it isn’t' : 'they aren’t'} used yet.`;
-  if (n === inReel.length && chosen.every((src) => inReel.includes(src))) return `The ${pictures(n)} in the trip’s reel.`;
   return saved
     ? `${pictures(n)} chosen. Open the trip reel to see them move, and to put it on the trip’s page.`
     : `${pictures(n)} chosen. Press “${button}” below to keep them, then open the trip reel.`;

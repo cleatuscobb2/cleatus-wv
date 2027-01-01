@@ -23,6 +23,7 @@ import { claudeConfigured } from '../grammar-claude.ts';
 import { isShowableImage } from '../trip-edit.ts';
 import { goneShot, onesIn, reelPath, tripMedia, under } from '../reel-media.ts';
 import type { ReelMedia } from '../reel.ts';
+import { waiting } from '../views/trip-form.ts';
 import { COUNTRY_NAMES } from '../../data/trip-meta.ts';
 import { fmtDay } from '../entries-list.ts';
 
@@ -53,8 +54,8 @@ try {
     inReel = onesIn(media, shots.map((s) => s.src));
   }
 } catch { /* the reel's own page says what is wrong with it */ }
-/** The ones chosen for its next reel, or else the ones it is made of. One that has left the trip since is left out. */
-const waiting = media ? onesIn(media, trip.meta.reelPhotos) : trip.meta.reelPhotos;
+/** The ones chosen for its next reel. One that has left the trip since is left out. */
+const reelPhotos = waiting(media ? onesIn(media, trip.meta.reelPhotos) : trip.meta.reelPhotos, inReel);
 
 const m = trip.meta;
 // Sorted here, once: the page's script must list them in the same order the server drew.
@@ -77,7 +78,7 @@ const countries = Object.entries(COUNTRY_NAMES)
       title: m.title, shortTitle: m.shortTitle, dateStart: m.dateStart, dateEnd: m.dateEnd,
       countries: m.countries, regions: m.regions, summary: m.summary,
       summaryNeedsReview: m.summaryNeedsReview, hero: m.hero, startHere: m.startHere,
-      reelPhotos: waiting.length ? waiting : inReel,
+      reelPhotos,
     }}
     media={media}
     inReel={inReel}

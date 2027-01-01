@@ -136,7 +136,7 @@ export default function TripEditor({
   const [orig, setOrig] = useState(initial);
   /** The file's version. A save here moves it on from the one the page came with. */
   const version = useRef(firstVersion);
-  const [boxes, setBoxes] = useState<Typed>(() => startBoxes(initial, entries));
+  const [boxes, setBoxes] = useState<Typed>(() => startBoxes(initial, entries, inReel));
   const [pick, setPick] = useState(() => startPick(initial.hero, groups));
   const change = (part: Partial<Typed>) => setBoxes((b) => ({ ...b, ...part }));
 
@@ -190,7 +190,9 @@ export default function TripEditor({
   }, []);
 
   const cur = current({ ...boxes, hero: pickedHero(pick, groups) }, orig, inReel);
-  const diff = changes(orig, cur, names, entries);
+  const diff = changes(orig, cur, names, entries, inReel);
+  /** Nothing about the pictures for the reel is waiting to be saved. */
+  const ticksSaved = JSON.stringify(cur.reelPhotos) === JSON.stringify(orig.reelPhotos);
   const unsaved = diff.length > 0;
   const days = dayLine(cur.dateStart, cur.dateEnd, suspiciousDays);
 
@@ -281,16 +283,14 @@ export default function TripEditor({
               </ul>
             ) : null}
             <p className="te-reel__line" role="status">
-              {reelLine({
-                chosen: boxes.reelPhotos, inReel, least: LIMITS.shots.min, button: saveLabel,
-                saved: JSON.stringify(cur.reelPhotos) === JSON.stringify(orig.reelPhotos),
-              })}
+              {reelLine({ chosen: boxes.reelPhotos, inReel, least: LIMITS.shots.min, button: saveLabel, saved: ticksSaved })}
             </p>
           </>
         ) : null}
         <div className="ad-row">
           {media && media.length >= LIMITS.shots.min ? <Button onClick={() => setChoosing(true)}>Choose the pictures</Button> : null}
-          <LinkButton href={`/admin/trips/${id}/reel`}>Open the trip reel</LinkButton>
+          {/* Not while ticks are unsaved: the reel would open without them, and an iPhone leaves a page without asking. */}
+          {ticksSaved ? <LinkButton href={`/admin/trips/${id}/reel`}>Open the trip reel</LinkButton> : <Button disabled>Open the trip reel</Button>}
         </div>
       </Panel>
 
@@ -393,7 +393,7 @@ export default function TripEditor({
       <Ticks
         open={choosing} media={media ?? []} chosen={boxes.reelPhotos}
         note={entries.some((e) => e.draft && e.photos.length) ? 'Photos in a draft are here once it is published.' : undefined}
-        onChange={(reelPhotos) => change({ reelPhotos })} onClose={() => setChoosing(false)}
+        onChange={(reelPhotos) => change({ reelPhotos })} onDone={() => setChoosing(false)}
       />
 
       <ReviewDialog

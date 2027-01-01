@@ -80,8 +80,12 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   const base = useRef(firstVersion);
   /** The reel the page opened with: until it is changed there is nothing to lose. */
   const first = useRef<ReelPlan | null>(null);
-  /** Pictures were chosen for it on the trip's page, enough for a reel, and not the ones it has: it opens made of those. */
-  const [fromPicked] = useState(() => pickedMedia(media, trip.picked).length > 0 && (!saved || repick(saved, media, trip.picked) !== saved));
+  /** Pictures were chosen for it on the trip's page, and enough for a reel. */
+  const [enough] = useState(() => pickedMedia(media, trip.picked).length > 0);
+  /** And they aren't the ones it has: it opens made of those. */
+  const [fromPicked] = useState(() => enough && (!saved || repick(saved, media, trip.picked) !== saved));
+  /** The plan being worked on was begun from them, so they have been used once it is published. */
+  const usesPicked = useRef(enough);
   first.current ??= saved ? settle(fromPicked ? repick(saved, media, trip.picked) : saved, flights) : suggest(media, trip, flights, trip.picked);
   const [plan, setPlan] = useState<ReelPlan>(first.current);
   const [picked, setPicked] = useState<number | null>(null);
@@ -97,7 +101,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   /** The ticks, while all the pictures are being chosen at once. */
   const [ticks, setTicks] = useState<string[] | null>(null);
   const [said, setSaid] = useState<{ text: string; removed?: boolean }>(() => ({
-    text: saved && !fromPicked && !same(saved, first.current!) ? 'The flights this reel was made with have changed since. Saving it makes it again with the ones there are now.' : '',
+    text: !saved ? '' : fromPicked ? grounded(settle(saved, flights), first.current!) : !same(saved, first.current!) ? 'The flights this reel was made with have changed since. Saving it makes it again with the ones there are now.' : '',
   }));
   /** The shots taken out, the last of them last: each can be put back, whatever is done in between. */
   const [out, setOut] = useState<Taken[]>([]);
@@ -105,7 +109,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   /** What was put by before the page went away has been brought back, and what the reel on the site has done since. */
   const [restored, setRestored] = useState<'same' | 'newer' | null>(null);
   /** What "Start again" took away, for as long as nothing has been done since. */
-  const [dropped, setDropped] = useState<{ plan: ReelPlan; base: string | null; restored: 'same' | 'newer' } | null>(null);
+  const [dropped, setDropped] = useState<{ plan: ReelPlan; base: string | null; restored: 'same' | 'newer'; used: boolean } | null>(null);
   /** The photos the preview couldn't get. One just added to the trip is among them until the site has been built with it. */
   const [missing, setMissing] = useState<ReadonlySet<string>>(new Set<string>());
   /** The shapes it has been looked at in. */
@@ -146,16 +150,22 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     let from: ReelPlan = typed != null && typed !== first.current!.title ? { ...first.current!, title: typed } : first.current!;
     const draft = readDraft(drafts.read(), flights);
     if (draft && !same(draft.plan, first.current!)) {
-      from = readBack.current = draft.plan;
-      base.current = draft.version;
-      setRestored(draft.version === firstVersion ? 'same' : 'newer');
+      const was = { plan: draft.plan, base: draft.version, restored: draft.version === firstVersion ? 'same' as const : 'newer' as const, used: !!draft.picks?.used };
+      // Pictures chosen since it was put by are what they came for: it opens with those, and what was put by is there to be brought back.
+      if (fromPicked && JSON.stringify(draft.picks?.waiting ?? []) !== JSON.stringify(trip.picked)) setDropped(was);
+      else {
+        from = readBack.current = was.plan;
+        base.current = was.base;
+        usesPicked.current = was.used;
+        setRestored(was.restored);
+      }
     }
     if (from !== first.current) setPlan(from);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setRun(null);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as the page arrives
 
   // Where nothing can be kept, only the question on leaving stands between them and a lost change.
-  const putBy = useCallback((p: ReelPlan): boolean => drafts.put(draftText(base.current, p)), [drafts]);
+  const putBy = useCallback((p: ReelPlan): boolean => drafts.put(draftText(base.current, p, { waiting: trip.picked, used: usesPicked.current })), [drafts, trip.picked]);
   const forget = useCallback(() => drafts.forget(), [drafts]);
   const opened = useRef(true);
   useEffect(() => {
@@ -291,10 +301,10 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
     if (run) { setAt(now.current); setRun(null); }
     setTicks(plan.shots.flatMap((s) => (mediaOf(s, media) ? [s.src] : [])));
   }
-  function chosenAll(done: boolean) {
+  function chosenAll() {
     const mine = ticks;
     setTicks(null);
-    if (!done || !mine) return;
+    if (!mine) return;
     const next = settle(repick(plan, media, mine), flights);
     if (next === plan) return;
     const gone = plan.shots.flatMap((shot, i) => (next.shots.some((s) => s.src === shot.src) ? [] : [{ shot, at: i, next: plan.shots[i + 1] }]));
@@ -307,8 +317,9 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   }
 
   function startAgain() {
-    setDropped({ plan, base: base.current, restored: restored ?? 'same' });
+    setDropped({ plan, base: base.current, restored: restored ?? 'same', used: usesPicked.current });
     base.current = version.current;
+    usesPicked.current = enough;
     setRestored(null);
     setPicked(null);
     setSaid({ text: '' });
@@ -318,6 +329,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
   }
   function bringBack(was: NonNullable<typeof dropped>) {
     base.current = was.base;
+    usesPicked.current = was.used;
     setRestored(was.restored);
     setDropped(null);
     setPicked(null);
@@ -351,7 +363,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
       const [{ makeCut, ReelError }, { sendCut }] = await Promise.all([import('./make.ts'), import('./send.ts')])
         .catch(() => { throw new Error('couldn’t load what makes the reel (check the connection, then try again)'); });
       const out = await publish(
-        { trip: trip.id, version: version.current, plan }, kept.current.kept,
+        { trip: trip.id, version: version.current, plan, ...(usesPicked.current ? { picked: trip.picked } : {}) }, kept.current.kept,
         {
           make: (p, s, onProgress, signal) => makeCut(p, s, onProgress, signal).catch((e) => {
             if (signal.aborted || e instanceof ReelError) throw e;
@@ -366,6 +378,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
       );
       version.current = out.versions?.[`src/content/reels/${trip.id}.json`] ?? version.current;
       base.current = version.current;
+      usesPicked.current = false;
       kept.current = { key: '', kept: nothingKept() };
       setOrig(plan);
       forget();
@@ -523,7 +536,7 @@ export default function ReelEditor({ hosted, trip, media, flights, saved, versio
           open={!!choosing} title={choosing?.for === 'new' ? 'Add a shot' : 'Choose another photo'} media={media} used={used}
           current={choosing && choosing.for !== 'new' ? plan.shots[choosing.for]?.src ?? null : null} onPick={take} onClose={() => setChoosing(null)}
         />
-        <Ticks open={!!ticks} media={media} chosen={ticks ?? []} most={room} least={LIMITS.shots.min} onChange={setTicks} onClose={chosenAll} />
+        <Ticks open={!!ticks} media={media} chosen={ticks ?? []} most={room} least={LIMITS.shots.min} onChange={setTicks} onDone={chosenAll} onCancel={() => setTicks(null)} />
         <Saving
           phase={phase} hosted={hosted} facts={`${plan.shots.length} shots, ${wholeSecs(plan)} seconds, ${lookLabel(plan.look)}`} changes={orig ? reviewChanges(orig, plan) : null}
           unseen={!looked.has('wide')} onLook={() => { setPhase({ at: 'closed' }); look('wide'); playAll(); }}

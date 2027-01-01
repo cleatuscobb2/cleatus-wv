@@ -1,7 +1,7 @@
 /**
  * POST /api/admin/reel — save a trip's reel, or take it off, as one commit.
  *
- *   save    { trip, version, plan, tall, wide }  → { commit, versions, reel }
+ *   save    { trip, version, plan, tall, wide, picked? }  → { commit, versions, reel }
  *   remove  { trip, version, remove: true }      → { commit, versions, reel: null }
  *
  * `version` is the reel's file as the page loaded it, null when the trip had none. `tall` and
@@ -18,8 +18,9 @@
  *   409 { error: 'conflict', paths }  the reel has changed since it was loaded
  *   429                               too many saves
  *
- * Pictures chosen for it on the trip's own page (`reelPhotos` in the trip's file) have then been
- * used, and a save takes that line away in the same commit: from there on the reel says what is in it.
+ * `picked` is the pictures chosen for it on the trip's own page (`reelPhotos` in the trip's file),
+ * sent when this reel was made from them. They have then been used, and the save takes that line away
+ * in the same commit: from there on the reel says what is in it. Others chosen since are left to wait.
  *
  * On a poor connection a save can land and its answer be lost, and the page then asks again. The
  * same save asked for twice is answered as done, with no second commit: `commit` is null.
@@ -58,15 +59,15 @@ export const POST: APIRoute = async ({ request }) => {
   const path = reelPath(trip);
   let name: string;
   let current: Stored | null;
-  /** The trip's file without the pictures that were waiting for a reel, when there were any. */
+  const at = `src/content/trips/${trip}.mdx`;
+  /** The trip's file without the pictures this reel was made from, when they are still waiting there. */
   let used: Edit[];
   try {
     // By the folder's list, so that GitHub being down for a moment isn't taken for a file that isn't there.
-    const at = `src/content/trips/${trip}.mdx`;
     if (!(await under(store, 'src/content/trips', '.mdx')).includes(at)) return json({ error: 'not a trip' }, 404);
     const file = await store.read(at);
     name = shortName(file.text) || trip;
-    used = withoutWaiting(at, file);
+    used = withoutWaiting(at, file, input.picked);
     current = await storedReel(store, trip);
   } catch { return json({ error: 'the site couldn’t look at this trip just now — try again' }, 500); }
 
@@ -84,13 +85,18 @@ export const POST: APIRoute = async ({ request }) => {
   const done = (was: Stored) => json({ commit: null, versions: { [path]: was.version }, reel: JSON.parse(was.text) });
 
   /** The reel's file and everything it names go in one commit, so it can never name a file that isn't there. */
-  const commit = async (edits: Edit[], message: string, reel: Reel | null) => {
+  const commit = async (edits: Edit[], message: string, reel: Reel | null, waiting: Edit[] = [], tries = 1): Promise<Response> => {
     try {
-      const saved = await store.write(edits, message, user?.author);
+      const saved = await store.write([...edits, ...waiting], message, user?.author);
       await showLocally();
       return json({ ...saved, reel });
     } catch (e) {
       if (!(e instanceof ConflictError)) return json({ error: (e as Error).message }, 500);
+      // Only the trip's own file has changed: no reason to refuse its reel. It is looked at again, and the second time left alone.
+      if (waiting.length && e.paths.every((p) => p === at)) {
+        const again = tries > 1 ? [] : await getStore().read(at).then((file) => withoutWaiting(at, file, input.picked), () => []);
+        return commit(edits, message, reel, again, tries + 1);
+      }
       // The first asking may have landed while this one was on its way. A store keeps what it has read, so a new one looks.
       const now = await storedReel(getStore(), trip).catch(() => null);
       return reel && now && isSame(now.text, reel) ? done(now) : conflict(e.paths);
@@ -127,9 +133,9 @@ export const POST: APIRoute = async ({ request }) => {
   const reel: Reel = { ...plan, tall: tall.file, wide: wide.file };
   if (changed) return isSame(current!.text, reel) ? done(current!) : conflict();
   return commit(
-    [{ path, text: `${JSON.stringify(reel, null, 2)}\n`, baseVersion: current?.version ?? null }, ...tall.edits, ...wide.edits, ...old, ...used],
+    [{ path, text: `${JSON.stringify(reel, null, 2)}\n`, baseVersion: current?.version ?? null }, ...tall.edits, ...wide.edits, ...old],
     `${current ? 'Edit the' : 'New'} trip reel for ${name}: ${plan.shots.length} shots, ${Math.round(reelSecs(plan))} seconds`,
-    reel,
+    reel, used,
   );
 };
 
@@ -163,9 +169,13 @@ function shortName(text: string): string {
   try { return readTrip(text).shortTitle; } catch { return ''; }
 }
 
-/** A trip's file that can't be made out is left as it is: it is no reason to refuse a reel. */
-function withoutWaiting(path: string, file: Stored): Edit[] {
+/**
+ * The trip's file without the pictures waiting for a reel, when they are the very ones this reel was
+ * made from. A file that can't be made out is left as it is: it is no reason to refuse a reel.
+ */
+function withoutWaiting(path: string, file: Stored, picked: unknown): Edit[] {
   try {
+    if (!Array.isArray(picked) || JSON.stringify(readTrip(file.text).reelPhotos) !== JSON.stringify(picked)) return [];
     const text = reelPhotosUsed(file.text);
     return text === file.text ? [] : [{ path, text, baseVersion: file.version }];
   } catch { return []; }

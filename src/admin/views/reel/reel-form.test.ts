@@ -224,6 +224,10 @@ test('a draft comes back as it was left, half-typed or too long and all, and a b
   const half = { ...plan, title: ' a <', shots: plan.shots.map((s) => ({ ...s, secs: 6 })) };
   assert.deepEqual(readDraft(draftText('v1', half)), { version: 'v1', plan: half });
   assert.deepEqual(readDraft(draftText(null, plan)), { version: null, plan });
+  // What was waiting in the trip's file then comes back with it, and one from before that was kept is still a draft.
+  const picks = { waiting: ['/photos/t/a/1.jpg'], used: true };
+  assert.deepEqual(readDraft(draftText('v1', plan, picks)), { version: 'v1', plan, picks });
+  assert.deepEqual(readDraft(JSON.stringify({ version: 'v1', plan, picks: 'x' })), { version: 'v1', plan });
   for (const bad of [null, '', '{', '{}', '{"version":1,"plan":{}}', JSON.stringify({ version: 'v', plan: { ...plan, shots: [{ src: 1 }] } })]) assert.equal(readDraft(bad), null);
 });
 
@@ -507,6 +511,16 @@ test('a reel put in an order of its own keeps it when a picture is added, and it
   assert.deepEqual(repick(was, media, at(0, 1, 5, 8, 9)).shots.map((s) => s.src), at(8, 0, 1, 5, 9));
   const turned = moveShot(was, 3, 1);
   assert.deepEqual(repick(turned, media, at(1, 5, 8, 9, 11)).shots.map((s) => s.src).filter((s) => s !== media[11].src), turned.shots.map((s) => s.src));
+});
+
+test('a photo that is in a reel twice gives way when there is no room for it, and not before', () => {
+  const media = entries([10, 10]);
+  const at = (n: number) => media.slice(0, n).map((m) => m.src);
+  const three = suggest(media, TRIP, [], at(3));
+  const twice = { ...three, shots: [...three.shots, { ...three.shots[0], join: 'cut' as const }] };
+  assert.equal(repick(twice, media, at(5)).shots.length, 6);
+  const full = repick(twice, media, at(LIMITS.shots.max));
+  assert.deepEqual([full.shots.length, new Set(full.shots.map((s) => s.src)).size], [LIMITS.shots.max, LIMITS.shots.max]);
 });
 
 test('a tap ticks and unticks, in the trip’s order, and stops at the most a reel takes', () => {

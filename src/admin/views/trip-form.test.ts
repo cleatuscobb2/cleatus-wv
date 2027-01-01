@@ -199,12 +199,33 @@ test('the pictures for the reel are sent only when they were changed, in the tri
   assert.deepEqual(changes(cur, swapped, names, entries).map((x) => [x.from, x.to]), [['3 pictures', '3 pictures, 1 of them new']]);
 });
 
-test('a trip with a reel starts from what is in it, and unticking them all changes nothing', () => {
-  const inReel = ['/photos/vietnam/day-1/a.jpg', '/photos/vietnam/day-1/b.jpg', '/photos/vietnam/day-1/c.jpg'];
-  const has = { ...saved, reelPhotos: inReel };
-  const boxes = { ...startBoxes(has, entries), hero: pickedHero(startPick(has.hero, groups), groups) };
-  assert.deepEqual(changes(has, current(boxes, has, inReel), names, entries), []);
-  assert.deepEqual(changes(has, current({ ...boxes, reelPhotos: [] }, has, inReel), names, entries), []);
+test('a trip with a reel starts from what is in it: those, or none, are nothing to save', () => {
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((n) => `/photos/vietnam/day-1/${n}.jpg`);
+  const inReel = [a, b, c];
+  const boxes = { ...startBoxes(saved, entries, inReel), hero: pickedHero(startPick(saved.hero, groups), groups) };
+  assert.deepEqual(boxes.reelPhotos, inReel);
+  for (const reelPhotos of [inReel, [c, a, b], []]) {
+    const cur = current({ ...boxes, reelPhotos }, saved, inReel);
+    assert.deepEqual(changes(saved, cur, names, entries, inReel), []);
+    assert.equal('reelPhotos' in toSend(saved, cur), false);
+  }
+  const more = current({ ...boxes, reelPhotos: [a, b, c, d] }, saved, inReel);
+  assert.deepEqual(toSend(saved, more).reelPhotos, [a, b, c, d]);
+  assert.deepEqual(changes(saved, more, names, entries, inReel).map((x) => [x.from, x.to]), [['the 3 in its reel', '4 pictures, 1 of them new']]);
+});
+
+test('pictures waiting for the next reel can be let go of, with a reel there or without', () => {
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((n) => `/photos/vietnam/day-1/${n}.jpg`);
+  const has = { ...saved, reelPhotos: [a, b, d] };
+  const now = (inReel: string[], reelPhotos: string[]) => {
+    const boxes = { ...startBoxes(has, entries, inReel), hero: pickedHero(startPick(has.hero, groups), groups) };
+    assert.deepEqual(boxes.reelPhotos, has.reelPhotos);
+    const cur = current({ ...boxes, reelPhotos }, has, inReel);
+    return [toSend(has, cur).reelPhotos, ...changes(has, cur, names, entries, inReel).map((x) => x.to)];
+  };
+  assert.deepEqual(now([a, b, c], []), [[], 'the 3 in its reel']);
+  assert.deepEqual(now([a, b, c], [a, b, c]), [[], 'the 3 in its reel']);
+  assert.deepEqual(now([], []), [[], '(none)']);
 });
 
 test('the page says where the pictures for the reel stand', () => {
@@ -216,4 +237,6 @@ test('the page says where the pictures for the reel stand', () => {
   assert.match(say(['a', 'b', 'c'], [], false), /^3 pictures chosen\. Press “Review & publish”/);
   assert.match(say(['a', 'b', 'c']), /Open the trip reel/);
   assert.equal(say(['c', 'a', 'b'], ['a', 'b', 'c']), 'The 3 pictures in the trip’s reel.');
+  // One of its photos has been taken off the trip since.
+  assert.equal(say(['a', 'b'], ['a', 'b']), 'The 2 pictures in the trip’s reel.');
 });

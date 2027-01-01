@@ -12,6 +12,9 @@
  * the chart, the table and the figures follow. A place newly ticked "dived" in
  * the admin shows up by itself, with no story, until it is written up here and
  * its id is added to `log`.
+ *
+ * Andy, 2027-01-01: Roatán in December 2012 was a dive trip of its own, as well as
+ * Utila, so it stays in the list though no entry tells it. Monterey is from him too.
  */
 
 export interface DiveSite {
@@ -34,7 +37,7 @@ export interface DivePlace {
   name: string;
   /** ISO alpha-2. */
   country: string;
-  /** When they dived there: 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', oldest first. */
+  /** When they dived there: 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD', oldest first. Empty where nobody wrote it down. */
   when: string[];
   /** The named sites, in the order they dived them. */
   sites: DiveSite[];
@@ -291,5 +294,15 @@ export const DIVES: DivePlace[] = [
       { src: `${IG}/manual-belize-2006-eagle-ray/1.jpg`, alt: 'An eagle ray gliding over a reef', caption: 'Eagle ray off the coast of Belize' },
     ],
     log: ['san-pedro-ambergris-caye-bz', 'san-pedro-ambergris-caye-bz-2'],
+  },
+  {
+    id: 'monterey', name: 'Monterey', country: 'US', when: [],
+    sites: [{ name: 'Monterey' }],
+    note: 'They have both dived here. Until Koh Phi Phi in 2011 it was the only place Beth had.',
+    quote: { text: 'Wish me luck tomorrow- first warm water scuba dive- it HAS to be better than Monterey right??!!', entry: 'china-2011/i-not-american' },
+    saw: [],
+    entries: ['china-2011/i-not-american'],
+    photos: [],
+    log: [],
   },
 ];

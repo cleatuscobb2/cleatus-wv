@@ -127,7 +127,7 @@ const where = (name: string, country: string) => (countryName(country) === name 
                 ? <span class="mono table__ft">{r.deep.ft} ft <span class="table__m">{metres(r.deep.ft)} m</span></span>
                 : <span class="table__none">not logged</span>}
             </td>
-            <td class="table__when">{r.when}</td>
+            <td class="table__when">{r.when || 'not logged'}</td>
           </tr>
         ))}
       </tbody>
@@ -140,7 +140,7 @@ const where = (name: string, country: string) => (countryName(country) === name 
         <h2 class="display place__name" id={`${p.id}-h`}>{p.name}</h2>
         <p class="readout place__meta">
           {where(p.name, p.country) && <span>{where(p.name, p.country)}</span>}
-          <span>{p.when}</span>
+          {p.when && <span>{p.when}</span>}
           {p.dives && <span>{p.dives} dives</span>}
         </p>
         <h3 class="ui place__label">{p.sites.length === 1 ? 'Site' : 'Sites'}</h3>

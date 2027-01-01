@@ -24,6 +24,7 @@ export interface DiveMetrics {
   /** Every recorded depth, deepest first. */
   depths: Depth[];
   placeCount: number;
+  /** The United States among them: diving at home is still diving. */
   countries: number;
   /** Dives counted from the entries, so fewer than they have done. */
   writtenDives: number;
@@ -35,7 +36,8 @@ export const metres = (ft: number): number => Math.round(ft * 0.3048);
 export const deepest = (p: DivePlace): (DiveSite & { ft: number }) | null =>
   p.sites.filter((s): s is DiveSite & { ft: number } => s.ft != null).sort((a, b) => b.ft - a.ft)[0] ?? null;
 
-const last = (p: DivePlace) => p.when[p.when.length - 1];
+/** '' for a place with no date, which puts it after the dated ones. */
+const last = (p: DivePlace) => p.when[p.when.length - 1] ?? '';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD' → "2008", "July 2012". */

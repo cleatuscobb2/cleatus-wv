@@ -5,6 +5,9 @@
  * Andy's own, from his captions, with the Latin one where he gave it. Where he
  * gave none the name is a plain, everyday one ("Monkey", "Spider"): nobody has
  * guessed a species. A name in quotes is his caption as he wrote it.
+ * Four look like something else (the short-toed rock-thrush, the slender mongoose, the
+ * Santa Marta egret, the long-legged millipede). Andy was asked on 2027-01-01 and said
+ * to keep his names.
  *
  * `photo` must already be on the site: an Instagram photo (or the .mp4 of one of
  * its videos) or a photo in an entry. If that post or entry is ever taken down,

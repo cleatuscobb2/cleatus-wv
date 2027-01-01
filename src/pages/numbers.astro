@@ -166,7 +166,7 @@ const short = (from: number, to: number) => (from === to ? String(from) : `${fro
       {dv.depths.slice(0, 5).map((d, i) => (
         <li><span class="mono facts__v">{d.ft} ft</span><span class="facts__l">{i === 0 && 'the deepest dive — '}<a href={`/diving/#${d.place.id}`}>{d.site}</a>{d.place.name !== d.site && `, ${d.place.name}`}{d.place.name !== countryName(d.place.country) && `, ${countryName(d.place.country)}`}, {d.year}</span></li>
       ))}
-      <li><span class="mono facts__v">{dv.placeCount}</span><span class="facts__l">places dived, in {dv.countries} countries — <a href="/diving/">where, and what was down there</a></span></li>
+      <li><span class="mono facts__v">{dv.placeCount}</span><span class="facts__l">places dived, in {dv.countries} countries counting the United States — <a href="/diving/">where, and what was down there</a></span></li>
       <li><span class="mono facts__v">{dv.writtenDives}</span><span class="facts__l">dives counted in the entries, so fewer than they've done</span></li>
     </ul>
   </section>

@@ -35,11 +35,11 @@ test('the photos are all on the site', () => {
   }
 });
 
-test('the countries are the same ones the scuba stamp counts', () => {
+test('the countries are the ones the scuba stamp counts, and the United States, which the travel log never does', () => {
   const m = diveMetrics(log);
   const ours = new Set([...m.places, ...m.logged].map((p) => p.country));
-  assert.deepEqual([...ours].sort(), [...FLAGS.scuba].sort());
-  assert.equal(m.countries, FLAGS.scuba.length);
+  assert.deepEqual([...ours].sort(), [...FLAGS.scuba, 'US'].sort());
+  assert.equal(m.countries, FLAGS.scuba.length + 1);
   for (const c of ours) assert.ok(COUNTRY_NAMES[c], c);
 });
 
@@ -82,4 +82,5 @@ test('whenText reads as a person would say it', () => {
   assert.equal(whenText(['2011-05-30', '2011-06-05']), 'May to June 2011');
   assert.equal(whenText(['2008-01', '2011-04-02', '2011-04-03']), 'January 2008 and April 2011');
   assert.equal(whenText(['2006-08']), 'August 2006');
+  assert.equal(whenText([]), '');
 });
